@@ -4,14 +4,16 @@ import { debounce } from "lodash-es";
 import { logger } from "@renderer/logger";
 import type { GameShop } from "@types";
 
-export type SuggestionShop = "steam" | "launchbox";
+export type SuggestionShop = "steam" | "launchbox" | "recomp";
 
 export interface SearchSuggestion {
   title: string;
   objectId: string;
   shop: GameShop;
   iconUrl: string | null;
-  source: "library" | "catalogue";
+  source: "library" | "catalogue" | "recomp";
+  recompSlug?: string;
+  subtitle?: string | null;
 }
 
 export function useSearchSuggestions(
@@ -113,21 +115,57 @@ export function useSearchSuggestions(
       setIsLoading(true);
 
       try {
-        const response = await window.electron.hydraApi.get<
-          {
-            title: string;
-            objectId: string;
-            shop: GameShop;
-            iconUrl: string | null;
-          }[]
-        >("/catalogue/search/suggestions", {
-          params: {
-            query: searchQuery,
-            limit,
-            shop: shopParam,
-          },
-          needsAuth: false,
-        });
+        if (shopParam === "recomp") {
+          const recompResponse =
+            await window.electron.queryExtendedRecompCatalog(
+              { search: searchQuery, limit: 6 },
+              false
+            );
+
+          if (abortController.signal.aborted) return;
+
+          const recompSuggestions: SearchSuggestion[] = (
+            recompResponse?.items ?? []
+          ).map((item) => ({
+            title: item.name,
+            objectId: item.objectId,
+            shop: "launchbox",
+            iconUrl: item.iconUrl ?? item.coverUrl ?? null,
+            source: "recomp" as const,
+            recompSlug: item.slug,
+            subtitle: item.originName,
+          }));
+
+          cacheRef.current.set(cacheKey, recompSuggestions);
+          setSuggestions(recompSuggestions);
+          return;
+        }
+
+        const [response, recompResult] = await Promise.all([
+          window.electron.hydraApi.get<
+            {
+              title: string;
+              objectId: string;
+              shop: GameShop;
+              iconUrl: string | null;
+            }[]
+          >("/catalogue/search/suggestions", {
+            params: {
+              query: searchQuery,
+              limit,
+              shop: shopParam,
+            },
+            needsAuth: false,
+          }),
+          shopParam === "steam"
+            ? window.electron
+                .queryExtendedRecompCatalog(
+                  { search: searchQuery, limit: 2 },
+                  false
+                )
+                .catch(() => null)
+            : Promise.resolve(null),
+        ]);
 
         if (abortController.signal.aborted) return;
 
@@ -138,8 +176,21 @@ export function useSearchSuggestions(
           })
         );
 
-        cacheRef.current.set(cacheKey, catalogueSuggestions);
-        setSuggestions(catalogueSuggestions);
+        const recompSuggestions: SearchSuggestion[] = (
+          recompResult?.items ?? []
+        ).map((item) => ({
+          title: item.name,
+          objectId: item.objectId,
+          shop: "launchbox",
+          iconUrl: item.iconUrl ?? item.coverUrl ?? null,
+          source: "recomp" as const,
+          recompSlug: item.slug,
+          subtitle: item.originName,
+        }));
+
+        const merged = [...catalogueSuggestions, ...recompSuggestions];
+        cacheRef.current.set(cacheKey, merged);
+        setSuggestions(merged);
       } catch (error) {
         if (!abortController.signal.aborted) {
           setSuggestions([]);

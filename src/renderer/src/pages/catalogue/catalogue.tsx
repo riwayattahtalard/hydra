@@ -1,4 +1,5 @@
 import {
+  CpuIcon,
   FilterIcon,
   SearchIcon,
   SyncIcon,
@@ -16,6 +17,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import Skeleton, { SkeletonTheme } from "react-loading-skeleton";
 import cn from "classnames";
 
@@ -28,6 +30,7 @@ import type {
   CatalogueSearchPayload,
   CatalogueSearchResult,
   DownloadSource,
+  ExtendedRecompCatalogItem,
 } from "@types";
 
 import { FilterItem } from "./filter-item";
@@ -107,6 +110,7 @@ export default function Catalogue() {
   const cataloguePageRef = useRef<HTMLElement>(null);
 
   const dispatch = useAppDispatch();
+  const navigate = useNavigate();
   const { formatNumber } = useFormat();
   const { t, i18n } = useTranslation("catalogue");
   const shouldShowProtonFeatures = window.electron.platform === "linux";
@@ -136,6 +140,31 @@ export default function Catalogue() {
   const [isLoading, setIsLoading] = useState(true);
   const [results, setResults] = useState<CatalogueSearchResult[]>([]);
   const [itemsCount, setItemsCount] = useState(0);
+  const [recompMatches, setRecompMatches] = useState<
+    ExtendedRecompCatalogItem[]
+  >([]);
+
+  useEffect(() => {
+    const query = deferredTitleFilter.trim();
+    if (query.length < 2) {
+      setRecompMatches([]);
+      return;
+    }
+
+    let cancelled = false;
+    void window.electron
+      .queryExtendedRecompCatalog({ search: query, limit: 6 }, false)
+      .then((res) => {
+        if (!cancelled) setRecompMatches(res?.items ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setRecompMatches([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [deferredTitleFilter]);
 
   const effectiveFilters = useMemo<CatalogueSearchPayload>(
     () => ({
@@ -716,6 +745,62 @@ export default function Catalogue() {
                 />
               ))}
             </div>
+          </div>
+        )}
+
+        {recompMatches.length > 0 && (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: "8px",
+              padding: "10px 14px",
+              borderRadius: "10px",
+              background: "rgba(52, 242, 232, 0.08)",
+              border: "1px solid rgba(52, 242, 232, 0.28)",
+            }}
+          >
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                fontSize: "13px",
+                fontWeight: 600,
+                color: "#34f2e8",
+                marginRight: "4px",
+              }}
+            >
+              <CpuIcon size={14} />
+              Recompilations :
+            </span>
+            {recompMatches.map((item) => (
+              <Button
+                key={item.slug}
+                type="button"
+                theme="outline"
+                onClick={() =>
+                  navigate(
+                    `/recompilation/${encodeURIComponent(item.objectId)}/${encodeURIComponent(item.slug)}`
+                  )
+                }
+              >
+                {item.name}
+                {item.originName ? ` (${item.originName})` : ""}
+              </Button>
+            ))}
+            <Button
+              type="button"
+              theme="primary"
+              onClick={() =>
+                navigate(
+                  `/recompilations?search=${encodeURIComponent(deferredTitleFilter.trim())}`
+                )
+              }
+            >
+              Voir tout dans Recompilations
+            </Button>
           </div>
         )}
 

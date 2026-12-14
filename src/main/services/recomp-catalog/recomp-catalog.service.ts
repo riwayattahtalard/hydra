@@ -21,8 +21,16 @@ import { appVersion } from "@main/constants";
 import { logger } from "../logger";
 import { SystemPath } from "../system-path";
 import { readInstallMarker } from "@main/events/recompilation/recompilation-paths";
+import {
+  extractMarkdownDownloadAssets,
+  mergeRawCatalogPayloads,
+  resolveCatalogMediaUrl,
+  resolveRepoSource,
+  sanitizeCatalogSlug,
+} from "./recomp-catalog-sources";
 
 const CATALOG_URL = "https://recomplauncher.com/pc-catalog.json";
+const WEB_CATALOG_URL = "https://recomplauncher.com/pc-catalog-web.json";
 const CATALOG_TTL_MS = 60 * 60_000; // 1 hour
 const RELEASES_TTL_MS = 6 * 60 * 60_000; // 6 hours
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -120,18 +128,12 @@ const getCachePaths = () => {
   const dir = path.join(SystemPath.getPath("userData"), "recomp-catalog");
   return {
     dir,
-    catalogFile: path.join(dir, "pc-catalog.json"),
-    metaFile: path.join(dir, "pc-catalog.meta.json"),
+    catalogFile: path.join(dir, "pc-catalog-v2.json"),
+    metaFile: path.join(dir, "pc-catalog-v2.meta.json"),
   };
 };
 
-const sanitizeSlug = (value: string) =>
-  value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, "-")
-    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "")
-    .slice(0, 99);
+const sanitizeSlug = sanitizeCatalogSlug;
 
 const normalizeSystems = (systems?: string[]): RecompilationOs[] => {
   const valid = new Set<RecompilationOs>(["windows", "linux", "macos"]);
@@ -181,10 +183,10 @@ const parseCatalogPayload = (
       blurb: app.blurb || app.about?.summary || app.description || null,
       needs: app.needs || null,
       author: app.author || app.repo.split("/")[0] || "Unknown",
-      iconUrl: app.icon || null,
-      coverUrl: app.cover || null,
-      heroUrl: app.hero_4k || app.hero || null,
-      logoUrl: app.logo || null,
+      iconUrl: resolveCatalogMediaUrl(app.icon),
+      coverUrl: resolveCatalogMediaUrl(app.cover),
+      heroUrl: resolveCatalogMediaUrl(app.hero_4k || app.hero),
+      logoUrl: resolveCatalogMediaUrl(app.logo),
       systems,
       assets: {
         ...(app.assets?.windows ? { windows: app.assets.windows } : {}),
@@ -315,22 +317,42 @@ class RecompCatalogService {
     }
 
     try {
-      const headers: Record<string, string> = {
+      const baseHeaders: Record<string, string> = {
         "User-Agent": `Hydra Launcher v${appVersion}`,
       };
-      if (diskRaw && meta?.etag) headers["If-None-Match"] = meta.etag;
+      const conditionalHeaders: Record<string, string> = { ...baseHeaders };
+      if (diskRaw && meta?.etag)
+        conditionalHeaders["If-None-Match"] = meta.etag;
       if (diskRaw && meta?.lastModified) {
-        headers["If-Modified-Since"] = meta.lastModified;
+        conditionalHeaders["If-Modified-Since"] = meta.lastModified;
       }
 
-      const response = await axios.get<RawCatalogPayload>(CATALOG_URL, {
-        headers,
-        timeout: REQUEST_TIMEOUT_MS,
-        validateStatus: (status) => status === 200 || status === 304,
-      });
+      const [primaryResult, webResult] = await Promise.allSettled([
+        axios.get<RawCatalogPayload>(CATALOG_URL, {
+          headers: conditionalHeaders,
+          timeout: REQUEST_TIMEOUT_MS,
+          validateStatus: (status) => status === 200 || status === 304,
+        }),
+        axios.get<RawCatalogPayload>(WEB_CATALOG_URL, {
+          headers: baseHeaders,
+          timeout: REQUEST_TIMEOUT_MS,
+          validateStatus: (status) => status === 200,
+        }),
+      ]);
 
       const now = Date.now();
-      if (response.status === 304 && diskRaw) {
+      const primaryRes =
+        primaryResult.status === "fulfilled" ? primaryResult.value : null;
+      const webData =
+        webResult.status === "fulfilled" ? webResult.value.data : null;
+
+      if (!primaryRes && !webData) {
+        throw primaryResult.status === "rejected"
+          ? primaryResult.reason
+          : new Error("Failed to fetch extended recomp catalogs");
+      }
+
+      if (primaryRes?.status === 304 && diskRaw && !webData) {
         await writeJsonFile(metaFile, { ...meta, fetchedAt: now }).catch(
           () => {}
         );
@@ -339,20 +361,29 @@ class RecompCatalogService {
         return parsed;
       }
 
+      const primaryData =
+        primaryRes?.status === 200 ? primaryRes.data : diskRaw;
+      const mergedRaw = mergeRawCatalogPayloads(primaryData, webData);
+
       const nextMeta: CatalogCacheMeta = {
-        etag: (response.headers.etag as string | undefined) ?? null,
+        etag:
+          (primaryRes?.headers.etag as string | undefined) ??
+          meta?.etag ??
+          null,
         lastModified:
-          (response.headers["last-modified"] as string | undefined) ?? null,
+          (primaryRes?.headers["last-modified"] as string | undefined) ??
+          meta?.lastModified ??
+          null,
         fetchedAt: now,
       };
       await Promise.all([
-        writeJsonFile(catalogFile, response.data),
+        writeJsonFile(catalogFile, mergedRaw),
         writeJsonFile(metaFile, nextMeta),
       ]).catch((error) =>
         logger.warn("Failed to cache extended recomp catalog", error)
       );
 
-      const parsed = parseCatalogPayload(response.data, now, false);
+      const parsed = parseCatalogPayload(mergedRaw, now, false);
       this.memoryCatalog = parsed;
       return parsed;
     } catch (error) {
@@ -500,6 +531,7 @@ class RecompCatalogService {
     if (!item) return null;
 
     const latestTag = item.tag || `v${item.version}`;
+    const source = resolveRepoSource(item.repo);
     return {
       slug: item.slug,
       name: item.name,
@@ -528,13 +560,13 @@ class RecompCatalogService {
           : [],
       },
       repository: {
-        fullName: item.repo,
-        url: `https://github.com/${item.repo}`,
+        fullName: source.repoPath,
+        url: `${source.baseUrl}/${source.repoPath}`,
         defaultBranch: "main",
       },
       versionName: item.version,
       releasedAt: item.releasedAt,
-      releaseUrl: `https://github.com/${item.repo}/releases/tag/${encodeURIComponent(latestTag)}`,
+      releaseUrl: `${source.htmlReleaseTagBaseUrl}/${encodeURIComponent(latestTag)}`,
       downloadCount: item.downloads,
       stars: item.stars,
       license: item.license,
@@ -567,31 +599,88 @@ class RecompCatalogService {
       return cached.releases;
     }
 
+    const source = resolveRepoSource(item.repo);
+
     try {
-      const { data } = await axios.get<GitHubRelease[]>(
-        `https://api.github.com/repos/${item.repo}/releases`,
-        {
-          params: { per_page: 15 },
-          timeout: REQUEST_TIMEOUT_MS,
-          headers: {
-            "User-Agent": `Hydra Launcher v${appVersion}`,
-            Accept: "application/vnd.github+json",
-          },
-        }
-      );
+      const headers: Record<string, string> = {
+        "User-Agent": `Hydra Launcher v${appVersion}`,
+        ...(source.provider === "github"
+          ? { Accept: "application/vnd.github+json" }
+          : {}),
+      };
+      const params =
+        source.provider === "github" ? { per_page: 15 } : { limit: 15 };
 
-      const stableReleases = (Array.isArray(data) ? data : []).filter(
-        (release) => !release.draft
-      );
+      const { data } = await axios.get<unknown[]>(source.releasesApiUrl, {
+        params,
+        timeout: REQUEST_TIMEOUT_MS,
+        headers,
+      });
 
-      const releases: RecompilationRelease[] = stableReleases.map(
-        (release, index) => {
+      const rawList = Array.isArray(data) ? data : [];
+      let releases: RecompilationRelease[];
+
+      if (source.provider === "gitlab") {
+        releases = rawList.map((entry, index) => {
+          const r = entry as {
+            tag_name?: string;
+            name?: string | null;
+            description?: string | null;
+            released_at?: string | null;
+            _links?: { self?: string };
+            assets?: {
+              links?: Array<{ name?: string; url?: string }>;
+            };
+          };
+          const tag = r.tag_name ?? `v${item.version}`;
+          const version = tag.replace(/^v/i, "") || tag;
+          const rawAssets: GitHubReleaseAsset[] = (r.assets?.links ?? [])
+            .filter((l): l is { name: string; url: string } =>
+              Boolean(l.name && l.url)
+            )
+            .map((l) => ({
+              name: l.name,
+              size: 0,
+              download_count: 0,
+              browser_download_url: l.url,
+            }));
+          const mappedAssets = this.mapGitHubAssets(
+            item,
+            rawAssets,
+            index === 0
+          );
+          return {
+            tag,
+            version,
+            name: r.name || tag,
+            notesMarkdown: r.description ?? null,
+            publishedAt: r.released_at ?? item.releasedAt,
+            url:
+              r._links?.self ??
+              `${source.htmlReleaseTagBaseUrl}/${encodeURIComponent(tag)}`,
+            isLatest: index === 0,
+            assets:
+              mappedAssets.length > 0
+                ? mappedAssets
+                : extractMarkdownDownloadAssets(r.description),
+          };
+        });
+      } else {
+        const stableReleases = (rawList as GitHubRelease[]).filter(
+          (release) => !release.draft
+        );
+
+        releases = stableReleases.map((release, index) => {
           const isLatest = index === 0;
           const mappedAssets = this.mapGitHubAssets(
             item,
             release.assets ?? [],
             isLatest
           );
+          const fallbackMdAssets =
+            mappedAssets.length > 0
+              ? mappedAssets
+              : extractMarkdownDownloadAssets(release.body);
           const version =
             release.tag_name.replace(/^v/i, "") || release.tag_name;
 
@@ -603,10 +692,10 @@ class RecompCatalogService {
             publishedAt: release.published_at ?? item.releasedAt,
             url: release.html_url,
             isLatest,
-            assets: mappedAssets,
+            assets: fallbackMdAssets,
           };
-        }
-      );
+        });
+      }
 
       const payload = { releases };
       this.releaseCache.set(item.slug, {
@@ -615,7 +704,7 @@ class RecompCatalogService {
       });
       return payload;
     } catch (error) {
-      logger.warn(`GitHub releases fallback for ${item.repo}`, error);
+      logger.warn(`Releases fallback for ${item.repo}`, error);
       return { releases: this.buildFallbackReleases(item) };
     }
   }
@@ -677,6 +766,7 @@ class RecompCatalogService {
   ): RecompilationRelease[] {
     if (!item.tag || !item.files) return [];
 
+    const source = resolveRepoSource(item.repo);
     const assets: RecompilationReleaseAsset[] = [];
     for (const os of ["windows", "linux", "macos"] as const) {
       const file = item.files[os];
@@ -685,7 +775,7 @@ class RecompCatalogService {
         name: file.name,
         size: 0,
         downloadCount: item.downloads,
-        url: `https://github.com/${item.repo}/releases/download/${encodeURIComponent(item.tag)}/${encodeURIComponent(file.name)}`,
+        url: `${source.baseUrl}/${source.repoPath}/releases/download/${encodeURIComponent(item.tag)}/${encodeURIComponent(file.name)}`,
         sha256: file.sha256 ?? null,
         os,
         arch: inferAssetArch(file.name),
@@ -701,7 +791,7 @@ class RecompCatalogService {
         name: item.tag,
         notesMarkdown: item.blurb,
         publishedAt: item.releasedAt,
-        url: `https://github.com/${item.repo}/releases/tag/${encodeURIComponent(item.tag)}`,
+        url: `${source.htmlReleaseTagBaseUrl}/${encodeURIComponent(item.tag)}`,
         isLatest: true,
         assets,
       },
@@ -717,16 +807,14 @@ class RecompCatalogService {
       return cached.readme;
     }
 
+    const source = resolveRepoSource(item.repo);
     for (const branch of ["main", "master"]) {
       try {
-        const { data } = await axios.get<string>(
-          `https://raw.githubusercontent.com/${item.repo}/${branch}/README.md`,
-          {
-            timeout: 10_000,
-            responseType: "text",
-            headers: { "User-Agent": `Hydra Launcher v${appVersion}` },
-          }
-        );
+        const { data } = await axios.get<string>(source.rawReadmeUrls(branch), {
+          timeout: 10_000,
+          responseType: "text",
+          headers: { "User-Agent": `Hydra Launcher v${appVersion}` },
+        });
         if (typeof data === "string" && data.trim().length > 0) {
           const readme: RecompilationReadme = {
             repository: item.repo,

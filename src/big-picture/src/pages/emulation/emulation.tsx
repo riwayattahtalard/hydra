@@ -1,6 +1,6 @@
 import { CpuIcon, GameControllerIcon, GearIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 
@@ -57,6 +57,8 @@ const matchBrandPlatform = (
 export default function BigPictureEmulation() {
   useHeaderTitle("Emulation");
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const searchQuery = searchParams.get("title") ?? "";
   const { t } = useTranslation("emulation_page");
   const launchboxFilters = useLaunchboxFilters(true);
 
@@ -75,6 +77,10 @@ export default function BigPictureEmulation() {
       .map((p) => p.key);
   }, [brand, launchboxFilters.platforms]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery]);
+
   const loadEmulation = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -87,7 +93,7 @@ export default function BigPictureEmulation() {
         count: number;
       }>("/catalogue/search", {
         data: {
-          title: "",
+          title: searchQuery.trim(),
           sortBy: "popularity",
           sortOrder: "desc",
           shops: ["launchbox"],
@@ -114,7 +120,7 @@ export default function BigPictureEmulation() {
     } finally {
       setIsLoading(false);
     }
-  }, [platformsForBrand, brand, page]);
+  }, [platformsForBrand, brand, page, searchQuery]);
 
   useEffect(() => {
     void loadEmulation();

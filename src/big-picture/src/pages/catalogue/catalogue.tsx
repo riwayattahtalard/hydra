@@ -1,5 +1,9 @@
+import { CpuIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HorizontalFocusGroup } from "../../components";
+import { useNavigate } from "react-router-dom";
+import type { ExtendedRecompCatalogItem } from "@types";
+import { Button, HorizontalFocusGroup } from "../../components";
+import { IS_DESKTOP } from "../../constants";
 import { cancelNavigationAutoScrollForElement } from "../../helpers";
 import { useHeaderTitle, useNavigationScreenActions } from "../../hooks";
 import { CATALOGUE_PAGE_REGION_ID } from "./navigation";
@@ -22,7 +26,11 @@ export default function Catalogue() {
   const isLoadingMoreRef = useRef(false);
   const restorePointerScrollTopRef = useRef<number | null>(null);
   const wasLoadingMoreRef = useRef(false);
+  const navigate = useNavigate();
   const [isFiltersModalOpen, setIsFiltersModalOpen] = useState(false);
+  const [recompMatches, setRecompMatches] = useState<
+    ExtendedRecompCatalogItem[]
+  >([]);
 
   const {
     mode,
@@ -35,6 +43,28 @@ export default function Catalogue() {
     hasNextPage,
     loadMore,
   } = useCatalogueData();
+
+  useEffect(() => {
+    const query = values.title?.trim() ?? "";
+    if (!IS_DESKTOP || query.length < 2) {
+      setRecompMatches([]);
+      return;
+    }
+
+    let cancelled = false;
+    void globalThis.window.electron
+      .queryExtendedRecompCatalog({ search: query, limit: 5 }, false)
+      .then((res) => {
+        if (!cancelled) setRecompMatches(res?.items ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setRecompMatches([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [values.title]);
 
   useEffect(() => {
     isLoadingMoreRef.current = search.isLoadingMore;
@@ -193,6 +223,63 @@ export default function Catalogue() {
           />
 
           <div className="catalogue-content">
+            {recompMatches.length > 0 && (
+              <HorizontalFocusGroup
+                regionId="bp-catalogue-recomp-matches"
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  gap: "10px",
+                  marginBottom: "16px",
+                  padding: "10px 14px",
+                  borderRadius: "12px",
+                  background: "rgba(52, 242, 232, 0.08)",
+                  border: "1px solid rgba(52, 242, 232, 0.28)",
+                }}
+              >
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    color: "var(--primary)",
+                  }}
+                >
+                  <CpuIcon size={16} />
+                  Recompilations :
+                </span>
+                {recompMatches.map((item) => (
+                  <Button
+                    key={item.slug}
+                    variant="rounded"
+                    focusId={`bp-catalogue-recomp-match-${item.slug}`}
+                    onClick={() =>
+                      navigate(
+                        `${IS_DESKTOP ? "/big-picture" : ""}/recompilation/${encodeURIComponent(item.objectId)}/${encodeURIComponent(item.slug)}`
+                      )
+                    }
+                  >
+                    {item.name}
+                    {item.originName ? ` (${item.originName})` : ""}
+                  </Button>
+                ))}
+                <Button
+                  variant="primary"
+                  focusId="bp-catalogue-recomp-see-all"
+                  onClick={() =>
+                    navigate(
+                      `${IS_DESKTOP ? "/big-picture" : ""}/recompilations?title=${encodeURIComponent((values.title ?? "").trim())}`
+                    )
+                  }
+                >
+                  Voir dans Recompilations
+                </Button>
+              </HorizontalFocusGroup>
+            )}
+
             <CatalogueGrid
               mode={mode}
               search={search}

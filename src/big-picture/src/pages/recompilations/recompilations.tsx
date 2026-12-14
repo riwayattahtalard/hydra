@@ -7,7 +7,7 @@ import {
   StarIcon,
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 
@@ -52,6 +52,8 @@ const SORT_CYCLE = [
 export default function BigPictureRecompilations() {
   useHeaderTitle("Recompilations");
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchQuery = searchParams.get("title") ?? "";
   const { t } = useTranslation(["recompilation", "header"]);
 
   const [items, setItems] = useState<ExtendedRecompCatalogItem[]>([]);
@@ -82,6 +84,10 @@ export default function BigPictureRecompilations() {
   const currentSort = SORT_CYCLE[sortIndex];
   const basePath = IS_DESKTOP ? "/big-picture" : "";
 
+  useEffect(() => {
+    setOffset(0);
+  }, [searchQuery]);
+
   const loadRecomps = useCallback(
     async (forceRefresh = false) => {
       setIsLoading(true);
@@ -89,6 +95,7 @@ export default function BigPictureRecompilations() {
         const response =
           await globalThis.window.electron.queryExtendedRecompCatalog(
             {
+              search: searchQuery.trim() || undefined,
               origin: selectedOrigin,
               os: currentOs.id,
               installedOnly,
@@ -110,6 +117,7 @@ export default function BigPictureRecompilations() {
       }
     },
     [
+      searchQuery,
       selectedOrigin,
       currentOs.id,
       installedOnly,
@@ -242,6 +250,20 @@ export default function BigPictureRecompilations() {
                 >
                   {t("header:scan_games")}
                 </Button>
+
+                {searchQuery.trim() && (
+                  <Button
+                    variant="secondary"
+                    focusId="bp-recomp-clear-search"
+                    onClick={() => {
+                      const next = new URLSearchParams(searchParams);
+                      next.delete("title");
+                      setSearchParams(next, { replace: true });
+                    }}
+                  >
+                    « {searchQuery.trim()} » ×
+                  </Button>
+                )}
 
                 {availableUpdates.length > 0 && (
                   <Button

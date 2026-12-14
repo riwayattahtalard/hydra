@@ -202,13 +202,17 @@ function Header() {
   const { pathname } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const pageTitle = useCurrentPageTitle();
-  const isOnCataloguePage =
-    normalizeBigPicturePathname(pathname) === "/catalogue";
+  const normalizedPath = normalizeBigPicturePathname(pathname);
+  const isOnCataloguePage = normalizedPath === "/catalogue";
+  const isOnRecompilationsPage = normalizedPath === "/recompilations";
+  const isOnEmulationPage = normalizedPath === "/emulation";
+  const isOnSearchablePage =
+    isOnCataloguePage || isOnRecompilationsPage || isOnEmulationPage;
   const catalogueSearchValue = searchParams.get("title") ?? "";
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isSearchInputFocused, setIsSearchInputFocused] = useState(false);
   const [searchValue, setSearchValue] = useState(() =>
-    isOnCataloguePage ? catalogueSearchValue : ""
+    isOnSearchablePage ? catalogueSearchValue : ""
   );
   const currentFocusId = useNavigationStore((state) => state.currentFocusId);
   const virtualKeyboardTarget = useVirtualKeyboardStore(
@@ -292,7 +296,7 @@ function Header() {
 
     setSearchValue(nextValue);
 
-    if (isOnCataloguePage) {
+    if (isOnSearchablePage) {
       updateCatalogueTitle(nextValue);
       return;
     }
@@ -308,7 +312,7 @@ function Header() {
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (isOnCataloguePage) {
+    if (isOnSearchablePage) {
       dismissSearch();
       return;
     }
@@ -380,10 +384,10 @@ function Header() {
   ]);
 
   useEffect(() => {
-    if (isOnCataloguePage) {
+    if (isOnSearchablePage) {
       setSearchValue(catalogueSearchValue);
     }
-  }, [catalogueSearchValue, isOnCataloguePage]);
+  }, [catalogueSearchValue, isOnSearchablePage]);
 
   useEffect(() => {
     const handleVirtualKeyboardDismiss = (event: Event) => {

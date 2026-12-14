@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import {
@@ -75,6 +75,8 @@ const CONSOLE_COLORS: Record<string, string> = {
 export default function Recompilations() {
   const { t } = useTranslation("recompilation");
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlSearch = searchParams.get("search") ?? "";
   const { numberFormatter } = useFormat();
   const { updateLibrary } = useLibrary();
   const { showSuccessToast, showWarningToast, showErrorToast } = useToast();
@@ -87,8 +89,14 @@ export default function Recompilations() {
   const [isLoading, setIsLoading] = useState(true);
   const [isOffline, setIsOffline] = useState(false);
 
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [search, setSearch] = useState(urlSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState(urlSearch);
+
+  useEffect(() => {
+    setSearch(urlSearch);
+    setDebouncedSearch(urlSearch);
+    setOffset(0);
+  }, [urlSearch]);
   const [selectedOrigin, setSelectedOrigin] = useState<string>("all");
   const [selectedOs, setSelectedOs] = useState<RecompilationOs | "all">("all");
   const [handheldOnly, setHandheldOnly] = useState(false);
@@ -310,7 +318,19 @@ export default function Recompilations() {
           <SearchIcon size={16} />
           <TextField
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              const next = event.target.value;
+              setSearch(next);
+              setSearchParams(
+                (prev) => {
+                  const params = new URLSearchParams(prev);
+                  if (next.trim()) params.set("search", next);
+                  else params.delete("search");
+                  return params;
+                },
+                { replace: true }
+              );
+            }}
             placeholder={t("catalog_search_placeholder")}
           />
         </div>

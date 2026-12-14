@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Tooltip } from "react-tooltip";
 import {
   ClockIcon,
+  CpuIcon,
   DeviceDesktopIcon,
   SearchIcon,
   XIcon,
@@ -231,6 +232,20 @@ export function SearchDropdown({
                   >
                     <ClassicsIcon size={16} />
                   </button>
+                  <button
+                    type="button"
+                    className={cn("search-dropdown__shop-button", {
+                      "search-dropdown__shop-button--active":
+                        suggestionShop === "recomp",
+                    })}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => onSuggestionShopChange("recomp")}
+                    aria-label="Recompilations"
+                    data-tooltip-id={shopTooltipId}
+                    data-tooltip-content="Recompilations"
+                  >
+                    <CpuIcon size={14} />
+                  </button>
                 </div>
               )}
             </div>
@@ -262,6 +277,21 @@ export function SearchDropdown({
                       <span className="search-dropdown__item-text">
                         <HighlightText text={item.title} query={currentQuery} />
                       </span>
+                      {item.source === "recomp" && (
+                        <span
+                          style={{
+                            marginLeft: "auto",
+                            fontSize: "10px",
+                            fontWeight: 600,
+                            padding: "2px 6px",
+                            borderRadius: "999px",
+                            background: "rgba(52, 242, 232, 0.16)",
+                            color: "#34f2e8",
+                          }}
+                        >
+                          {item.subtitle || "Recomp"}
+                        </span>
+                      )}
                     </button>
                   </li>
                 ))}

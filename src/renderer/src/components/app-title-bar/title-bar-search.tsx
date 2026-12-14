@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { SearchIcon, XIcon } from "@primer/octicons-react";
 import { debounce } from "lodash-es";
 import cn from "classnames";
@@ -30,11 +30,17 @@ export function TitleBarSearch() {
 
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const dispatch = useAppDispatch();
   const { t } = useTranslation("header");
 
   const isOnLibraryPage = location.pathname.startsWith("/library");
   const isOnCataloguePage = location.pathname.startsWith("/catalogue");
+  const isOnRecompilationsPage =
+    location.pathname.startsWith("/recompilations");
+  const recompSearchValue = isOnRecompilationsPage
+    ? (searchParams.get("search") ?? "")
+    : "";
 
   const catalogueSearchValue = useAppSelector(
     (state) => state.catalogueSearch.filters.title
@@ -45,7 +51,9 @@ export function TitleBarSearch() {
 
   const searchValue = isOnLibraryPage
     ? librarySearchValue
-    : catalogueSearchValue;
+    : isOnRecompilationsPage
+      ? recompSearchValue
+      : catalogueSearchValue;
 
   const [localSearchValue, setLocalSearchValue] = useState(searchValue);
   const deferredSearchValue = useDeferredValue(localSearchValue);
@@ -73,6 +81,22 @@ export function TitleBarSearch() {
     [dispatch]
   );
 
+  const debouncedRecompSearch = useMemo(
+    () =>
+      debounce((value: string) => {
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            if (value.trim()) next.set("search", value);
+            else next.delete("search");
+            return next;
+          },
+          { replace: true }
+        );
+      }, 180),
+    [setSearchParams]
+  );
+
   const { addToHistory, removeFromHistory, clearHistory, getRecentHistory } =
     useSearchHistory();
 
@@ -92,14 +116,15 @@ export function TitleBarSearch() {
 
   useEffect(() => {
     setLocalSearchValue(searchValue);
-  }, [searchValue, isOnLibraryPage, isOnCataloguePage]);
+  }, [searchValue, isOnLibraryPage, isOnCataloguePage, isOnRecompilationsPage]);
 
   useEffect(() => {
     return () => {
       debouncedLibrarySearch.cancel();
       debouncedCatalogueSearch.cancel();
+      debouncedRecompSearch.cancel();
     };
-  }, [debouncedCatalogueSearch, debouncedLibrarySearch]);
+  }, [debouncedCatalogueSearch, debouncedLibrarySearch, debouncedRecompSearch]);
 
   const updateDropdownPosition = () => {
     if (!searchContainerRef.current) return;
@@ -140,11 +165,22 @@ export function TitleBarSearch() {
   const applySearch = (value: string) => {
     debouncedLibrarySearch.cancel();
     debouncedCatalogueSearch.cancel();
+    debouncedRecompSearch.cancel();
 
     const query = value.slice(0, MAX_QUERY_LENGTH);
 
     if (isOnLibraryPage) {
       dispatch(setLibrarySearchQuery(query));
+    } else if (isOnRecompilationsPage) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (query.trim()) next.set("search", query);
+          else next.delete("search");
+          return next;
+        },
+        { replace: true }
+      );
     } else {
       dispatch(setFilters({ title: query }));
     }
@@ -159,9 +195,15 @@ export function TitleBarSearch() {
 
     if (isOnLibraryPage) {
       debouncedCatalogueSearch.cancel();
+      debouncedRecompSearch.cancel();
       debouncedLibrarySearch(query);
+    } else if (isOnRecompilationsPage) {
+      debouncedCatalogueSearch.cancel();
+      debouncedLibrarySearch.cancel();
+      debouncedRecompSearch(query);
     } else {
       debouncedLibrarySearch.cancel();
+      debouncedRecompSearch.cancel();
       debouncedCatalogueSearch(query);
     }
   };
@@ -174,7 +216,11 @@ export function TitleBarSearch() {
     }
     applySearch(query);
 
-    if (!isOnLibraryPage && !isOnCataloguePage) {
+    if (isOnRecompilationsPage) {
+      /* stays on /recompilations */
+    } else if (suggestionShop === "recomp" && query.trim()) {
+      navigate(`/recompilations?search=${encodeURIComponent(query.trim())}`);
+    } else if (!isOnLibraryPage && !isOnCataloguePage) {
       navigate("/catalogue");
     }
 
@@ -186,9 +232,17 @@ export function TitleBarSearch() {
     title: string;
     objectId: string;
     shop: GameShop;
+    source?: "library" | "catalogue" | "recomp";
+    recompSlug?: string;
   }) => {
     setIsDropdownVisible(false);
     inputRef.current?.blur();
+    if (suggestion.source === "recomp" && suggestion.recompSlug) {
+      navigate(
+        `/recompilation/${encodeURIComponent(suggestion.objectId)}/${encodeURIComponent(suggestion.recompSlug)}`
+      );
+      return;
+    }
     navigate(buildGameDetailsPath(suggestion));
   };
 
