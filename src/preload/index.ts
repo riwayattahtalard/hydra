@@ -740,7 +740,11 @@ contextBridge.exposeInMainWorld("electron", {
     query?: ExtendedRecompCatalogQuery,
     forceRefresh?: boolean
   ) =>
-    ipcRenderer.invoke("queryExtendedRecompCatalog", query, forceRefresh) as Promise<ExtendedRecompCatalogResponse>,
+    ipcRenderer.invoke(
+      "queryExtendedRecompCatalog",
+      query,
+      forceRefresh
+    ) as Promise<ExtendedRecompCatalogResponse>,
   getExtendedRecompilationDetails: (slug: string) =>
     ipcRenderer.invoke("getExtendedRecompilationDetails", slug),
   getExtendedRecompilationReleases: (slug: string) =>
