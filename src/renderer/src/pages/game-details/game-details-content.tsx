@@ -298,7 +298,8 @@ export function GameDetailsContent() {
     {
       emulatorIcons: EMULATOR_ICONS,
       retroarchIcon: RETROARCH_EMULATOR_ICON,
-    }
+    },
+    game
   );
 
   const classicsChipLabel = classicsBadge.label ?? launchboxPlatform;

@@ -15,7 +15,11 @@ import {
   gamesSublevel,
   levelKeys,
 } from "@main/level";
-import { composeAssetsWithArtwork } from "@shared";
+import {
+  composeAssetsWithArtwork,
+  isExtendedRecompilationObjectId,
+} from "@shared";
+import { getGameAssets } from "../catalogue/get-game-assets";
 import { HydraApi } from "@main/services/hydra-api";
 import { belongsToLibraryCollection } from "@main/services/library-sync/game-visibility";
 import {
@@ -115,7 +119,16 @@ const getLibrary = async (
   return Promise.all(
     entries.map(async ([key, game], index) => {
       const download = downloads[index];
-      const gameAssets = shopAssets[index];
+      const rawGameAssets = shopAssets[index];
+      const gameAssets =
+        game.shop === "launchbox" &&
+        isExtendedRecompilationObjectId(game.objectId) &&
+        (!rawGameAssets?.coverImageUrl || !rawGameAssets?.libraryImageUrl)
+          ? ((await getGameAssets(
+              game.catalogueGame?.objectId ?? game.objectId,
+              "launchbox"
+            ).catch(() => null)) ?? rawGameAssets)
+          : rawGameAssets;
       const artworkSelection = artworkSelections[index];
       const composedAssets = composeAssetsWithArtwork(
         game.shop === "epic" &&

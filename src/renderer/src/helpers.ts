@@ -13,6 +13,8 @@ import {
   EMULATOR_SYSTEMS,
   EXTENDED_RECOMP_OBJECT_PREFIX,
   isExtendedRecompilationObjectId,
+  isRecompilationGame,
+  type RecompilationGameCandidate,
   platformToRetroArchPlatform,
   platformToSystem,
   RETROARCH_PLATFORM_LABELS,
@@ -170,9 +172,14 @@ export const resolveClassicsBadge = (
   icons: {
     emulatorIcons: Partial<Record<EmulatorBinary, string>>;
     retroarchIcon: string;
-  }
+  },
+  game?: RecompilationGameCandidate | null
 ): ClassicsBadgeInfo => {
   if (shop !== "launchbox") return { label: null, icon: undefined };
+
+  if (game && isRecompilationGame(game)) {
+    return { label: "Recomp", icon: undefined };
+  }
 
   const system = platformToSystem(platform);
   if (system) {

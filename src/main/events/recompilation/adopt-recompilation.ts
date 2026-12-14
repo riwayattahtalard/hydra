@@ -17,6 +17,7 @@ import {
 } from "./recomp-folder-matcher";
 import { isExtendedRecompilationObjectId } from "@shared";
 import {
+  gamesShopAssetsSublevel,
   gamesSublevel,
   levelKeys,
   recompilationInstallsSublevel,
@@ -47,6 +48,7 @@ export const ensureRecompilationLibraryEntry = async (options: {
   slug: string;
   title: string;
   iconUrl?: string | null;
+  coverImageUrl?: string | null;
   heroImageUrl?: string | null;
   logoImageUrl?: string | null;
   platform?: string | null;
@@ -54,6 +56,30 @@ export const ensureRecompilationLibraryEntry = async (options: {
 }) => {
   const key = levelKeys.game(SHOP, options.objectId);
   const existing = await gamesSublevel.get(key).catch(() => undefined);
+
+  if (options.coverImageUrl || options.heroImageUrl || options.iconUrl) {
+    const existingAssets = await gamesShopAssetsSublevel
+      .get(key)
+      .catch(() => undefined);
+    await gamesShopAssetsSublevel.put(key, {
+      ...existingAssets,
+      objectId: options.objectId,
+      shop: SHOP,
+      title: existing?.title || options.title,
+      iconUrl: existingAssets?.iconUrl ?? options.iconUrl ?? null,
+      coverImageUrl:
+        existingAssets?.coverImageUrl ?? options.coverImageUrl ?? null,
+      libraryImageUrl:
+        existingAssets?.libraryImageUrl ?? options.coverImageUrl ?? null,
+      libraryHeroImageUrl:
+        existingAssets?.libraryHeroImageUrl ?? options.heroImageUrl ?? null,
+      logoImageUrl:
+        existingAssets?.logoImageUrl ?? options.logoImageUrl ?? null,
+      logoPosition: existingAssets?.logoPosition ?? null,
+      downloadSources: existingAssets?.downloadSources ?? [],
+      updatedAt: Date.now(),
+    });
+  }
 
   const next: Game = existing
     ? {
@@ -223,6 +249,7 @@ export const adoptRecompilation = async (
       slug: ref.slug,
       title: gameTitle,
       iconUrl,
+      coverImageUrl: extendedDetails?.coverImageUrl ?? null,
       heroImageUrl,
       logoImageUrl,
       platform,

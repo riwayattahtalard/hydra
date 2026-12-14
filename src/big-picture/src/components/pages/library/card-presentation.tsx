@@ -166,10 +166,16 @@ export function useLibraryGameCardPresentation(
   const hideClassicsBadges =
     userPreferences?.hideLibraryClassicsBadges ?? false;
   const { label: classicsPlatformLabel, icon: classicsEmulatorIcon } =
-    resolveClassicsBadge(game.shop, game.platform, PLATFORM_LABELS, {
-      emulatorIcons: EMULATOR_ICONS,
-      retroarchIcon: RETROARCH_EMULATOR_ICON,
-    });
+    resolveClassicsBadge(
+      game.shop,
+      game.platform,
+      PLATFORM_LABELS,
+      {
+        emulatorIcons: EMULATOR_ICONS,
+        retroarchIcon: RETROARCH_EMULATOR_ICON,
+      },
+      game
+    );
   const logoImageUrl = resolveImageSource(
     game.customLogoImageUrl ?? game.logoImageUrl
   );

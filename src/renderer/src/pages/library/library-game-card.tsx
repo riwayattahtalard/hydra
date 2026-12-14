@@ -153,7 +153,8 @@ export const LibraryGameCard = memo(function LibraryGameCard({
       {
         emulatorIcons: EMULATOR_ICONS,
         retroarchIcon: RETROARCH_EMULATOR_ICON,
-      }
+      },
+      game
     );
 
   const showPlatformBadge =

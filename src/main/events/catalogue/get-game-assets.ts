@@ -1,12 +1,16 @@
 import type { GameAssetsOptions, GameShop, ShopAssets } from "@types";
 import { registerEvent } from "../register-event";
-import { HydraApi } from "@main/services";
+import { HydraApi, recompCatalogService } from "@main/services";
 import {
   gamesArtworkSelectionSublevel,
   gamesShopAssetsSublevel,
   levelKeys,
 } from "@main/level";
-import { composeAssetsWithArtwork } from "@shared";
+import {
+  composeAssetsWithArtwork,
+  EXTENDED_RECOMP_OBJECT_PREFIX,
+  isExtendedRecompilationObjectId,
+} from "@shared";
 import { resolveEpicDefaultArtwork } from "@main/services/game-artwork";
 
 const LOCAL_CACHE_EXPIRATION = 1000 * 60 * 60 * 8; // 8 hours
@@ -60,6 +64,33 @@ export const getGameAssets = async (
       updatedAt: cachedAssets.updatedAt,
     });
     return applyArtworkSelection(artworkKey, resolved);
+  }
+
+  if (shop === "launchbox" && isExtendedRecompilationObjectId(objectId)) {
+    const slug = objectId.slice(EXTENDED_RECOMP_OBJECT_PREFIX.length);
+    const details = await recompCatalogService
+      .getDetails(slug)
+      .catch(() => null);
+    if (!details)
+      return cachedAssets
+        ? applyArtworkSelection(artworkKey, cachedAssets)
+        : null;
+
+    const extAssets: ShopAssets & { updatedAt: number } = {
+      objectId,
+      shop: "launchbox",
+      title: details.game.title,
+      coverImageUrl: details.coverImageUrl ?? null,
+      libraryImageUrl: details.coverImageUrl ?? null,
+      libraryHeroImageUrl: details.heroImageUrl ?? null,
+      logoImageUrl: details.logoImageUrl ?? null,
+      logoPosition: cachedAssets?.logoPosition ?? null,
+      iconUrl: details.iconUrl ?? null,
+      downloadSources: [],
+      updatedAt: Date.now(),
+    };
+    await gamesShopAssetsSublevel.put(gameKey, extAssets);
+    return applyArtworkSelection(artworkKey, extAssets);
   }
 
   return HydraApi.get<ShopAssets | null>(

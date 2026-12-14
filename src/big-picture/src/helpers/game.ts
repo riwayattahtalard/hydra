@@ -1,4 +1,8 @@
 import type { GameShop } from "@types";
+import {
+  EXTENDED_RECOMP_OBJECT_PREFIX,
+  isExtendedRecompilationObjectId,
+} from "@shared";
 import { IS_DESKTOP } from "../constants";
 
 export interface GameAchievementProgress {
@@ -43,6 +47,13 @@ export function getBigPictureGameDetailsPath(
   game: BigPictureGameDetailsPathParams
 ) {
   const basePath = IS_DESKTOP ? "/big-picture" : "";
+  if (
+    game.shop === "launchbox" &&
+    isExtendedRecompilationObjectId(game.objectId)
+  ) {
+    const slug = game.objectId.slice(EXTENDED_RECOMP_OBJECT_PREFIX.length);
+    return `${basePath}/recompilation/${encodeURIComponent(game.objectId)}/${encodeURIComponent(slug)}`;
+  }
   const searchParams = new URLSearchParams();
 
   if (game.title) searchParams.set("title", game.title);

@@ -402,7 +402,8 @@ export const LibraryGameCardLarge = memo(function LibraryGameCardLarge({
       {
         emulatorIcons: EMULATOR_ICONS,
         retroarchIcon: RETROARCH_EMULATOR_ICON,
-      }
+      },
+      game
     );
 
   const installedBadge =

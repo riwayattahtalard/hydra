@@ -78,6 +78,9 @@ function fixture(
         handlers.set(name, handler);
       },
     },
+    "../catalogue/get-game-assets": {
+      getGameAssets: async () => null,
+    },
     "@main/level": {
       levelKeys: { game: (shop: string, id: string) => `${shop}:${id}` },
       gamesSublevel: {
@@ -101,6 +104,8 @@ function fixture(
       gamesShopCacheSublevel: { iterator: () => ({ all: async () => [] }) },
     },
     "@shared": {
+      isExtendedRecompilationObjectId: (objectId: string) =>
+        objectId.startsWith("ext_"),
       composeAssetsWithArtwork: (
         defaults: Partial<ShopAssets> | null,
         selection: unknown
