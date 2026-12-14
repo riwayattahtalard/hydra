@@ -72,7 +72,7 @@ const { autoUpdater } = updater;
 
 autoUpdater.setFeedURL({
   provider: "github",
-  owner: "SafraouOussema",
+  owner: "riwayattahtalard",
   repo: "hydra",
 });
 

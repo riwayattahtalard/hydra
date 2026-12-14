@@ -154,5 +154,5 @@ snap:
 npmRebuild: false
 publish:
   provider: github
-  owner: SafraouOussema
+  owner: riwayattahtalard
   repo: hydra
