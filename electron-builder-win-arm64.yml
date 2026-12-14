@@ -11,6 +11,6 @@ portable:
   artifactName: ${name}-${version}-windows-arm64-portable.${ext}
 publish:
   provider: github
-  owner: GameOneDev
+  owner: SafraouOussema
   repo: hydra
   channel: latest-arm64

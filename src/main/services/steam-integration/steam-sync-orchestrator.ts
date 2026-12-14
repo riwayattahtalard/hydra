@@ -1027,9 +1027,8 @@ class SteamSyncOrchestrator {
         gamesProcessed: 0,
       });
 
-      const snapshot = await this.withResolvedSteamSession(
-        signal,
-        async (storeSession) => {
+      const { snapshot, achievementsByAppId } =
+        await this.withResolvedSteamSession(signal, async (storeSession) => {
           throwIfAborted(signal);
 
           const communitySession = await readSteamCommunitySession(signal);
@@ -1060,7 +1059,7 @@ class SteamSyncOrchestrator {
             gamesProcessed: 0,
           });
 
-          const achievementsByAppId = await this.fetchAchievements(
+          const fetchedAchievementsByAppId = await this.fetchAchievements(
             storeSession,
             communitySession,
             games,
@@ -1068,9 +1067,11 @@ class SteamSyncOrchestrator {
           );
           throwIfAborted(signal);
 
-          return buildSteamSnapshot(games, achievementsByAppId);
-        }
-      );
+          return {
+            snapshot: buildSteamSnapshot(games, fetchedAchievementsByAppId),
+            achievementsByAppId: fetchedAchievementsByAppId,
+          };
+        });
       await this.publishSnapshot(syncRunId, snapshot, signal);
       snapshotPublished = true;
 

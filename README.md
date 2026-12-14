@@ -8,8 +8,8 @@
     <strong>An open-source gaming platform to manage your whole game library</strong>
   </p>
 
-[![build](https://img.shields.io/github/actions/workflow/status/GameOneDev/hydra/build.yml)](https://github.com/GameOneDev/hydra/actions)
-[![release](https://img.shields.io/github/package-json/v/GameOneDev/hydra)](https://github.com/GameOneDev/hydra/releases)
+[![build](https://img.shields.io/github/actions/workflow/status/SafraouOussema/hydra/build.yml)](https://github.com/SafraouOussema/hydra/actions)
+[![release](https://img.shields.io/github/package-json/v/SafraouOussema/hydra)](https://github.com/SafraouOussema/hydra/releases)
 
 ![Hydra Launcher Home Page](./docs/screenshot.png)
 
