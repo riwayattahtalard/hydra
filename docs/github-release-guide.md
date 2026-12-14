@@ -62,9 +62,20 @@ Une fois le job `release` terminé en vert (environ 10–20 minutes), passer à 
    `https://github.com/riwayattahtalard/hydra/releases`
 2. Ouvrir le brouillon (**Draft**) nouvellement créé (icône crayon **Edit**).
 3. Renseigner :
-   - **Tag** : vérifier qu'il correspond bien à `v4.4.6`
-   - **Release title** : ex. `v4.4.6 — Recomp Badge, Covers & Library Filter Fixes`
-   - **Describe this release** : résumé des nouveautés / correctifs (ou cliquer sur **Generate release notes**)
+   - **Tag** : vérifier qu'il correspond bien à la version (ex. `v4.5.0`)
+   - **Release title** : ex. `v4.5.0 — ROM Auto-Detect, Recomp Updates, Ally X/TV Profiles & Diagnostics`
+   - **Describe this release** : copier le modèle ci-dessous (ou cliquer sur **Generate release notes**) :
+
+     ```markdown
+     ## Nouveautés v4.5.0
+
+     - **Scan unifié PC & Recompilations** : détection prioritaire des recompilations (`C:\Games`, `C:\Recomp Library`, etc.) sans faux positifs Steam, plus modale de scan manette et ajout manuel d'exécutables `.exe` dans Big Picture.
+     - **Bibliothèque & Recompilations** : onglet/filtre dédié **Recompilations** (Desktop & Big Picture), badge `Recomp`, hydratation des jaquettes (`coverUrl`), routage direct et bouton **Nettoyer doublons**.
+     - **ROMs & Mises à jour des ports** : suggestion automatique des ROMs (`C:\Games\Rom`, vérification SHA-1) et alerte de mise à jour disponible pour les ports installés.
+     - **ROG Xbox Ally X & Mode TV** : profil d'affichage `Auto` / `Ally X` / `TV` accessible dans le HUD Big Picture et les Paramètres.
+     - **Auto-updater & Diagnostic** : vérification manuelle des mises à jour (`riwayattahtalard/hydra`), ouverture du dossier des logs et copie du diagnostic en 1 clic.
+     ```
+
    - **Set as a pre-release** (optionnel) : cocher si vous voulez la marquer en test avant de passer en release finale, ou laisser décoché pour activer la mise à jour automatique (`latest.yml`).
 4. Vérifier la section **Assets** (les `.exe`, `.dmg`, `.AppImage`, `.deb`, `.yml`, etc.).
 5. Cliquer sur **Publish release**.
