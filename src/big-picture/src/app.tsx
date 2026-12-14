@@ -199,6 +199,27 @@ export default function App() {
     );
   }, [userPreferences?.bigPictureSoundsEnabled, inputMode]);
 
+  useEffect(() => {
+    const mode = userPreferences?.bigPictureDisplayMode ?? "auto";
+    const applyMode = () => {
+      const resolved =
+        mode === "auto"
+          ? globalThis.window.innerWidth >= 2400 &&
+            globalThis.window.innerHeight >= 1300
+            ? "tv"
+            : "handheld"
+          : mode;
+      document.documentElement.dataset.bpDisplayMode = resolved;
+    };
+
+    applyMode();
+    globalThis.window.addEventListener("resize", applyMode);
+    return () => {
+      globalThis.window.removeEventListener("resize", applyMode);
+      delete document.documentElement.dataset.bpDisplayMode;
+    };
+  }, [userPreferences?.bigPictureDisplayMode]);
+
   return (
     <Fragment>
       <NavigationStateBridge />

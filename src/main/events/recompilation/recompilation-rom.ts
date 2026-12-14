@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 
@@ -12,10 +13,13 @@ import type {
   RecompilationRomMeta,
   RecompilationRomSource,
   RecompilationRomState,
+  RecompilationRomSuggestion,
   User,
+  UserPreferences,
 } from "@types";
 import { isCompletedLikeDownload } from "../../../types";
 import { db, downloadsSublevel, gamesSublevel, levelKeys } from "@main/level";
+import { getDownloadsPath } from "../helpers/get-downloads-path";
 import { t } from "i18next";
 import { logger, SevenZip, WindowManager } from "@main/services";
 import { HydraApi } from "@main/services/hydra-api";
@@ -607,6 +611,13 @@ export const setRecompilationRom = async (
   const supported = isChecked
     ? await isSupportedRomVersion(chosenPath, meta)
     : true;
+
+  if (source === "file" && typeof romPath === "string") {
+    await rememberRecompilationRomDirectory(
+      isFolderRom(meta) ? path.dirname(romPath) : path.dirname(romPath)
+    ).catch(() => {});
+  }
+
   if (supported) return { ok: true };
   return meta.requireAppVersion
     ? {
@@ -618,6 +629,179 @@ export const setRecompilationRom = async (
 };
 
 const MAX_HASHED_ROM_BYTES = 128 * 1024 * 1024;
+const MAX_SAVED_ROM_DIRECTORIES = 10;
+
+const readStoredRomDirectories = async (): Promise<string[]> => {
+  try {
+    const prefs = await db.get<string, UserPreferences | null>(
+      levelKeys.userPreferences,
+      { valueEncoding: "json" }
+    );
+    return Array.isArray(prefs?.recompilationRomDirectories)
+      ? prefs.recompilationRomDirectories.filter(
+          (dir): dir is string => typeof dir === "string" && dir.trim() !== ""
+        )
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+const rememberRecompilationRomDirectory = async (directory: string) => {
+  const resolved = path.resolve(directory);
+  if (!fs.existsSync(resolved)) return;
+  const prefs =
+    (await db
+      .get<string, UserPreferences | null>(levelKeys.userPreferences, {
+        valueEncoding: "json",
+      })
+      .catch(() => null)) ?? {};
+  const existing = Array.isArray(prefs.recompilationRomDirectories)
+    ? prefs.recompilationRomDirectories
+    : [];
+  const next = [
+    resolved,
+    ...existing.filter(
+      (item) => path.resolve(item).toLowerCase() !== resolved.toLowerCase()
+    ),
+  ].slice(0, MAX_SAVED_ROM_DIRECTORIES);
+
+  await db.put(
+    levelKeys.userPreferences,
+    { ...prefs, recompilationRomDirectories: next },
+    { valueEncoding: "json" }
+  );
+};
+
+const getDefaultRomSearchDirectories = async (): Promise<string[]> => {
+  const home = os.homedir();
+  const saved = await readStoredRomDirectories();
+  const downloads = await getDownloadsPath().catch(() => null);
+  const candidates = [
+    ...saved,
+    ...(downloads ? [downloads] : []),
+    ...(process.platform === "win32"
+      ? [
+          String.raw`C:\Games\Rom`,
+          String.raw`C:\Games\Roms`,
+          String.raw`D:\Games\Rom`,
+          String.raw`D:\Games\Roms`,
+          String.raw`C:\Roms`,
+          String.raw`D:\Roms`,
+        ]
+      : []),
+    path.join(home, "Games", "Rom"),
+    path.join(home, "Games", "Roms"),
+    path.join(home, "ROMs"),
+    path.join(home, "Roms"),
+  ];
+
+  return [
+    ...new Set(
+      candidates
+        .filter(Boolean)
+        .map((dir) => path.resolve(dir))
+        .filter((dir) => fs.existsSync(dir))
+    ),
+  ];
+};
+
+const collectRomCandidatesInDir = async (
+  directory: string,
+  extensions: string[],
+  depth = 0
+): Promise<Array<{ path: string; size: number }>> => {
+  if (depth > ROM_SCAN_DEPTH) return [];
+  const entries = await fs.promises
+    .readdir(directory, { withFileTypes: true })
+    .catch(() => []);
+  const results: Array<{ path: string; size: number }> = [];
+
+  for (const entry of entries) {
+    if (entry.name.startsWith(".")) continue;
+    const entryPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      results.push(
+        ...(await collectRomCandidatesInDir(entryPath, extensions, depth + 1))
+      );
+    } else if (entry.isFile() && hasExtension(entry.name, extensions)) {
+      const stats = await fs.promises.stat(entryPath).catch(() => null);
+      if (stats) results.push({ path: entryPath, size: stats.size });
+    }
+  }
+
+  return results;
+};
+
+const matchesSha1Rom = async (
+  romPath: string,
+  meta: RecompilationRomMeta
+): Promise<boolean> => {
+  if (!meta.sha1?.length) return false;
+  try {
+    const { size } = await fs.promises.stat(romPath);
+    if (size > MAX_HASHED_ROM_BYTES) return false;
+    const data = await fs.promises.readFile(romPath);
+    const sha1 = (bytes: Buffer) =>
+      crypto.createHash("sha1").update(bytes).digest("hex");
+    if (meta.sha1.includes(sha1(data))) return true;
+    return (
+      meta.extensions.includes(".z64") && meta.sha1.includes(sha1(toZ64(data)))
+    );
+  } catch {
+    return false;
+  }
+};
+
+export const suggestRecompilationRom = async (
+  rawRef: unknown
+): Promise<RecompilationRomSuggestion | null> => {
+  const ref = parseRecompilationRef(rawRef);
+  const meta = ref ? getRecompilationRomMeta(ref.slug) : null;
+  if (!ref || !meta || isFolderRom(meta)) return null;
+
+  const directories = await getDefaultRomSearchDirectories();
+  if (directories.length === 0) return null;
+
+  const allCandidates: Array<{ path: string; size: number }> = [];
+  for (const dir of directories) {
+    allCandidates.push(
+      ...(await collectRomCandidatesInDir(dir, meta.extensions))
+    );
+  }
+  if (allCandidates.length === 0) return null;
+
+  for (const candidate of allCandidates) {
+    if (await matchesSha1Rom(candidate.path, meta)) {
+      return {
+        path: candidate.path,
+        fileName: path.basename(candidate.path),
+        verifiedSha1: true,
+      };
+    }
+  }
+
+  const slugTokens = ref.slug
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length >= 3);
+  const scored = [...allCandidates].sort((a, b) => {
+    const aName = path.basename(a.path).toLowerCase();
+    const bName = path.basename(b.path).toLowerCase();
+    const aHits = slugTokens.filter((token) => aName.includes(token)).length;
+    const bHits = slugTokens.filter((token) => bName.includes(token)).length;
+    return bHits - aHits || b.size - a.size;
+  });
+
+  const best = scored[0];
+  return best
+    ? {
+        path: best.path,
+        fileName: path.basename(best.path),
+        verifiedSha1: false,
+      }
+    : null;
+};
 
 const isSupportedRomVersion = async (
   romPath: string,

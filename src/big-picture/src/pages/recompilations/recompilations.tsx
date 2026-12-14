@@ -11,7 +11,11 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 
-import type { ExtendedRecompCatalogItem, ExtendedRecompOrigin } from "@types";
+import type {
+  ExtendedRecompCatalogItem,
+  ExtendedRecompOrigin,
+  RecompilationUpdateInfo,
+} from "@types";
 import { IS_DESKTOP } from "../../constants";
 import { useHeaderTitle } from "../../hooks";
 import { BIG_PICTURE_SIDEBAR_ITEM_IDS } from "../../layout";
@@ -46,6 +50,16 @@ export default function BigPictureRecompilations() {
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
+  const [availableUpdates, setAvailableUpdates] = useState<
+    RecompilationUpdateInfo[]
+  >([]);
+
+  useEffect(() => {
+    void globalThis.window.electron
+      .checkRecompilationUpdates()
+      .then((updates) => setAvailableUpdates(updates))
+      .catch(() => {});
+  }, []);
 
   const [selectedOrigin, setSelectedOrigin] = useState("all");
   const [installedOnly, setInstalledOnly] = useState(false);
@@ -158,6 +172,21 @@ export default function BigPictureRecompilations() {
               >
                 {t("header:scan_games")}
               </Button>
+
+              {availableUpdates.length > 0 && (
+                <Button
+                  variant="rounded"
+                  focusId="bp-recomp-updates-available"
+                  onClick={() => {
+                    const first = availableUpdates[0];
+                    navigate(
+                      `${basePath}/recompilation/${encodeURIComponent(first.objectId)}/${encodeURIComponent(first.slug)}`
+                    );
+                  }}
+                >
+                  Updates ({availableUpdates.length})
+                </Button>
+              )}
             </HorizontalFocusGroup>
           </header>
 

@@ -14,6 +14,7 @@ import type {
   ExtendedRecompCatalogItem,
   ExtendedRecompOrigin,
   RecompilationOs,
+  RecompilationUpdateInfo,
   RecompLauncherLibraryScanItem,
 } from "@types";
 import {
@@ -104,6 +105,20 @@ export default function Recompilations() {
     RecompLauncherLibraryScanItem[]
   >([]);
   const [selectedSlugs, setSelectedSlugs] = useState<Set<string>>(new Set());
+  const [availableUpdates, setAvailableUpdates] = useState<
+    RecompilationUpdateInfo[]
+  >([]);
+
+  const refreshInstalledUpdates = useCallback(() => {
+    void window.electron
+      .checkRecompilationUpdates()
+      .then((updates) => setAvailableUpdates(updates))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshInstalledUpdates();
+  }, [refreshInstalledUpdates]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -258,6 +273,23 @@ export default function Recompilations() {
         </div>
 
         <div className="recompilations-catalog__actions">
+          {availableUpdates.length > 0 && (
+            <Button
+              theme="primary"
+              onClick={() => {
+                const first = availableUpdates[0];
+                navigate(
+                  `/recompilation/${encodeURIComponent(first.objectId)}/${encodeURIComponent(first.slug)}`
+                );
+              }}
+            >
+              <SyncIcon size={16} />
+              {t("updates_available_count", {
+                count: availableUpdates.length,
+                defaultValue: `Mises à jour (${availableUpdates.length})`,
+              })}
+            </Button>
+          )}
           <Button theme="outline" onClick={() => void handleScanFolder(null)}>
             <FileDirectoryIcon size={16} />
             {t("scan_recomplauncher")}

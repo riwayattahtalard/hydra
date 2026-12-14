@@ -7,6 +7,7 @@ import type {
   RecompilationDetails,
   RecompilationPrepareProgress,
   RecompilationReleaseAsset,
+  RecompilationRomSuggestion,
 } from "@types";
 import { formatBytes } from "@shared";
 
@@ -203,7 +204,37 @@ function InstallModalContent({
   const [pickedFile, setPickedFile] = useState<string | null>(
     romState?.source === "file" ? romState.romPath : null
   );
+  const [suggestedRom, setSuggestedRom] =
+    useState<RecompilationRomSuggestion | null>(null);
   const [skipLibrary, setSkipLibrary] = useState(false);
+
+  useEffect(() => {
+    if (!romState?.handlesRom || romState?.romPath || pickedFile) {
+      setSuggestedRom(null);
+      return;
+    }
+
+    let cancelled = false;
+    void window.electron
+      .suggestRecompilationRom({
+        objectId: details.game.objectId,
+        slug: details.slug,
+      })
+      .then((suggestion) => {
+        if (!cancelled) setSuggestedRom(suggestion);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    details.game.objectId,
+    details.slug,
+    pickedFile,
+    romState?.handlesRom,
+    romState?.romPath,
+  ]);
 
   // A PKG extracted in the background is saved as the chosen ROM when it ends.
   useEffect(() => {
@@ -631,6 +662,17 @@ function InstallModalContent({
 
       {!shownFile && !isRomDownloading && (
         <div className="recompilation-install__choices">
+          {suggestedRom && (
+            <ChoiceRow
+              title={
+                suggestedRom.verifiedSha1
+                  ? `${t("rom_detected", { defaultValue: "ROM détectée (vérifiée)" })}: ${suggestedRom.fileName}`
+                  : `${t("rom_detected", { defaultValue: "ROM détectée" })}: ${suggestedRom.fileName}`
+              }
+              info={suggestedRom.path}
+              onClick={() => setPickedFile(suggestedRom.path)}
+            />
+          )}
           <ChoiceRow
             title={t("rom_choice_download")}
             info={t("rom_sources_count", { count: repacks.length })}

@@ -2,6 +2,7 @@ import {
   ArrowsClockwiseIcon,
   DesktopIcon,
   FolderOpenIcon,
+  PlusIcon,
   XIcon,
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -116,6 +117,50 @@ export function ScanGamesModal({
 
   const handleRemoveFolder = (folder: string) => {
     setSelectedFolders((prev) => prev.filter((entry) => entry !== folder));
+  };
+
+  const handleAddCustomExecutable = async () => {
+    const picked = await globalThis.window.electron.showOpenDialog({
+      properties: ["openFile"],
+      ...(isWindows
+        ? { filters: [{ name: "Executables", extensions: ["exe"] }] }
+        : {}),
+    });
+    const exePath = picked.filePaths?.[0];
+    if (!exePath) return;
+
+    const segments = exePath.split(/[\\/]/).filter(Boolean);
+    const baseName = (segments.at(-1) ?? "Game").replace(/\.[^/.]+$/, "");
+    const parentName = segments.at(-2) ?? "";
+    const genericNames = new Set(["bin", "win64", "win32", "game", "release"]);
+    const derivedTitle =
+      parentName &&
+      !genericNames.has(parentName.toLowerCase()) &&
+      baseName.length <= 6
+        ? parentName
+        : baseName;
+
+    try {
+      const added = await globalThis.window.electron.addCustomGameToLibrary(
+        derivedTitle,
+        exePath
+      );
+      setScanResult({
+        linkedGames: [],
+        addedGames: [
+          {
+            title: added.title,
+            executablePath: exePath,
+            iconUrl: added.iconUrl ?? null,
+          },
+        ],
+        ambiguousMatches: [],
+        total: 1,
+      });
+      onScanComplete?.();
+    } catch {
+      setErrorMessage(t("scan_games_no_results"));
+    }
   };
 
   const handleStartScan = async () => {
@@ -288,6 +333,15 @@ export function ScanGamesModal({
             >
               <Button variant="secondary" onClick={handleClose}>
                 {t("scan_games_cancel")}
+              </Button>
+              <Button
+                variant="secondary"
+                icon={<PlusIcon size={18} />}
+                onClick={() => {
+                  void handleAddCustomExecutable();
+                }}
+              >
+                {t("add_game")} (.exe)
               </Button>
               <Button
                 variant="primary"

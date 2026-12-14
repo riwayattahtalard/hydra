@@ -249,6 +249,8 @@ export interface UserPreferences {
   bigPictureVirtualKeyboardEnabled?: boolean;
   bigPictureDiagnosticsEnabled?: boolean;
   bigPictureDiagnosticsPosition?: BigPictureDiagnosticsPosition;
+  bigPictureDisplayMode?: "auto" | "handheld" | "tv";
+  recompilationRomDirectories?: string[];
   maxDownloadSpeedBytesPerSecond?: number | null;
   torrentNetworkInterface?: string | null;
   globalTrackers?: string[];

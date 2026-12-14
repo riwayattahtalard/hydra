@@ -4,6 +4,7 @@ import {
   BatteryFullIcon,
   GameControllerIcon,
   MagnifyingGlassIcon,
+  MonitorIcon,
 } from "@phosphor-icons/react";
 
 import cn from "classnames";
@@ -18,7 +19,7 @@ import {
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { FocusItem, HorizontalFocusGroup, Typography } from "../../components";
 import { IS_DESKTOP } from "../../constants";
-import { useNavigationScreenActions } from "../../hooks";
+import { useNavigationScreenActions, useUserPreferences } from "../../hooks";
 import type { FocusOverrides } from "../../services";
 import {
   useGamepadStore,
@@ -45,9 +46,26 @@ const useCurrentPageTitle = () => {
   return "Home";
 };
 
+const DISPLAY_MODE_CYCLE = ["auto", "handheld", "tv"] as const;
+
 function HeaderStatusHud() {
   const connectedGamepads = useGamepadStore((s) => s.connectedGamepads);
   const activeGamepadIndex = useGamepadStore((s) => s.activeGamepadIndex);
+  const userPreferences = useUserPreferences();
+  const [displayModeOverride, setDisplayModeOverride] = useState<
+    "auto" | "handheld" | "tv" | null
+  >(null);
+  const displayMode =
+    displayModeOverride ?? userPreferences?.bigPictureDisplayMode ?? "auto";
+
+  const cycleDisplayMode = () => {
+    const idx = DISPLAY_MODE_CYCLE.indexOf(displayMode);
+    const next = DISPLAY_MODE_CYCLE[(idx + 1) % DISPLAY_MODE_CYCLE.length];
+    setDisplayModeOverride(next);
+    void globalThis.window.electron.updateUserPreferences({
+      bigPictureDisplayMode: next,
+    });
+  };
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
   );
@@ -105,7 +123,22 @@ function HeaderStatusHud() {
     null;
 
   return (
-    <div className="header__hud" aria-hidden="true">
+    <div className="header__hud">
+      <button
+        type="button"
+        className="header__hud-pill header__hud-pill--interactive"
+        onClick={cycleDisplayMode}
+        title="Display Profile (Auto / Handheld ROG Ally X / TV)"
+      >
+        <MonitorIcon size={14} />
+        <span>
+          {displayMode === "handheld"
+            ? "Ally X"
+            : displayMode === "tv"
+              ? "TV"
+              : "Auto"}
+        </span>
+      </button>
       {activeGamepad && (
         <span className="header__hud-pill header__hud-pill--gamepad">
           <GameControllerIcon size={15} weight="fill" />

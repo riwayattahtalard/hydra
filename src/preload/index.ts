@@ -42,6 +42,11 @@ import type {
   Ps4PkgJobEvent,
   RecompilationRef,
   RecompilationRomSource,
+  RecompilationRomSuggestion,
+  RecompilationUpdateInfo,
+  LibraryDuplicateCandidate,
+  AppUpdateCheckResult,
+  DiagnosticsSummary,
   RetroArchCoreName,
   RetroArchCoreInstallProgress,
   RetroArchInstallProgress,
@@ -764,6 +769,15 @@ contextBridge.exposeInMainWorld("electron", {
       "scanRecompLauncherInstalls",
       customFolder ?? null
     ) as Promise<RecompLauncherLibraryScanItem[]>,
+  suggestRecompilationRom: (ref: RecompilationRef) =>
+    ipcRenderer.invoke(
+      "suggestRecompilationRom",
+      ref
+    ) as Promise<RecompilationRomSuggestion | null>,
+  checkRecompilationUpdates: () =>
+    ipcRenderer.invoke("checkRecompilationUpdates") as Promise<
+      RecompilationUpdateInfo[]
+    >,
   onRecompilationPrepareProgress: (
     cb: (payload: RecompilationPrepareProgress) => void
   ) => {
@@ -1506,6 +1520,12 @@ contextBridge.exposeInMainWorld("electron", {
     ipcRenderer.invoke("cancelScanInstalledGames", requestId),
   addScannedGames: (picks: { objectId: string; executablePath: string }[]) =>
     ipcRenderer.invoke("addScannedGames", picks),
+  findLibraryDuplicates: () =>
+    ipcRenderer.invoke("findLibraryDuplicates") as Promise<
+      LibraryDuplicateCandidate[]
+    >,
+  removeLibraryDuplicates: (keys: string[]) =>
+    ipcRenderer.invoke("removeLibraryDuplicates", keys) as Promise<number>,
   importSteamGames: () => ipcRenderer.invoke("importSteamGames"),
   openSteamGame: (shop: GameShop, objectId: string) =>
     ipcRenderer.invoke("openSteamGame", shop, objectId),
@@ -2048,7 +2068,18 @@ contextBridge.exposeInMainWorld("electron", {
   resetCommonRedistPreflight: () =>
     ipcRenderer.invoke("resetCommonRedistPreflight"),
   checkForUpdates: () => ipcRenderer.invoke("checkForUpdates"),
+  checkForUpdatesWithStatus: () =>
+    ipcRenderer.invoke(
+      "checkForUpdatesWithStatus"
+    ) as Promise<AppUpdateCheckResult>,
   restartAndInstallUpdate: () => ipcRenderer.invoke("restartAndInstallUpdate"),
+  openLogsFolder: () =>
+    ipcRenderer.invoke("openLogsFolder") as Promise<{
+      ok: boolean;
+      path: string;
+    }>,
+  getDiagnosticsSummary: () =>
+    ipcRenderer.invoke("getDiagnosticsSummary") as Promise<DiagnosticsSummary>,
 
   /* Profile */
   getMe: () => ipcRenderer.invoke("getMe"),

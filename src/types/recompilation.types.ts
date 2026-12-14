@@ -338,3 +338,40 @@ export interface RecompLauncherManifest {
     args?: string[];
   };
 }
+
+export interface RecompilationRomSuggestion {
+  path: string;
+  fileName: string;
+  verifiedSha1: boolean;
+}
+
+export interface RecompilationUpdateInfo {
+  slug: string;
+  objectId: string;
+  name: string;
+  installedVersion: string;
+  latestVersion: string;
+  folderPath: string;
+}
+
+export interface LibraryDuplicateCandidate {
+  key: string;
+  shop: string;
+  objectId: string;
+  title: string;
+  reason: "same_executable" | "duplicate_classic_title";
+  conflictingTitle: string;
+}
+
+export interface AppUpdateCheckResult {
+  status: "available" | "up-to-date" | "dev" | "error";
+  currentVersion: string;
+  latestVersion?: string;
+  autoInstallAvailable: boolean;
+  message?: string;
+}
+
+export interface DiagnosticsSummary {
+  summaryText: string;
+  logsPath: string;
+}

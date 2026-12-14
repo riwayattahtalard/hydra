@@ -48,6 +48,16 @@
   }
 }
 
+:root[data-bp-display-mode="handheld"] {
+  --spacing-unit: 0.23rem;
+  --big-picture-header-height: 48px;
+}
+
+:root[data-bp-display-mode="tv"] {
+  --spacing-unit: 0.31rem;
+  --big-picture-header-height: 68px;
+}
+
 * {
   box-sizing: border-box;
 }

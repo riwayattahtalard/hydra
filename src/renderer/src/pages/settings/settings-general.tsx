@@ -14,13 +14,19 @@ import {
 } from "@renderer/components";
 import type { DownloadDirectoryPreference } from "@types";
 import { useTranslation } from "react-i18next";
-import { useAppSelector } from "@renderer/hooks";
+import { useAppSelector, useToast } from "@renderer/hooks";
 import { changeLanguage } from "i18next";
 import languageResources from "@locales";
 import { orderBy } from "lodash-es";
 import { settingsContext } from "@renderer/context";
 import "./settings-general.scss";
-import { DesktopDownloadIcon, UnmuteIcon } from "@primer/octicons-react";
+import {
+  CopyIcon,
+  DesktopDownloadIcon,
+  FileDirectoryIcon,
+  SyncIcon,
+  UnmuteIcon,
+} from "@primer/octicons-react";
 import { logger } from "@renderer/logger";
 import { AchievementCustomNotificationPosition } from "@types";
 import {
@@ -42,6 +48,7 @@ interface DownloadDirectoryReplacementState {
 
 export function SettingsGeneral() {
   const { t } = useTranslation("settings");
+  const { showSuccessToast, showErrorToast } = useToast();
 
   const { updateUserPreferences } = useContext(settingsContext);
 
@@ -51,6 +58,10 @@ export function SettingsGeneral() {
 
   const [canInstallCommonRedist, setCanInstallCommonRedist] = useState(false);
   const [installingCommonRedist, setInstallingCommonRedist] = useState(false);
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [updateStatusMessage, setUpdateStatusMessage] = useState<string | null>(
+    null
+  );
 
   const [form, setForm] = useState({
     downloadsPath: "",
@@ -286,6 +297,49 @@ export function SettingsGeneral() {
     }
   };
 
+  const handleCheckForUpdates = async () => {
+    setCheckingUpdates(true);
+    setUpdateStatusMessage(null);
+    try {
+      const result = await window.electron.checkForUpdatesWithStatus();
+      if (result.status === "available") {
+        setUpdateStatusMessage(
+          `Mise à jour disponible : v${result.latestVersion} (actuelle : v${result.currentVersion})`
+        );
+      } else if (result.status === "up-to-date") {
+        setUpdateStatusMessage(
+          `Vous utilisez déjà la dernière version (v${result.currentVersion}).`
+        );
+      } else if (result.status === "dev") {
+        setUpdateStatusMessage(
+          `Mode développement (v${result.currentVersion}).`
+        );
+      } else {
+        setUpdateStatusMessage(
+          result.message || "Impossible de vérifier les mises à jour."
+        );
+      }
+    } catch {
+      setUpdateStatusMessage("Impossible de vérifier les mises à jour.");
+    } finally {
+      setCheckingUpdates(false);
+    }
+  };
+
+  const handleOpenLogsFolder = async () => {
+    await window.electron.openLogsFolder().catch(() => {});
+  };
+
+  const handleCopyDiagnostics = async () => {
+    try {
+      const { summaryText } = await window.electron.getDiagnosticsSummary();
+      await window.electron.clipboard.writeText(summaryText);
+      showSuccessToast("Diagnostic copié dans le presse-papiers");
+    } catch {
+      showErrorToast("Impossible de copier le diagnostic");
+    }
+  };
+
   return (
     <div className="settings-general">
       <TextField
@@ -454,6 +508,43 @@ export function SettingsGeneral() {
           ? t("installing_common_redist")
           : t("install_common_redist")}
       </Button>
+
+      <h2 className="settings-general__section-title">
+        {t("updates_and_diagnostics", {
+          defaultValue: "Mises à jour & Diagnostic",
+        })}
+      </h2>
+
+      <p className="settings-general__common-redist-description">
+        Source auto-update : <strong>github.com/riwayattahtalard/hydra</strong>
+      </p>
+
+      <div className="settings-general__diagnostics-actions">
+        <Button
+          theme="outline"
+          disabled={checkingUpdates}
+          onClick={() => void handleCheckForUpdates()}
+        >
+          <SyncIcon />
+          {checkingUpdates ? "Vérification…" : "Vérifier les mises à jour"}
+        </Button>
+
+        <Button theme="outline" onClick={() => void handleOpenLogsFolder()}>
+          <FileDirectoryIcon />
+          Ouvrir le dossier des logs
+        </Button>
+
+        <Button theme="outline" onClick={() => void handleCopyDiagnostics()}>
+          <CopyIcon />
+          Copier le diagnostic
+        </Button>
+      </div>
+
+      {updateStatusMessage && (
+        <p className="settings-general__common-redist-description">
+          {updateStatusMessage}
+        </p>
+      )}
 
       <DownloadDirectoryReplacementModal
         visible={downloadDirectoryReplacement !== null}

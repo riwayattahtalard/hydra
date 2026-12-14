@@ -8,5 +8,7 @@ import "./close-recompilation";
 import "./get-recompilation-rom-state";
 import "./set-recompilation-rom";
 import "./check-recompilation-rom";
+import "./suggest-recompilation-rom";
+import "./check-recompilation-updates";
 import "./extended-recomp-catalog";
 import "./adopt-recompilation";

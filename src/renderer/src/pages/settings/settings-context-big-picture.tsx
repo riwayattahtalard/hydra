@@ -12,6 +12,10 @@ const buildForm = (preferences: UserPreferences | null) => ({
     preferences?.bigPictureLaunchToLibraryPage ??
     preferences?.launchToLibraryPage ??
     false,
+  bigPictureDisplayMode: (preferences?.bigPictureDisplayMode ?? "auto") as
+    | "auto"
+    | "handheld"
+    | "tv",
   bigPictureSoundsEnabled: preferences?.bigPictureSoundsEnabled ?? true,
   bigPictureVirtualKeyboardEnabled:
     preferences?.bigPictureVirtualKeyboardEnabled ?? true,
@@ -85,6 +89,30 @@ export function SettingsContextBigPicture() {
                 !form.bigPictureLaunchToLibraryPage,
             })
           }
+        />
+
+        <SelectField
+          label={t("big_picture_display_mode", {
+            defaultValue: "Profil d'affichage (ROG Ally X / TV)",
+          })}
+          value={form.bigPictureDisplayMode}
+          onChange={(e) =>
+            handleChange({
+              bigPictureDisplayMode: e.target.value as
+                | "auto"
+                | "handheld"
+                | "tv",
+            })
+          }
+          options={[
+            { key: "auto", value: "auto", label: "Auto" },
+            {
+              key: "handheld",
+              value: "handheld",
+              label: "Handheld (ROG Ally X)",
+            },
+            { key: "tv", value: "tv", label: "TV / Grand écran (4K)" },
+          ]}
         />
       </div>
 

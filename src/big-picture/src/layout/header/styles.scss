@@ -74,6 +74,16 @@
     border-color: rgba(52, 242, 232, 0.35);
     color: var(--primary);
   }
+
+  &--interactive {
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+
+    &:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+  }
 }
 
 .header__action {

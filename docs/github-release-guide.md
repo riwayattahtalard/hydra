@@ -38,8 +38,8 @@ Ce guide explique pas à pas comment créer, builder et publier une nouvelle rel
 2. Cliquer sur **Run workflow** (en haut à droite de la liste).
 3. Remplir les champs :
    - **Use workflow from** : `Dev-OS`
-   - **Release tag, must match package.json version** : `v4.4.6` *(remplacer `4.4.6` par la version choisie dans `package.json` ; laisser vide pour builder sans créer de release)*
-   - **Create the draft release from successful OS builds even if one OS build fails** (`allow_partial_release`) : **coché (`true`)** *(recommandé : permet de publier la release Windows/Linux même si le build macOS échoue sans certificat Apple).*
+   - **Release tag, must match package.json version** : `v4.4.6` _(remplacer `4.4.6` par la version choisie dans `package.json` ; laisser vide pour builder sans créer de release)_
+   - **Create the draft release from successful OS builds even if one OS build fails** (`allow_partial_release`) : **coché (`true`)** _(recommandé : permet de publier la release Windows/Linux même si le build macOS échoue sans certificat Apple)._
 4. Cliquer sur le bouton vert **Run workflow**.
 
 ---
@@ -47,6 +47,7 @@ Ce guide explique pas à pas comment créer, builder et publier une nouvelle rel
 ## 3. Attendre la fin des builds
 
 Le workflow exécute successivement :
+
 - `epic-prerequisite-supervisor` (Windows + Linux)
 - `build` (Windows x64, Windows ARM64, macOS, Linux)
 - `release` (crée automatiquement une **Draft Release** dans **Releases** dès que les OS réussis sont collectés)
@@ -72,12 +73,12 @@ Une fois le job `release` terminé en vert (environ 10–20 minutes), passer à 
 
 ## 5. Quel fichier installer (ROG Xbox Ally X / Windows / Linux / Mac)
 
-| Appareil / OS | Fichier à télécharger dans **Assets** |
-|---|---|
-| **ROG Xbox Ally X / PC Windows (x64)** | `hydralauncher-<version>-windows-x64-setup.exe` *(ou `...-windows-x64-portable.exe`)* |
-| **PC Windows ARM64** *(Snapdragon X)* | `hydralauncher-<version>-windows-arm64-setup.exe` |
-| **Linux (Steam Deck / Bazzite / Ubuntu)** | `.AppImage` ou `.deb` |
-| **macOS** | `.dmg` ou `.zip` *(si le job macOS a réussi)* |
+| Appareil / OS                             | Fichier à télécharger dans **Assets**                                                 |
+| ----------------------------------------- | ------------------------------------------------------------------------------------- |
+| **ROG Xbox Ally X / PC Windows (x64)**    | `hydralauncher-<version>-windows-x64-setup.exe` _(ou `...-windows-x64-portable.exe`)_ |
+| **PC Windows ARM64** _(Snapdragon X)_     | `hydralauncher-<version>-windows-arm64-setup.exe`                                     |
+| **Linux (Steam Deck / Bazzite / Ubuntu)** | `.AppImage` ou `.deb`                                                                 |
+| **macOS**                                 | `.dmg` ou `.zip` _(si le job macOS a réussi)_                                         |
 
 > **Attention :** Ne **pas** installer la version `windows-arm64-setup.exe` sur ROG Xbox Ally X (qui a un processeur AMD x64) : l'installeur se terminerait avec un dossier presque vide contenant uniquement `Uninstall Hydra.exe`.
 

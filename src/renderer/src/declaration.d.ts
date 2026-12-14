@@ -6,6 +6,11 @@ import type {
   ScreenshotUploadProgress,
   SystemPowerAction,
   AppUpdaterEvent,
+  AppUpdateCheckResult,
+  DiagnosticsSummary,
+  LibraryDuplicateCandidate,
+  RecompilationRomSuggestion,
+  RecompilationUpdateInfo,
   GameShop,
   Steam250Game,
   DownloadProgress,
@@ -934,6 +939,10 @@ declare global {
     scanRecompLauncherInstalls: (
       customFolder?: string | null
     ) => Promise<RecompLauncherLibraryScanItem[]>;
+    suggestRecompilationRom: (
+      ref: RecompilationRef
+    ) => Promise<RecompilationRomSuggestion | null>;
+    checkRecompilationUpdates: () => Promise<RecompilationUpdateInfo[]>;
     onRecompilationPrepareProgress: (
       cb: (payload: RecompilationPrepareProgress) => void
     ) => () => void;
@@ -1189,6 +1198,8 @@ declare global {
       }[];
       total: number;
     }>;
+    findLibraryDuplicates: () => Promise<LibraryDuplicateCandidate[]>;
+    removeLibraryDuplicates: (keys: string[]) => Promise<number>;
     cancelScanInstalledGames: (requestId: string) => Promise<void>;
     addScannedGames: (
       picks: { objectId: string; executablePath: string }[]
@@ -1486,7 +1497,10 @@ declare global {
       cb: (event: AppUpdaterEvent) => void
     ) => () => Electron.IpcRenderer;
     checkForUpdates: () => Promise<boolean>;
+    checkForUpdatesWithStatus: () => Promise<AppUpdateCheckResult>;
     restartAndInstallUpdate: () => Promise<void>;
+    openLogsFolder: () => Promise<{ ok: boolean; path: string }>;
+    getDiagnosticsSummary: () => Promise<DiagnosticsSummary>;
 
     /* Auth */
     getAuth: () => Promise<Auth | null>;

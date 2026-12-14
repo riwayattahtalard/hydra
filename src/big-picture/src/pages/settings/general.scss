@@ -3,4 +3,22 @@
   flex-direction: column;
   gap: calc(var(--spacing-unit) * 8);
   width: 100%;
+
+  &__diagnostics {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--spacing-unit) * 3);
+  }
+
+  &__diagnostics-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--spacing-unit) * 3);
+  }
+
+  &__diagnostics-status {
+    margin: 0;
+    font-size: 14px;
+    color: var(--primary);
+  }
 }

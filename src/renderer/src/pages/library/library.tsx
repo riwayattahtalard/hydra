@@ -37,7 +37,7 @@ import {
 } from "@primer/octicons-react";
 import { useTranslation } from "react-i18next";
 import { AuthPage, groupLibraryGames, removeDiacritics } from "@shared";
-import { GameCollection, LibraryGame } from "@types";
+import { GameCollection, LibraryDuplicateCandidate, LibraryGame } from "@types";
 import {
   Button,
   ConfirmationModal,
@@ -279,6 +279,20 @@ export default function Library() {
     useState(false);
   const [showAddGameModal, setShowAddGameModal] = useState(false);
   const { isScanSupported, isScanning, openScanModal } = useScanGames();
+  const [duplicates, setDuplicates] = useState<LibraryDuplicateCandidate[]>([]);
+  const [isCleaningDuplicates, setIsCleaningDuplicates] = useState(false);
+
+  const refreshDuplicates = useCallback(() => {
+    const fetchDuplicates = window.electron.findLibraryDuplicates;
+    if (typeof fetchDuplicates !== "function") return;
+    void fetchDuplicates()
+      .then((items) => setDuplicates(items))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshDuplicates();
+  }, [library, refreshDuplicates]);
 
   const [storedFilters] = useState(() =>
     readStoredLibraryFilters(
@@ -406,6 +420,26 @@ export default function Library() {
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const dispatch = useAppDispatch();
   const { t } = useTranslation(["library", "sidebar"]);
+
+  const handleCleanDuplicates = useCallback(async () => {
+    if (duplicates.length === 0 || isCleaningDuplicates) return;
+    setIsCleaningDuplicates(true);
+    try {
+      const removed = await window.electron.removeLibraryDuplicates(
+        duplicates.map((item) => item.key)
+      );
+      setDuplicates([]);
+      updateLibrary();
+      showSuccessToast(
+        t("duplicates_cleaned", {
+          count: removed,
+          defaultValue: `${removed} doublon(s) nettoyé(s)`,
+        })
+      );
+    } finally {
+      setIsCleaningDuplicates(false);
+    }
+  }, [duplicates, isCleaningDuplicates, showSuccessToast, t, updateLibrary]);
 
   const selectedCollectionId = searchParams.get("collection");
 
@@ -1308,6 +1342,20 @@ export default function Library() {
                   <SyncIcon size={16} />
                   {t("scan_games", { ns: "header" })}
                 </Button>
+
+                {duplicates.length > 0 && (
+                  <Button
+                    theme="outline"
+                    className="library__action"
+                    disabled={isCleaningDuplicates}
+                    onClick={() => void handleCleanDuplicates()}
+                  >
+                    {t("clean_duplicates", {
+                      count: duplicates.length,
+                      defaultValue: `Nettoyer doublons (${duplicates.length})`,
+                    })}
+                  </Button>
+                )}
               </>
             ) : (
               <Button

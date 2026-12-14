@@ -1,6 +1,6 @@
 import updater, { UpdateInfo } from "electron-updater";
 import { logger, WindowManager } from "@main/services";
-import { AppUpdaterEvent, UserPreferences } from "@types";
+import { AppUpdateCheckResult, AppUpdaterEvent, UserPreferences } from "@types";
 import { app } from "electron";
 import { publishNotificationUpdateReadyToInstall } from "@main/services/notifications";
 import { db, levelKeys } from "@main/level";
@@ -75,5 +75,60 @@ export class UpdateManager {
     }
 
     return isAutoInstallAvailable;
+  }
+
+  public static async checkForUpdatesWithStatus(): Promise<AppUpdateCheckResult> {
+    const autoInstallAvailable = await this.isAutoInstallEnabled();
+    const currentVersion = app.getVersion();
+
+    if (!app.isPackaged) {
+      return {
+        status: "dev",
+        currentVersion,
+        autoInstallAvailable,
+      };
+    }
+
+    if (process.platform === "win32" && process.arch === "arm64") {
+      autoUpdater.channel = "latest-arm64";
+    }
+
+    autoUpdater.autoDownload = autoInstallAvailable;
+
+    try {
+      const result = await autoUpdater.checkForUpdates();
+      const latestVersion = result?.updateInfo?.version;
+      const hasUpdate =
+        Boolean(latestVersion) && latestVersion !== currentVersion;
+
+      if (hasUpdate && latestVersion) {
+        this.sendEvent({
+          type: "update-available",
+          info: result!.updateInfo,
+        });
+        this.newVersion = latestVersion;
+        return {
+          status: "available",
+          currentVersion,
+          latestVersion,
+          autoInstallAvailable,
+        };
+      }
+
+      return {
+        status: "up-to-date",
+        currentVersion,
+        latestVersion,
+        autoInstallAvailable,
+      };
+    } catch (error) {
+      logger.error("Manual check for updates failed", error);
+      return {
+        status: "error",
+        currentVersion,
+        autoInstallAvailable,
+        message: error instanceof Error ? error.message : String(error),
+      };
+    }
   }
 }

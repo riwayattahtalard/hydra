@@ -25,3 +25,4 @@ import "./save-temp-file";
 import "./show-item-in-folder";
 import "./show-open-dialog";
 import "./file-system";
+import "./diagnostics";
