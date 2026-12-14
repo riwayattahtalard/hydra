@@ -25,7 +25,10 @@ export function ErrorFallback({
   const origin = getErrorOrigin(stack);
 
   const handleRestart = () => {
-    globalThis.location.hash = "#/";
+    const isBigPictureRoute =
+      globalThis.location.hash.startsWith("#/big-picture") ||
+      globalThis.location.pathname.startsWith("/big-picture");
+    globalThis.location.hash = isBigPictureRoute ? "#/big-picture" : "#/";
     globalThis.location.reload();
   };
 

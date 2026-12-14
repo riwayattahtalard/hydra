@@ -543,16 +543,29 @@ export class WindowManager {
   }
 
   public static async openBigPictureWindow() {
-    if (this.bigPicture) {
-      this.bigPicture.focus();
-      return;
-    }
-
     const userPreferences = await db
       .get<string, UserPreferences | null>(levelKeys.userPreferences, {
         valueEncoding: "json",
       })
       .catch(() => null);
+
+    const bigPictureInitialHash =
+      (userPreferences?.bigPictureLaunchToLibraryPage ??
+      userPreferences?.launchToLibraryPage)
+        ? "big-picture/library"
+        : "big-picture";
+
+    if (this.bigPicture && !this.bigPicture.isDestroyed()) {
+      const currentUrl = this.bigPicture.webContents.getURL();
+      if (!currentUrl.includes("big-picture")) {
+        this.loadWindowURL(this.bigPicture, bigPictureInitialHash);
+      }
+      this.bigPicture.show();
+      this.bigPicture.setFullScreen(true);
+      this.bigPicture.focus();
+      return;
+    }
+    this.bigPicture = null;
 
     const mainWindow = this.mainWindow;
     const targetDisplay =
@@ -581,12 +594,6 @@ export class WindowManager {
     if (!app.isPackaged || isStaging) {
       this.bigPicture.webContents.openDevTools();
     }
-
-    const bigPictureInitialHash =
-      (userPreferences?.bigPictureLaunchToLibraryPage ??
-      userPreferences?.launchToLibraryPage)
-        ? "big-picture/library"
-        : "big-picture";
 
     this.loadWindowURL(this.bigPicture, bigPictureInitialHash);
 
