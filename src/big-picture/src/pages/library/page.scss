@@ -19,6 +19,19 @@
   will-change: opacity, transform;
 }
 
+.library-page__empty {
+  flex: 1;
+  min-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--spacing-unit) * 5);
+  padding: calc(var(--big-picture-header-height) + 40px) 24px 40px;
+  color: var(--text-secondary);
+  font-size: 18px;
+}
+
 .library-page__empty-state {
   flex: 1;
   min-height: 300px;

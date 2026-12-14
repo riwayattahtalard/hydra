@@ -9,7 +9,8 @@ import {
   useState,
 } from "react";
 import { useNavigate } from "react-router-dom";
-import { FolderOpen } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, FolderOpen } from "@phosphor-icons/react";
+import { useTranslation } from "react-i18next";
 import { IS_DESKTOP } from "../../constants";
 import {
   buildLibraryToastOptions,
@@ -25,6 +26,7 @@ import {
   isBuiltinLibraryTab,
   getGameCollectionIds,
   type LibraryViewMode,
+  Button,
   LibraryFocusGrid,
   LibraryFilters,
   LibraryFocusList,
@@ -48,7 +50,12 @@ import {
   useLibraryPendingAction,
   EmptyState,
 } from "../../components";
-import { ConfirmationModal, DownloadGameModal } from "../../components/modals";
+import {
+  ConfirmationModal,
+  DownloadGameModal,
+  ScanGamesModal,
+} from "../../components/modals";
+import { BIG_PICTURE_SIDEBAR_ITEM_IDS } from "../../layout";
 import {
   LIBRARY_FILTERS_SEARCH_INPUT_ID,
   LIBRARY_HERO_LAUNCH_BUTTON_ID,
@@ -122,6 +129,7 @@ export default function LibraryPage() {
   const downloadModalRestoreFocusIdRef = useRef<string | null>(null);
   const settingsModalRestoreFocusIdRef = useRef<string | null>(null);
   const navigate = useNavigate();
+  const { t } = useTranslation("header");
   const { setFocus } = useNavigation();
   const { showSuccessToast } = useBigPictureToast();
   const { library, updateLibrary } = useLibrary();
@@ -213,6 +221,7 @@ export default function LibraryPage() {
   const [settingsModalGame, setSettingsModalGame] =
     useState<LibraryGame | null>(null);
   const [isGameSettingsModalOpen, setIsGameSettingsModalOpen] = useState(false);
+  const [isScanModalOpen, setIsScanModalOpen] = useState(false);
 
   const openDownloadModal = useCallback(
     (game: LibraryGame, restoreFocusId: string | null) => {
@@ -417,13 +426,37 @@ export default function LibraryPage() {
 
   if (library.length === 0 && lastPlayedGames.length === 0) {
     return (
-      <section className="library-page">
-        <VerticalFocusGroup regionId={LIBRARY_PAGE_REGION_ID}>
-          <div className="library-page__empty">
-            <p>No games in library</p>
-          </div>
-        </VerticalFocusGroup>
-      </section>
+      <>
+        <section className="library-page">
+          <VerticalFocusGroup regionId={LIBRARY_PAGE_REGION_ID}>
+            <div className="library-page__empty">
+              <p>No games in library</p>
+              <Button
+                variant="primary"
+                focusId="library-empty-scan-button"
+                focusNavigationOverrides={{
+                  left: {
+                    type: "item",
+                    itemId: BIG_PICTURE_SIDEBAR_ITEM_IDS.library,
+                  },
+                }}
+                icon={<ArrowsClockwiseIcon size={20} />}
+                onClick={() => setIsScanModalOpen(true)}
+              >
+                {t("scan_games")}
+              </Button>
+            </div>
+          </VerticalFocusGroup>
+        </section>
+
+        <ScanGamesModal
+          visible={isScanModalOpen}
+          onClose={() => setIsScanModalOpen(false)}
+          onScanComplete={() => {
+            void refreshLibraryData();
+          }}
+        />
+      </>
     );
   }
 
@@ -457,6 +490,7 @@ export default function LibraryPage() {
             library={groupedLibrary}
             collections={collections}
             firstContentItemId={firstContentItemId}
+            onOpenScanModal={() => setIsScanModalOpen(true)}
           />
 
           {filteredLibrary.length === 0 ? (
@@ -575,6 +609,14 @@ export default function LibraryPage() {
           onClose={handleCloseGameSettingsModal}
         />
       ) : null}
+
+      <ScanGamesModal
+        visible={isScanModalOpen}
+        onClose={() => setIsScanModalOpen(false)}
+        onScanComplete={() => {
+          void refreshLibraryData();
+        }}
+      />
     </>
   );
 }

@@ -30,6 +30,11 @@ import {
   getInstalledSteamApps,
   loadSteamAppInfo,
 } from "@main/services/steam-integration/steam-launch-executables";
+import {
+  adoptRecompilation,
+  getDefaultRecompLauncherDirs,
+  scanRecompLauncherDirectories,
+} from "../recompilation/adopt-recompilation";
 import type { Game, GameShop } from "@types";
 
 const DISCOVERED_GAMES_SHOP: GameShop = "steam";
@@ -1106,15 +1111,98 @@ const collectSteamGamesToAdd = (
   return steamPathByObjectId;
 };
 
+const scanAndAdoptRecompilations = async (
+  recompDirectories: string[],
+  claimedPaths: Set<string>,
+  addGamesToLibrary: boolean,
+  signal: CancelSignal
+): Promise<{ linkedRecomps: FoundGame[]; addedRecomps: FoundGame[] }> => {
+  const linkedRecomps: FoundGame[] = [];
+  const addedRecomps: FoundGame[] = [];
+  if (signal.cancelled) {
+    return { linkedRecomps, addedRecomps };
+  }
+
+  const detectedRecomps = await scanRecompLauncherDirectories(
+    recompDirectories
+  ).catch((err) => {
+    logger.warn("[ScanInstalledGames] Failed to scan recompilations:", err);
+    return [];
+  });
+
+  for (const recomp of detectedRecomps) {
+    if (signal.cancelled) break;
+    if (!recomp.executablePath) continue;
+
+    const normalizedExec = normalizePath(recomp.executablePath);
+    if (claimedPaths.has(normalizedExec)) continue;
+
+    const key = levelKeys.game("launchbox", recomp.objectId);
+    const existingGame = await gamesSublevel.get(key).catch(() => undefined);
+
+    if (recomp.alreadyInstalled && existingGame && !existingGame.isDeleted) {
+      if (!existingGame.executablePath) {
+        const result = await adoptRecompilation({
+          objectId: recomp.objectId,
+          slug: recomp.slug,
+          installDirectory: recomp.folderPath,
+          executablePath: recomp.executablePath,
+          version: recomp.version,
+          name: recomp.name,
+          iconUrl: recomp.iconUrl,
+        }).catch(() => ({ ok: false as const }));
+
+        if (result.ok) {
+          claimedPaths.add(normalizedExec);
+          linkedRecomps.push({
+            title: existingGame.title || recomp.name,
+            executablePath: recomp.executablePath,
+            iconUrl: existingGame.iconUrl ?? recomp.iconUrl ?? null,
+          });
+        }
+      }
+      continue;
+    }
+
+    const shouldAdopt = addGamesToLibrary || existingGame != null;
+    if (!shouldAdopt) continue;
+
+    const result = await adoptRecompilation({
+      objectId: recomp.objectId,
+      slug: recomp.slug,
+      installDirectory: recomp.folderPath,
+      executablePath: recomp.executablePath,
+      version: recomp.version,
+      name: recomp.name,
+      iconUrl: recomp.iconUrl,
+    }).catch(() => ({ ok: false as const }));
+
+    if (!result.ok) continue;
+
+    claimedPaths.add(normalizedExec);
+    const found: FoundGame = {
+      title: existingGame?.title || recomp.name,
+      executablePath: recomp.executablePath,
+      iconUrl: existingGame?.iconUrl ?? recomp.iconUrl ?? null,
+    };
+
+    if (existingGame && !existingGame.isDeleted) {
+      linkedRecomps.push(found);
+    } else {
+      addedRecomps.push(found);
+    }
+  }
+
+  return { linkedRecomps, addedRecomps };
+};
+
 const runScan = async (
   signal: CancelSignal,
   additionalDirectories: string[],
   includeDefaultDirectories: boolean,
   addGamesToLibrary: boolean
 ): Promise<ScanResult> => {
-  if (!(await GameExecutables.ensureLoaded(true))) {
-    throw new Error("game-executable-catalogue-unavailable");
-  }
+  const hasExecutableCatalog = await GameExecutables.ensureLoaded(true);
 
   const installedSteamGames: InstalledSteamGames = includeDefaultDirectories
     ? await findInstalledSteamGames()
@@ -1127,11 +1215,9 @@ const runScan = async (
 
   const games = await loadLibraryGames();
 
-  const scannedDirectories = await scanDirectories(
-    directories,
-    getCatalogFileNames(),
-    signal
-  );
+  const scannedDirectories = hasExecutableCatalog
+    ? await scanDirectories(directories, getCatalogFileNames(), signal)
+    : [];
   logScannedDirectories(scannedDirectories);
 
   const claimedPaths = new Set(
@@ -1140,13 +1226,15 @@ const runScan = async (
     )
   );
   const gamesToScan = games.filter(({ game }) => !game.executablePath);
-  const linkedGames = await linkLibraryGames(
-    gamesToScan,
-    steamExecutables,
-    scannedDirectories,
-    claimedPaths,
-    signal
-  );
+  const linkedPcGames = hasExecutableCatalog
+    ? await linkLibraryGames(
+        gamesToScan,
+        steamExecutables,
+        scannedDirectories,
+        claimedPaths,
+        signal
+      )
+    : [];
 
   const libraryObjectIds = new Set(
     games
@@ -1154,12 +1242,13 @@ const runScan = async (
       .map(({ game }) => game.objectId)
   );
 
-  const steamPathByObjectId = addGamesToLibrary
-    ? collectSteamGamesToAdd(steamExecutables, libraryObjectIds, claimedPaths)
-    : new Map<string, string>();
+  const steamPathByObjectId =
+    addGamesToLibrary && hasExecutableCatalog
+      ? collectSteamGamesToAdd(steamExecutables, libraryObjectIds, claimedPaths)
+      : new Map<string, string>();
 
   const outsideLibrary =
-    addGamesToLibrary && !signal.cancelled
+    addGamesToLibrary && hasExecutableCatalog && !signal.cancelled
       ? await findGamesOutsideLibrary(
           scannedDirectories,
           libraryObjectIds,
@@ -1171,14 +1260,38 @@ const runScan = async (
           ambiguousMatches: [] as AmbiguousMatch[],
         };
 
-  const addedGames = signal.cancelled
-    ? []
-    : await addGamesOutsideLibrary(
-        new Map([...steamPathByObjectId, ...outsideLibrary.pathByObjectId])
-      );
+  const addedPcGames =
+    signal.cancelled || !hasExecutableCatalog
+      ? []
+      : await addGamesOutsideLibrary(
+          new Map([...steamPathByObjectId, ...outsideLibrary.pathByObjectId])
+        );
+
+  const recompDefaultDirs = includeDefaultDirectories
+    ? await getDefaultRecompLauncherDirs()
+    : [];
+  const recompDirectories = [
+    ...new Set([...recompDefaultDirs, ...directories]),
+  ];
+  const { linkedRecomps, addedRecomps } = await scanAndAdoptRecompilations(
+    recompDirectories,
+    claimedPaths,
+    addGamesToLibrary,
+    signal
+  );
+
+  if (
+    !hasExecutableCatalog &&
+    addedRecomps.length + linkedRecomps.length === 0
+  ) {
+    throw new Error("game-executable-catalogue-unavailable");
+  }
+
+  const linkedGames = [...linkedPcGames, ...linkedRecomps];
+  const addedGames = [...addedPcGames, ...addedRecomps];
 
   logger.info(
-    `[ScanInstalledGames] Linked ${linkedGames.length} of ${gamesToScan.length} games in the library, added ${addedGames.length} new ones, ${outsideLibrary.ambiguousMatches.length} need a choice`
+    `[ScanInstalledGames] Linked ${linkedGames.length} of ${gamesToScan.length} games in the library, added ${addedGames.length} new ones (${addedRecomps.length} recompilations), ${outsideLibrary.ambiguousMatches.length} need a choice`
   );
 
   WindowManager.sendToAppWindows("on-library-batch-complete");

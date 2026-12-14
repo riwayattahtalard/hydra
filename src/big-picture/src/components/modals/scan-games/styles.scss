@@ -1,0 +1,185 @@
+.bp-scan-games-modal {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing-unit) * 5);
+  min-width: min(640px, 84vw);
+
+  &__description {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  &__mode-toggle {
+    display: flex;
+    gap: calc(var(--spacing-unit) * 3);
+    flex-wrap: wrap;
+  }
+
+  &__folders {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--spacing-unit) * 3);
+    padding: calc(var(--spacing-unit) * 4);
+    border-radius: 12px;
+    border: 1px solid var(--secondary-border);
+    background: var(--surface);
+  }
+
+  &__folders-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--spacing-unit) * 3);
+    flex-wrap: wrap;
+  }
+
+  &__folders-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  &__folders-hint {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  &__folders-list,
+  &__games-list,
+  &__ambiguous-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--spacing-unit) * 2);
+    max-height: 240px;
+    overflow-y: auto;
+  }
+
+  &__folder-item,
+  &__game-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--spacing-unit) * 3);
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--secondary-border);
+    background: rgba(8, 16, 28, 0.55);
+  }
+
+  &__game-item {
+    justify-content: flex-start;
+  }
+
+  &__game-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    object-fit: cover;
+    flex-shrink: 0;
+
+    &--empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(52, 242, 232, 0.12);
+      color: var(--primary);
+    }
+  }
+
+  &__game-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 2px;
+  }
+
+  &__game-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__folder-path,
+  &__game-path {
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__scanning {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: calc(var(--spacing-unit) * 3);
+    padding: calc(var(--spacing-unit) * 6) calc(var(--spacing-unit) * 4);
+  }
+
+  &__spinner {
+    color: var(--primary);
+    animation: bp-scan-spin 1s linear infinite;
+  }
+
+  &__summary {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  &__error {
+    margin: 0;
+    font-size: 14px;
+    color: var(--danger);
+  }
+
+  &__ambiguous {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--spacing-unit) * 3);
+  }
+
+  &__ambiguous-item {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--spacing-unit) * 2);
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid var(--secondary-border);
+    background: var(--surface);
+  }
+
+  &__ambiguous-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--spacing-unit) * 2);
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: calc(var(--spacing-unit) * 3);
+    flex-wrap: wrap;
+  }
+}
+
+@keyframes bp-scan-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -1,4 +1,4 @@
-import type { LibraryGame } from "@types";
+import type { LibraryGame, ShopAssets } from "@types";
 import {
   ClockIcon,
   DownloadSimpleIcon,
@@ -68,13 +68,56 @@ export function LibraryHero({
 }: Readonly<LibraryHeroProps>) {
   const { t, i18n } = useTranslation(["game_details", "big_picture"]);
   const [featuredGameIndex, setFeaturedGameIndex] = useState(0);
+  const [fetchedAssets, setFetchedAssets] = useState<ShopAssets | null>(null);
+  const [logoLoadFailed, setLogoLoadFailed] = useState(false);
   const heroRef = useRef<HTMLElement | null>(null);
   const featuredGame = lastPlayedGames[featuredGameIndex] ?? null;
   const getHeroScrollAnchor = useCallback(() => heroRef.current, []);
+
+  const featuredGameObjectId = featuredGame?.objectId;
+  const featuredGameShop = featuredGame?.shop;
+  const featuredGameHasHero = Boolean(featuredGame?.libraryHeroImageUrl);
+  const featuredGameHasLogo = Boolean(featuredGame?.logoImageUrl);
+
+  useEffect(() => {
+    setFetchedAssets(null);
+    if (
+      !featuredGameObjectId ||
+      !featuredGameShop ||
+      featuredGameShop === "custom" ||
+      (featuredGameHasHero && featuredGameHasLogo)
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    void globalThis.window.electron
+      .getGameAssets(featuredGameObjectId, featuredGameShop)
+      .then((assets) => {
+        if (!cancelled && assets) {
+          setFetchedAssets(assets);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    featuredGameObjectId,
+    featuredGameShop,
+    featuredGameHasHero,
+    featuredGameHasLogo,
+  ]);
+
   const preferredAssets = useMemo(
-    () => resolvePreferredGameAssets(featuredGame, null),
-    [featuredGame]
+    () => resolvePreferredGameAssets(featuredGame, fetchedAssets),
+    [featuredGame, fetchedAssets]
   );
+
+  useEffect(() => {
+    setLogoLoadFailed(false);
+  }, [preferredAssets.logoSrc]);
   const dominantColor = useDominantColor(preferredAssets.heroSrc || null);
   const { backgroundLayers, getLayerEventHandlers } = useHeroBackgroundLayers(
     preferredAssets.heroSrc || null
@@ -175,11 +218,12 @@ export function LibraryHero({
       <div className="hero__content">
         <div className="hero__content__left">
           <div className="hero__logo">
-            {preferredAssets.logoSrc ? (
+            {preferredAssets.logoSrc && !logoLoadFailed && featuredGame ? (
               <img
                 src={preferredAssets.logoSrc}
                 alt={featuredGame.title}
                 className="hero__logo__image"
+                onError={() => setLogoLoadFailed(true)}
               />
             ) : (
               <span className="hero__logo__fallback">
@@ -189,7 +233,13 @@ export function LibraryHero({
           </div>
 
           <div className="hero__copy">
-            <p className="hero__eyebrow">Continue playing:</p>
+            <p className="hero__eyebrow">
+              {featuredGame?.lastTimePlayed
+                ? "Continue playing:"
+                : featuredGame
+                  ? featuredGame.title
+                  : "Continue playing:"}
+            </p>
             <p className="hero__description">{lastPlayedLabel}</p>
           </div>
 

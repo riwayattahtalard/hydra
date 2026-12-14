@@ -10,6 +10,7 @@ import {
 import { clearFinishedDownload } from "@main/helpers";
 import { AchievementWatcherManager } from "@main/services/achievements/achievement-watcher-manager";
 import { getAutomaticCloudSyncDefault } from "@main/helpers";
+import { getGameAssets } from "../catalogue/get-game-assets";
 
 const lookupCachedPlatform = async (
   shop: GameShop,
@@ -43,7 +44,12 @@ const addGameToLibrary = async (
   const gameKey = levelKeys.game(shop, objectId);
   let game = await gamesSublevel.get(gameKey);
 
-  const gameAssets = await gamesShopAssetsSublevel.get(gameKey);
+  const cachedAssets = await gamesShopAssetsSublevel.get(gameKey);
+  const gameAssets =
+    cachedAssets?.libraryHeroImageUrl && cachedAssets?.iconUrl
+      ? cachedAssets
+      : ((await getGameAssets(objectId, shop).catch(() => null)) ??
+        cachedAssets);
 
   const resolvedPlatform =
     platform ??
@@ -58,6 +64,9 @@ const addGameToLibrary = async (
     game.isDeleted = false;
     game.addedToLibraryAt ??= new Date();
     game.source = "hydra";
+    game.iconUrl ??= gameAssets?.iconUrl ?? null;
+    game.libraryHeroImageUrl ??= gameAssets?.libraryHeroImageUrl ?? null;
+    game.logoImageUrl ??= gameAssets?.logoImageUrl ?? null;
     if (shop === "epic") game.remoteId = null;
     if (resolvedPlatform && !game.platform) game.platform = resolvedPlatform;
     game.automaticCloudSync ??= automaticCloudSyncDefault;

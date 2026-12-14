@@ -164,8 +164,20 @@ export function getLibraryFilterCounts(
 }
 
 export function getLastPlayedGames(library: LibraryGame[]) {
-  return library
+  const recentlyPlayed = library
     .filter((game) => game.lastTimePlayed != null)
+    .slice(0, LAST_PLAYED_GAMES_COUNT);
+
+  if (recentlyPlayed.length > 0) {
+    return recentlyPlayed;
+  }
+
+  return [...library]
+    .sort((a, b) => {
+      const aAdded = getDateTimestamp(a.addedToLibraryAt) ?? 0;
+      const bAdded = getDateTimestamp(b.addedToLibraryAt) ?? 0;
+      return bAdded - aAdded || compareTitles(a, b);
+    })
     .slice(0, LAST_PLAYED_GAMES_COUNT);
 }
 

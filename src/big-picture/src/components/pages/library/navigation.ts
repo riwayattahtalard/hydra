@@ -13,6 +13,7 @@ export const LIBRARY_FILTERS_LIST_VIEW_BUTTON_ID =
   "library-filters-list-view-button";
 export const LIBRARY_FILTERS_GRID_VIEW_BUTTON_ID =
   "library-filters-grid-view-button";
+export const LIBRARY_FILTERS_SCAN_BUTTON_ID = "library-filters-scan-button";
 export const LIBRARY_FILTERS_ALL_TAB_ID = "library-filters-tab-all";
 export const LIBRARY_FILTERS_MODERNS_TAB_ID = "library-filters-tab-moderns";
 export const LIBRARY_FILTERS_CLASSICS_TAB_ID = "library-filters-tab-classics";

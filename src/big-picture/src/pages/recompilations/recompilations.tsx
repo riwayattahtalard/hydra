@@ -1,4 +1,5 @@
 import {
+  ArrowsClockwiseIcon,
   CheckCircleIcon,
   CpuIcon,
   DownloadSimpleIcon,
@@ -22,6 +23,7 @@ import {
   HorizontalFocusGroup,
   VerticalFocusGroup,
 } from "../../components";
+import { ScanGamesModal } from "../../components/modals";
 import "./recomp-card.scss";
 import "./page.scss";
 
@@ -37,12 +39,13 @@ const SORT_CYCLE = [
 export default function BigPictureRecompilations() {
   useHeaderTitle("Recompilations");
   const navigate = useNavigate();
-  const { t } = useTranslation("recompilation");
+  const { t } = useTranslation(["recompilation", "header"]);
 
   const [items, setItems] = useState<ExtendedRecompCatalogItem[]>([]);
   const [origins, setOrigins] = useState<ExtendedRecompOrigin[]>([]);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [isScanModalOpen, setIsScanModalOpen] = useState(false);
 
   const [selectedOrigin, setSelectedOrigin] = useState("all");
   const [installedOnly, setInstalledOnly] = useState(false);
@@ -145,6 +148,15 @@ export default function BigPictureRecompilations() {
                 }}
               >
                 Sort: {currentSort.label}
+              </Button>
+
+              <Button
+                variant="primary"
+                focusId="bp-recomp-scan-games"
+                icon={<ArrowsClockwiseIcon size={16} />}
+                onClick={() => setIsScanModalOpen(true)}
+              >
+                {t("header:scan_games")}
               </Button>
             </HorizontalFocusGroup>
           </header>
@@ -313,6 +325,14 @@ export default function BigPictureRecompilations() {
           )}
         </div>
       </section>
+
+      <ScanGamesModal
+        visible={isScanModalOpen}
+        onClose={() => setIsScanModalOpen(false)}
+        onScanComplete={() => {
+          void loadRecomps();
+        }}
+      />
     </VerticalFocusGroup>
   );
 }

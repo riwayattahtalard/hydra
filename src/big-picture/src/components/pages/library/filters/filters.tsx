@@ -16,6 +16,7 @@ import {
   type TabsItem,
 } from "../../../common";
 import {
+  ArrowsClockwiseIcon,
   FunnelIcon,
   ListDashesIcon,
   MagnifyingGlassIcon,
@@ -29,6 +30,7 @@ import {
   LIBRARY_FILTERS_FILTER_SELECT_ID,
   LIBRARY_FILTERS_GRID_VIEW_BUTTON_ID,
   LIBRARY_FILTERS_LIST_VIEW_BUTTON_ID,
+  LIBRARY_FILTERS_SCAN_BUTTON_ID,
   LIBRARY_FILTERS_SEARCH_INPUT_ID,
   LIBRARY_FILTERS_SORT_SELECT_ID,
   LIBRARY_FILTERS_TOOLBAR_REGION_ID,
@@ -87,6 +89,7 @@ export interface LibraryFiltersProps {
   library: LibraryGame[];
   collections: GameCollection[];
   firstContentItemId?: string | null;
+  onOpenScanModal?: () => void;
 }
 
 export function LibraryFilters({
@@ -104,6 +107,7 @@ export function LibraryFilters({
   library,
   collections,
   firstContentItemId = null,
+  onOpenScanModal,
 }: Readonly<LibraryFiltersProps>) {
   const { t } = useTranslation("big_picture");
   const tabDownOverride = useMemo(
@@ -272,6 +276,22 @@ export function LibraryFilters({
       type: "item",
       itemId: LIBRARY_FILTERS_LIST_VIEW_BUTTON_ID,
     },
+    right: onOpenScanModal
+      ? {
+          type: "item",
+          itemId: LIBRARY_FILTERS_SCAN_BUTTON_ID,
+        }
+      : {
+          type: "block",
+        },
+    up: toolbarUpOverride,
+    down: toolbarDownOverride,
+  };
+  const scanNavigationOverrides: FocusOverrides = {
+    left: {
+      type: "item",
+      itemId: LIBRARY_FILTERS_GRID_VIEW_BUTTON_ID,
+    },
     right: {
       type: "block",
     },
@@ -363,6 +383,20 @@ export function LibraryFilters({
               size={24}
             />
           </Button>
+
+          {onOpenScanModal && (
+            <Button
+              focusId={LIBRARY_FILTERS_SCAN_BUTTON_ID}
+              focusNavigationOverrides={scanNavigationOverrides}
+              className="library-filters__view-button"
+              variant="secondary"
+              size="icon"
+              aria-label="Scan games"
+              onClick={onOpenScanModal}
+            >
+              <ArrowsClockwiseIcon size={22} />
+            </Button>
+          )}
         </div>
       </HorizontalFocusGroup>
 

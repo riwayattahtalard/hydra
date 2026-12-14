@@ -8,6 +8,13 @@ import type {
   RecompilationActionResult,
   RecompLauncherLibraryScanItem,
 } from "@types";
+import {
+  buildRecompMatchIndex,
+  matchRecompCatalogEntry,
+  RECOMP_METADATA_FILES,
+  type RecompFolderMetadataHints,
+  SKIPPED_RECOMP_SCAN_FOLDERS,
+} from "./recomp-folder-matcher";
 import { isExtendedRecompilationObjectId } from "@shared";
 import {
   gamesSublevel,
@@ -58,6 +65,8 @@ export const ensureRecompilationLibraryEntry = async (options: {
           existing.libraryHeroImageUrl ?? options.heroImageUrl ?? null,
         logoImageUrl: existing.logoImageUrl ?? options.logoImageUrl ?? null,
         platform: existing.platform ?? options.platform ?? null,
+        executablePath:
+          existing.executablePath ?? options.executablePath ?? null,
         addedToLibraryAt: existing.addedToLibraryAt ?? new Date(),
       }
     : {
@@ -73,6 +82,7 @@ export const ensureRecompilationLibraryEntry = async (options: {
         lastTimePlayed: null,
         addedToLibraryAt: new Date(),
         platform: options.platform ?? null,
+        executablePath: options.executablePath ?? null,
         source: "hydra",
       };
 
@@ -287,122 +297,239 @@ export const updateRecompilationLaunchConfig = async (rawInput: unknown) => {
   return { ok: true };
 };
 
-const getDefaultRecompLauncherDirs = () => {
+const readConfiguredRecompLauncherDirs = async (
+  appDataRoots: string[]
+): Promise<string[]> => {
+  const discovered: string[] = [];
+
+  for (const root of appDataRoots) {
+    for (const fileName of [
+      "config.json",
+      "settings.json",
+      "preferences.json",
+    ]) {
+      const raw = await fs.promises
+        .readFile(path.join(root, fileName), "utf-8")
+        .catch(() => null);
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        for (const key of [
+          "gamesDir",
+          "gamesDirectory",
+          "gamesPath",
+          "installDir",
+          "installDirectory",
+          "libraryPath",
+          "libraryDir",
+        ]) {
+          const val = parsed[key];
+          if (typeof val === "string" && path.isAbsolute(val)) {
+            discovered.push(val);
+          }
+        }
+      } catch {
+        // Ignore malformed config files
+      }
+    }
+  }
+
+  return discovered;
+};
+
+export const getDefaultRecompLauncherDirs = async (): Promise<string[]> => {
   const home = os.homedir();
   const candidates: string[] = [];
+  const configRoots: string[] = [];
 
   if (process.platform === "win32") {
     const localAppData =
       process.env.LOCALAPPDATA ?? path.join(home, "AppData", "Local");
     const appData =
       process.env.APPDATA ?? path.join(home, "AppData", "Roaming");
+    const systemDrive = process.env.SystemDrive || "C:";
+
+    configRoots.push(
+      path.join(localAppData, "RecompLauncher"),
+      path.join(localAppData, "com.recomplauncher.app"),
+      path.join(appData, "RecompLauncher"),
+      path.join(appData, "com.recomplauncher.app")
+    );
+
     candidates.push(
+      path.join(systemDrive, "Games"),
+      path.join(systemDrive, "Games", "RecompLauncher"),
+      String.raw`D:\Games`,
+      String.raw`D:\Games\RecompLauncher`,
+      path.join(home, "Games"),
+      path.join(home, "Games", "RecompLauncher"),
+      path.join(home, "RecompLauncher"),
       path.join(localAppData, "RecompLauncher", "games"),
       path.join(localAppData, "com.recomplauncher.app", "games"),
-      path.join(appData, "RecompLauncher", "games"),
-      path.join(home, "Games", "RecompLauncher")
+      path.join(appData, "RecompLauncher", "games")
     );
   } else if (process.platform === "darwin") {
+    const appSupport = path.join(home, "Library", "Application Support");
+    configRoots.push(
+      path.join(appSupport, "com.recomplauncher.app"),
+      path.join(appSupport, "RecompLauncher")
+    );
     candidates.push(
-      path.join(
-        home,
-        "Library",
-        "Application Support",
-        "com.recomplauncher.app",
-        "games"
-      ),
-      path.join(
-        home,
-        "Library",
-        "Application Support",
-        "RecompLauncher",
-        "games"
-      )
+      path.join(appSupport, "com.recomplauncher.app", "games"),
+      path.join(appSupport, "RecompLauncher", "games"),
+      path.join(home, "Games", "RecompLauncher"),
+      path.join(home, "Games")
     );
   } else {
     const xdgData =
       process.env.XDG_DATA_HOME ?? path.join(home, ".local", "share");
+    const xdgConfig = process.env.XDG_CONFIG_HOME ?? path.join(home, ".config");
+    configRoots.push(
+      path.join(xdgData, "com.recomplauncher.app"),
+      path.join(xdgData, "RecompLauncher"),
+      path.join(xdgConfig, "com.recomplauncher.app"),
+      path.join(xdgConfig, "RecompLauncher")
+    );
     candidates.push(
       path.join(xdgData, "com.recomplauncher.app", "games"),
       path.join(xdgData, "RecompLauncher", "games"),
-      path.join(home, "Games", "RecompLauncher")
+      path.join(home, "Games", "RecompLauncher"),
+      path.join(home, "Games")
     );
   }
 
-  return candidates;
+  const configured = await readConfiguredRecompLauncherDirs(configRoots);
+  return [
+    ...new Set([...configured, ...candidates].map((dir) => path.resolve(dir))),
+  ];
 };
 
-const normalizeMatchKey = (value: string) =>
-  value.toLowerCase().replace(/[^a-z0-9]/g, "");
+const readFolderMetadataHints = async (
+  folderPath: string
+): Promise<RecompFolderMetadataHints> => {
+  const ids: string[] = [];
+  const names: string[] = [];
+
+  for (const fileName of RECOMP_METADATA_FILES) {
+    const raw = await fs.promises
+      .readFile(path.join(folderPath, fileName), "utf-8")
+      .catch(() => null);
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      for (const idField of ["id", "slug", "appId", "portId"]) {
+        if (typeof parsed[idField] === "string") ids.push(parsed[idField]);
+      }
+      for (const nameField of ["name", "game", "title", "gameTitle"]) {
+        if (typeof parsed[nameField] === "string")
+          names.push(parsed[nameField]);
+      }
+    } catch {
+      // Ignore invalid JSON metadata
+    }
+  }
+
+  return { ids, names };
+};
+
+export const scanRecompLauncherDirectories = async (
+  directories: string[]
+): Promise<RecompLauncherLibraryScanItem[]> => {
+  const dirsToScan = [...new Set(directories.map((dir) => path.resolve(dir)))];
+  if (dirsToScan.length === 0) return [];
+
+  const catalog = await recompCatalogService.getCatalog();
+  const matchIndex = buildRecompMatchIndex(catalog.items);
+
+  const results: RecompLauncherLibraryScanItem[] = [];
+  const seenFolders = new Set<string>();
+  const seenSlugs = new Set<string>();
+
+  const inspectCandidateFolder = async (
+    folderPath: string,
+    folderName: string
+  ) => {
+    const normalizedFolder = folderPath.toLowerCase();
+    if (seenFolders.has(normalizedFolder)) return;
+
+    const folderMarker = await readInstallMarker(folderPath);
+    const hints = await readFolderMetadataHints(folderPath);
+    if (folderMarker?.slug) {
+      hints.ids.unshift(folderMarker.slug);
+    }
+
+    const matched = matchRecompCatalogEntry(folderName, hints, matchIndex);
+    if (!matched || seenSlugs.has(matched.slug)) return;
+
+    const manifest = await readRecompLauncherManifest(folderPath);
+    const override =
+      resolveManifestProgram(manifest) ??
+      getRecompilationExecutableOverride(matched.slug);
+    const executablePath = await findRecompilationExecutable(
+      folderPath,
+      matched.name,
+      folderMarker?.assetName ?? override ?? null
+    ).catch(() => null);
+    if (!executablePath) return;
+
+    seenFolders.add(normalizedFolder);
+    seenSlugs.add(matched.slug);
+
+    const existingDir = await recompilationInstallsSublevel
+      .get(matched.slug)
+      .catch(() => null);
+    const existingMarker = existingDir
+      ? await readInstallMarker(existingDir)
+      : null;
+
+    results.push({
+      slug: matched.slug,
+      objectId: matched.objectId,
+      name: matched.name,
+      folderPath,
+      executablePath,
+      version:
+        existingMarker?.version ?? folderMarker?.version ?? matched.version,
+      iconUrl: matched.iconUrl,
+      alreadyInstalled: existingMarker?.slug === matched.slug,
+    });
+  };
+
+  for (const baseDir of dirsToScan) {
+    const entries = await fs.promises
+      .readdir(baseDir, { withFileTypes: true })
+      .catch(() => null);
+    if (!entries) continue;
+
+    // Also inspect `baseDir` directly in case the user picked a single game folder.
+    await inspectCandidateFolder(baseDir, path.basename(baseDir));
+
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const lowerName = entry.name.toLowerCase();
+      if (
+        lowerName.startsWith(".") ||
+        SKIPPED_RECOMP_SCAN_FOLDERS.has(lowerName)
+      ) {
+        continue;
+      }
+
+      const folderPath = path.join(baseDir, entry.name);
+      await inspectCandidateFolder(folderPath, entry.name);
+    }
+  }
+
+  return results;
+};
 
 export const scanRecompLauncherInstalls = async (
   customFolder?: string | null
 ): Promise<RecompLauncherLibraryScanItem[]> => {
   const dirsToScan = customFolder
     ? [path.resolve(customFolder)]
-    : getDefaultRecompLauncherDirs();
+    : await getDefaultRecompLauncherDirs();
 
-  const catalog = await recompCatalogService.getCatalog();
-  const byExactId = new Map(
-    catalog.items.map((item) => [item.slug.toLowerCase(), item])
-  );
-  const byNormalizedName = new Map(
-    catalog.items.map((item) => [normalizeMatchKey(item.name), item])
-  );
-
-  const results: RecompLauncherLibraryScanItem[] = [];
-  const seenFolders = new Set<string>();
-
-  for (const baseDir of dirsToScan) {
-    const entries = await fs.promises
-      .readdir(baseDir, { withFileTypes: true })
-      .catch(() => []);
-
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const folderPath = path.join(baseDir, entry.name);
-      if (seenFolders.has(folderPath)) continue;
-
-      const folderLower = entry.name.toLowerCase();
-      const matched =
-        byExactId.get(folderLower) ??
-        byNormalizedName.get(normalizeMatchKey(entry.name)) ??
-        null;
-      if (!matched) continue;
-
-      const manifest = await readRecompLauncherManifest(folderPath);
-      const override =
-        resolveManifestProgram(manifest) ??
-        getRecompilationExecutableOverride(matched.slug);
-      const executablePath = await findRecompilationExecutable(
-        folderPath,
-        matched.name,
-        override
-      ).catch(() => null);
-      if (!executablePath) continue;
-
-      seenFolders.add(folderPath);
-      const existingDir = await recompilationInstallsSublevel
-        .get(matched.slug)
-        .catch(() => null);
-      const existingMarker = existingDir
-        ? await readInstallMarker(existingDir)
-        : null;
-
-      results.push({
-        slug: matched.slug,
-        objectId: matched.objectId,
-        name: matched.name,
-        folderPath,
-        executablePath,
-        version: existingMarker?.version ?? matched.version,
-        iconUrl: matched.iconUrl,
-        alreadyInstalled: existingMarker?.slug === matched.slug,
-      });
-    }
-  }
-
-  return results;
+  return scanRecompLauncherDirectories(dirsToScan);
 };
 
 registerEvent("adoptRecompilation", (_event, input: unknown) =>

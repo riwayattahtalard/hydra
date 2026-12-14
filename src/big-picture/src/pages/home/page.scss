@@ -95,10 +95,18 @@
 .home-page__recomps-row {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(250px, 280px);
+  grid-auto-columns: minmax(220px, 260px);
+  grid-auto-rows: max-content;
+  align-items: start;
   gap: 16px;
   overflow-x: auto;
-  padding: 4px;
+  overflow-y: visible;
+  padding: 6px 4px 16px;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .home-page__challenge-title {
