@@ -14,3 +14,4 @@ export * from "./navigation";
 export * from "./preferred-assets";
 export * from "./file-entry-icon";
 export * from "./strings";
+export * from "./use-grid-navigation";

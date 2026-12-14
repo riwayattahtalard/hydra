@@ -17,9 +17,12 @@
     border-color 0.18s ease,
     box-shadow 0.18s ease;
 
-  &:hover,
-  &[data-focus-visible="true"],
-  [data-bp-input-mode="gamepad"] [data-focused="true"] > & {
+  &:focus {
+    outline: none;
+  }
+
+  [data-bp-input-mode="mouse"] &:hover,
+  &[data-focus-visible="true"] {
     transform: translateY(-3px) scale(1.01);
     background-color: var(--secondary);
     border-color: var(--primary);

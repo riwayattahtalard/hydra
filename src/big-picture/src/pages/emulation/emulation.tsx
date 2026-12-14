@@ -13,6 +13,7 @@ import {
   getBigPictureGameDetailsPath,
   getGameLandscapeImageSource,
   getItemFocusTarget,
+  useGridNavigationOverrides,
 } from "../../helpers";
 import {
   Button,
@@ -123,6 +124,18 @@ export default function BigPictureEmulation() {
     left: getItemFocusTarget(BIG_PICTURE_SIDEBAR_ITEM_IDS.emulation),
   };
 
+  const cardItemIds = useMemo(
+    () => results.map((game) => `bp-emulation-card-${game.id}`),
+    [results]
+  );
+
+  const gridOverrides = useGridNavigationOverrides({
+    itemIds: cardItemIds,
+    sidebarItemId: BIG_PICTURE_SIDEBAR_ITEM_IDS.emulation,
+    aboveRegionIds: ["bp-emulation-brands", "bp-emulation-actions"],
+    belowItemIds: total > PAGE_SIZE ? ["bp-emulation-page-prev"] : [],
+  });
+
   return (
     <VerticalFocusGroup regionId="bp-emulation-page" asChild>
       <section className="bp-emulation-page">
@@ -207,30 +220,36 @@ export default function BigPictureEmulation() {
             <GridFocusGroup
               regionId="bp-emulation-grid"
               className="bp-emulation-page__grid"
-              navigationOverrides={sidebarLeftOverride}
             >
-              {results.map((game) => (
-                <FocusItem
-                  key={game.id}
-                  id={`bp-emulation-card-${game.id}`}
-                  actions={{
-                    primary: () => navigate(getBigPictureGameDetailsPath(game)),
-                  }}
-                  asChild
-                >
-                  <ChallengeGameCard
-                    coverImageUrl={getGameLandscapeImageSource(game)}
-                    downloadSources={game.downloadSources}
-                    gameTitle={game.title}
-                    genres={
-                      game.platform
-                        ? [game.platform, ...(game.genres ?? []).slice(0, 2)]
-                        : game.genres
-                    }
-                    onClick={() => navigate(getBigPictureGameDetailsPath(game))}
-                  />
-                </FocusItem>
-              ))}
+              {results.map((game) => {
+                const focusId = `bp-emulation-card-${game.id}`;
+                return (
+                  <FocusItem
+                    key={game.id}
+                    id={focusId}
+                    actions={{
+                      primary: () =>
+                        navigate(getBigPictureGameDetailsPath(game)),
+                    }}
+                    navigationOverrides={gridOverrides[focusId]}
+                    asChild
+                  >
+                    <ChallengeGameCard
+                      coverImageUrl={getGameLandscapeImageSource(game)}
+                      downloadSources={game.downloadSources}
+                      gameTitle={game.title}
+                      genres={
+                        game.platform
+                          ? [game.platform, ...(game.genres ?? []).slice(0, 2)]
+                          : game.genres
+                      }
+                      onClick={() =>
+                        navigate(getBigPictureGameDetailsPath(game))
+                      }
+                    />
+                  </FocusItem>
+                );
+              })}
             </GridFocusGroup>
           )}
 

@@ -75,7 +75,11 @@
       background-color 0.15s ease,
       border-color 0.15s ease;
 
-    &:hover,
+    &:focus {
+      outline: none;
+    }
+
+    [data-bp-input-mode="mouse"] &:hover,
     &[data-focus-visible="true"] {
       background-color: var(--secondary-hover);
       border-color: var(--primary);

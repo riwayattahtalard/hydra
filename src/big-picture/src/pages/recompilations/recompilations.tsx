@@ -6,7 +6,7 @@ import {
   GameControllerIcon,
   StarIcon,
 } from "@phosphor-icons/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
@@ -14,12 +14,13 @@ import cn from "classnames";
 import type {
   ExtendedRecompCatalogItem,
   ExtendedRecompOrigin,
+  RecompilationOs,
   RecompilationUpdateInfo,
 } from "@types";
 import { IS_DESKTOP } from "../../constants";
 import { useHeaderTitle } from "../../hooks";
 import { BIG_PICTURE_SIDEBAR_ITEM_IDS } from "../../layout";
-import { getItemFocusTarget } from "../../helpers";
+import { getItemFocusTarget, useGridNavigationOverrides } from "../../helpers";
 import {
   Button,
   FocusItem,
@@ -31,7 +32,15 @@ import { ScanGamesModal } from "../../components/modals";
 import "./recomp-card.scss";
 import "./page.scss";
 
-const PAGE_SIZE = 32;
+const PAGE_SIZE = 60;
+const INITIAL_ORIGINS_COUNT = 12;
+
+const OS_CYCLE: Array<{ id: RecompilationOs | "all"; label: string }> = [
+  { id: "all", label: "Tous OS" },
+  { id: "windows", label: "Windows" },
+  { id: "linux", label: "Linux" },
+  { id: "macos", label: "macOS" },
+];
 
 const SORT_CYCLE = [
   { id: "popular", label: "Most Downloaded" },
@@ -62,44 +71,84 @@ export default function BigPictureRecompilations() {
   }, []);
 
   const [selectedOrigin, setSelectedOrigin] = useState("all");
+  const [showAllOrigins, setShowAllOrigins] = useState(false);
   const [installedOnly, setInstalledOnly] = useState(false);
   const [handheldOnly, setHandheldOnly] = useState(false);
+  const [osIndex, setOsIndex] = useState(0);
   const [sortIndex, setSortIndex] = useState(0);
   const [offset, setOffset] = useState(0);
 
+  const currentOs = OS_CYCLE[osIndex];
   const currentSort = SORT_CYCLE[sortIndex];
   const basePath = IS_DESKTOP ? "/big-picture" : "";
 
-  const loadRecomps = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const response =
-        await globalThis.window.electron.queryExtendedRecompCatalog(
-          {
-            origin: selectedOrigin,
-            os: "all",
-            installedOnly,
-            handheldOnly,
-            sortBy: currentSort.id,
-            limit: PAGE_SIZE,
-            offset,
-          },
-          false
-        );
-      setItems(response.items);
-      setOrigins(response.origins.slice(0, 10));
-      setTotal(response.total);
-    } catch {
-      setItems([]);
-      setTotal(0);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [selectedOrigin, installedOnly, handheldOnly, currentSort.id, offset]);
+  const loadRecomps = useCallback(
+    async (forceRefresh = false) => {
+      setIsLoading(true);
+      try {
+        const response =
+          await globalThis.window.electron.queryExtendedRecompCatalog(
+            {
+              origin: selectedOrigin,
+              os: currentOs.id,
+              installedOnly,
+              handheldOnly,
+              sortBy: currentSort.id,
+              limit: PAGE_SIZE,
+              offset,
+            },
+            forceRefresh
+          );
+        setItems(response.items);
+        setOrigins(response.origins);
+        setTotal(response.total);
+      } catch {
+        setItems([]);
+        setTotal(0);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [
+      selectedOrigin,
+      currentOs.id,
+      installedOnly,
+      handheldOnly,
+      currentSort.id,
+      offset,
+    ]
+  );
 
   useEffect(() => {
-    void loadRecomps();
+    void loadRecomps(false);
   }, [loadRecomps]);
+
+  const visibleOrigins = useMemo(() => {
+    if (showAllOrigins || origins.length <= INITIAL_ORIGINS_COUNT) {
+      return origins;
+    }
+    const top = origins.slice(0, INITIAL_ORIGINS_COUNT);
+    if (
+      selectedOrigin !== "all" &&
+      !top.some((origin) => origin.id === selectedOrigin)
+    ) {
+      const active = origins.find((origin) => origin.id === selectedOrigin);
+      if (active) return [...top, active];
+    }
+    return top;
+  }, [origins, showAllOrigins, selectedOrigin]);
+
+  const cardItemIds = useMemo(
+    () => items.map((item) => `bp-recomp-card-${item.slug}`),
+    [items]
+  );
+
+  const gridOverrides = useGridNavigationOverrides({
+    itemIds: cardItemIds,
+    sidebarItemId: BIG_PICTURE_SIDEBAR_ITEM_IDS.recompilations,
+    aboveRegionIds: ["bp-recompilations-origins", "bp-recompilations-controls"],
+    belowItemIds: total > PAGE_SIZE ? ["bp-recomp-page-prev"] : [],
+  });
 
   const openRecompDetail = (item: ExtendedRecompCatalogItem) => {
     navigate(
@@ -156,6 +205,17 @@ export default function BigPictureRecompilations() {
 
                 <Button
                   variant="rounded"
+                  focusId="bp-recomp-os-cycle"
+                  onClick={() => {
+                    setOsIndex((prev) => (prev + 1) % OS_CYCLE.length);
+                    setOffset(0);
+                  }}
+                >
+                  OS: {currentOs.label}
+                </Button>
+
+                <Button
+                  variant="rounded"
                   focusId="bp-recomp-sort-cycle"
                   onClick={() => {
                     setSortIndex((prev) => (prev + 1) % SORT_CYCLE.length);
@@ -166,9 +226,18 @@ export default function BigPictureRecompilations() {
                 </Button>
 
                 <Button
+                  variant="rounded"
+                  focusId="bp-recomp-refresh"
+                  icon={<ArrowsClockwiseIcon size={16} />}
+                  disabled={isLoading}
+                  onClick={() => void loadRecomps(true)}
+                >
+                  {t("catalog_refresh", { defaultValue: "Actualiser" })}
+                </Button>
+
+                <Button
                   variant="primary"
                   focusId="bp-recomp-scan-games"
-                  icon={<ArrowsClockwiseIcon size={16} />}
                   onClick={() => setIsScanModalOpen(true)}
                 >
                   {t("header:scan_games")}
@@ -222,7 +291,7 @@ export default function BigPictureRecompilations() {
                   </button>
                 </FocusItem>
 
-                {origins.map((origin) => (
+                {visibleOrigins.map((origin) => (
                   <FocusItem
                     key={origin.id}
                     id={`bp-recomp-origin-${origin.id}`}
@@ -249,6 +318,26 @@ export default function BigPictureRecompilations() {
                     </button>
                   </FocusItem>
                 ))}
+
+                {origins.length > INITIAL_ORIGINS_COUNT && (
+                  <FocusItem
+                    id="bp-recomp-origin-toggle"
+                    actions={{
+                      primary: () => setShowAllOrigins((prev) => !prev),
+                    }}
+                    asChild
+                  >
+                    <button
+                      type="button"
+                      className="bp-recompilations-page__chip"
+                      onClick={() => setShowAllOrigins((prev) => !prev)}
+                    >
+                      {showAllOrigins
+                        ? t("filter_origins_less", { defaultValue: "Réduire" })
+                        : `+ ${origins.length - INITIAL_ORIGINS_COUNT} consoles`}
+                    </button>
+                  </FocusItem>
+                )}
               </HorizontalFocusGroup>
             )}
 
@@ -264,15 +353,16 @@ export default function BigPictureRecompilations() {
               <GridFocusGroup
                 regionId="bp-recompilations-grid"
                 className="bp-recompilations-page__grid"
-                navigationOverrides={sidebarLeftOverride}
               >
                 {items.map((item) => {
                   const art = item.coverUrl || item.heroUrl || item.iconUrl;
+                  const focusId = `bp-recomp-card-${item.slug}`;
                   return (
                     <FocusItem
                       key={item.slug}
-                      id={`bp-recomp-card-${item.slug}`}
+                      id={focusId}
                       actions={{ primary: () => openRecompDetail(item) }}
+                      navigationOverrides={gridOverrides[focusId]}
                       asChild
                     >
                       <button
