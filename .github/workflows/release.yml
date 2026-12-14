@@ -14,6 +14,11 @@ on:
         description: "Release tag, must match package.json version (e.g. v4.0.5). Leave empty to only build, without creating a release."
         required: false
         type: string
+      allow_partial_release:
+        description: "Create the draft release from successful OS builds even if one OS build fails."
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -232,8 +237,8 @@ jobs:
             !dist/builder-debug.yml
 
   release:
-    if: inputs.tag != ''
-    needs: build
+    if: ${{ !cancelled() && inputs.tag != '' && needs.epic-prerequisite-supervisor.result == 'success' && (needs.build.result == 'success' || inputs.allow_partial_release) }}
+    needs: [epic-prerequisite-supervisor, build]
     runs-on: ubuntu-latest
 
     steps:
@@ -249,7 +254,12 @@ jobs:
         run: npm install --no-save --ignore-scripts --engine-strict=false js-yaml
 
       - name: Collect release assets
-        run: node scripts/collect-release-assets.cjs artifacts release-assets
+        run: |
+          node scripts/collect-release-assets.cjs artifacts release-assets
+          if [ -z "$(ls -A release-assets)" ]; then
+            echo "No release assets were produced by any build job."
+            exit 1
+          fi
 
       # Creates a draft release; the git tag is created automatically
       # when the draft is published, pointing at the commit built here
