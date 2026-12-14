@@ -19,19 +19,23 @@ const localDay = (date: Date) => {
 
 /* Fire-and-forget: the heatmap is a nice-to-have and must never fail the
    official playtime sync this piggybacks on. */
-const reportPlaytimeToSelfHostedCloud = (
+export const reportPlaytimeToSelfHostedCloud = (
   game: Game,
   deltaInSeconds: number
 ) => {
   if (!HydraApi.isSelfHostedCloudEnabled()) return;
   if (deltaInSeconds <= 0) return;
 
-  HydraApi.post("/profile/playtime", {
-    shop: game.shop,
-    objectId: game.objectId,
-    deltaInSeconds,
-    day: localDay(new Date()),
-  }).catch(() => {});
+  HydraApi.post(
+    "/profile/playtime",
+    {
+      shop: game.shop,
+      objectId: game.objectId,
+      deltaInSeconds,
+      day: localDay(new Date()),
+    },
+    { forceSelfHostedApi: true }
+  ).catch(() => {});
 };
 
 /* Sessions Hydra doesn't count toward its own playtime — Epic and Steam
@@ -70,7 +74,10 @@ export const trackGamePlaytime = async (
   deltaInMillis: number,
   lastTimePlayed: Date
 ) => {
-  if (game.shop === "custom") return;
+  if (game.shop === "custom") {
+    reportPlaytimeToSelfHostedCloud(game, Math.trunc(deltaInMillis / 1000));
+    return;
+  }
   const context = HydraApi.getAuthContext();
   const key = levelKeys.game(game.shop, game.objectId);
   const current = () =>

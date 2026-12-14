@@ -6,6 +6,8 @@ export const HOME_HERO_OPEN_GAME_PAGE_ID = "home-hero-open-game-page";
 export const HOME_HERO_DOWNLOAD_ID = "home-hero-download";
 export const HOME_HERO_ACTIONS_REGION_ID = "home-hero-actions";
 export const HOME_PAGE_REGION_ID = "home-page";
+export const HOME_QUICK_HUBS_REGION_ID = "home-quick-hubs";
+export const HOME_RECOMPS_ROW_REGION_ID = "home-recomps-row";
 export const HOME_HARD_PLATINUMS_GRID_REGION_ID = "home-hard-platinums-grid";
 export const HOME_TRENDING_GAMES_CAROUSEL_REGION_ID =
   "home-trending-games-carousel";

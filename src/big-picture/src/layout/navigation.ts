@@ -16,6 +16,8 @@ export const BIG_PICTURE_HEADER_REGION_ID = "header";
 export const BIG_PICTURE_SIDEBAR_ITEM_IDS = {
   home: "big-picture-sidebar-home",
   catalogue: "big-picture-sidebar-catalogue",
+  recompilations: "big-picture-sidebar-recompilations",
+  emulation: "big-picture-sidebar-emulation",
   library: "big-picture-sidebar-library",
   downloads: "big-picture-sidebar-downloads",
   settings: "big-picture-sidebar-settings",
@@ -99,6 +101,17 @@ export function getBigPictureSidebarItemIdFromPathname(pathname: string) {
     return BIG_PICTURE_SIDEBAR_ITEM_IDS.catalogue;
   }
 
+  if (
+    normalizedPathname.startsWith("/recompilations") ||
+    normalizedPathname.startsWith("/recompilation")
+  ) {
+    return BIG_PICTURE_SIDEBAR_ITEM_IDS.recompilations;
+  }
+
+  if (normalizedPathname.startsWith("/emulation")) {
+    return BIG_PICTURE_SIDEBAR_ITEM_IDS.emulation;
+  }
+
   if (normalizedPathname.startsWith("/downloads")) {
     return BIG_PICTURE_SIDEBAR_ITEM_IDS.downloads;
   }
@@ -129,6 +142,18 @@ export function getBigPictureContentEntryRegionIdFromPathname(
 
   if (normalizedPathname.startsWith("/catalogue")) {
     return CATALOGUE_GRID_REGION_ID;
+  }
+
+  if (normalizedPathname.startsWith("/recompilations")) {
+    return "bp-recompilations-grid";
+  }
+
+  if (normalizedPathname.startsWith("/recompilation")) {
+    return "bp-recompilation-actions";
+  }
+
+  if (normalizedPathname.startsWith("/emulation")) {
+    return "bp-emulation-grid";
   }
 
   if (normalizedPathname.startsWith("/library")) {

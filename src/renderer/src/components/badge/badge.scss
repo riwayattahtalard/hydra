@@ -4,14 +4,14 @@
   color: globals.$muted-color;
   font-size: globals.$tiny-font-size;
   padding: calc(globals.$spacing-unit / 2) globals.$spacing-unit;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 6px;
+  border: 1px solid rgba(244, 248, 252, 0.16);
+  border-radius: 8px;
   display: flex;
   gap: 4px;
   align-items: center;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(11, 18, 32, 0.72);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 2px 8px rgba(4, 9, 18, 0.35);
   transition: all ease 0.2s;
 }

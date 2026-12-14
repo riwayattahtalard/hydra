@@ -8,10 +8,13 @@
 
   &__text-field {
     display: inline-flex;
-    transition: all ease 0.2s;
+    transition:
+      border-color ease 0.18s,
+      box-shadow ease 0.18s,
+      background-color ease 0.18s;
     width: 100%;
     align-items: center;
-    border-radius: 8px;
+    border-radius: 10px;
     border: solid 1px globals.$border-color;
     height: 40px;
     min-height: 40px;
@@ -19,15 +22,15 @@
     min-width: 0;
 
     &:hover {
-      border-color: rgba(255, 255, 255, 0.5);
+      border-color: rgba(244, 248, 252, 0.25);
     }
 
     &--primary {
-      background-color: globals.$dark-background-color;
+      background-color: globals.$surface-card;
     }
 
     &--dark {
-      background-color: globals.$background-color;
+      background-color: globals.$dark-background-color;
     }
 
     &--has-error {
@@ -35,7 +38,8 @@
     }
 
     &--focused {
-      border-color: #dadbe1;
+      border-color: globals.$accent-cyan;
+      box-shadow: 0 0 0 2px rgba(52, 242, 232, 0.15);
     }
   }
 

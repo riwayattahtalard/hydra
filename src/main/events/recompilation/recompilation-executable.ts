@@ -3,6 +3,13 @@ import path from "node:path";
 
 const EXECUTABLE_SCAN_DEPTH = 3;
 const ELF_MAGIC = [0x7f, 0x45, 0x4c, 0x46];
+const MACHO_MAGICS = [
+  [0xfe, 0xed, 0xfa, 0xce],
+  [0xfe, 0xed, 0xfa, 0xcf],
+  [0xcf, 0xfa, 0xed, 0xfe],
+  [0xce, 0xfa, 0xed, 0xfe],
+  [0xca, 0xfe, 0xba, 0xbe],
+];
 const APPIMAGE_ENTRY = "AppRun";
 const NESTED_ARCHIVE = /\.(tar|tar\.gz|tgz|appimage)$/i;
 
@@ -15,20 +22,32 @@ export const isBareReleaseExecutable = (
   executableName: string | null
 ) => executableName !== null && path.basename(fileName) === executableName;
 
-const looksLikeLinuxExecutable = async (filePath: string) => {
-  if (filePath.toLowerCase().endsWith(".appimage")) return true;
-
+const readHeader = async (filePath: string, length: number) => {
   const handle = await fs.promises.open(filePath, "r");
   try {
-    const header = Buffer.alloc(ELF_MAGIC.length);
-    const { bytesRead } = await handle.read(header, 0, ELF_MAGIC.length, 0);
-    return (
-      bytesRead === ELF_MAGIC.length &&
-      ELF_MAGIC.every((byte, index) => header[index] === byte)
-    );
+    const header = Buffer.alloc(length);
+    const { bytesRead } = await handle.read(header, 0, length, 0);
+    return bytesRead === length ? header : null;
   } finally {
     await handle.close();
   }
+};
+
+const looksLikeLinuxExecutable = async (filePath: string) => {
+  if (filePath.toLowerCase().endsWith(".appimage")) return true;
+
+  const header = await readHeader(filePath, ELF_MAGIC.length);
+  return (
+    header !== null && ELF_MAGIC.every((byte, index) => header[index] === byte)
+  );
+};
+
+const looksLikeMacExecutable = async (filePath: string) => {
+  const header = await readHeader(filePath, 4);
+  if (!header) return false;
+  return MACHO_MAGICS.some((magic) =>
+    magic.every((byte, index) => header[index] === byte)
+  );
 };
 
 const isExecutableCandidate = async (filePath: string) => {
@@ -39,8 +58,28 @@ const isExecutableCandidate = async (filePath: string) => {
     return false;
   }
   if (process.platform === "win32") return lower.endsWith(".exe");
-  if (/\.(so(\.\d+)*|sh|txt|json|md)$/.test(lower)) return false;
+  if (
+    /\.(so(\.\d+)*|dylib|sh|txt|json|md|plist|png|jpg|svg|icns)$/.test(lower)
+  ) {
+    return false;
+  }
+  if (process.platform === "darwin") {
+    return looksLikeMacExecutable(filePath);
+  }
   return looksLikeLinuxExecutable(filePath);
+};
+
+const resolveMacAppBundleExecutable = async (appDir: string) => {
+  const macOsDir = path.join(appDir, "Contents", "MacOS");
+  const entries = await fs.promises
+    .readdir(macOsDir, { withFileTypes: true })
+    .catch(() => []);
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const candidate = path.join(macOsDir, entry.name);
+    if (await looksLikeMacExecutable(candidate)) return candidate;
+  }
+  return null;
 };
 
 const collectExecutables = async (
@@ -55,6 +94,11 @@ const collectExecutables = async (
   for (const entry of entries) {
     const entryPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
+      if (process.platform === "darwin" && entry.name.endsWith(".app")) {
+        const bundleExec = await resolveMacAppBundleExecutable(entryPath);
+        if (bundleExec) found.push(bundleExec);
+        continue;
+      }
       found.push(...(await collectExecutables(entryPath, depth + 1)));
     } else if (entry.isFile() && (await isExecutableCandidate(entryPath))) {
       found.push(entryPath);
@@ -138,7 +182,12 @@ export const restoreExecutableBits = async (directory: string, depth = 0) => {
     const entryPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       await restoreExecutableBits(entryPath, depth + 1);
-    } else if (entry.isFile() && (await looksLikeLinuxExecutable(entryPath))) {
+    } else if (
+      entry.isFile() &&
+      (process.platform === "darwin"
+        ? await looksLikeMacExecutable(entryPath)
+        : await looksLikeLinuxExecutable(entryPath))
+    ) {
       await makeExecutable(entryPath);
     }
   }

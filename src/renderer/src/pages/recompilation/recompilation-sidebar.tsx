@@ -5,6 +5,7 @@ import {
   LawIcon,
   LinkExternalIcon,
   MarkGithubIcon,
+  StarIcon,
 } from "@primer/octicons-react";
 import type { RecompilationDetails, RecompilationReleaseAsset } from "@types";
 import {
@@ -50,11 +51,29 @@ export function RecompilationSidebar({
     tested.features.find((feature) => feature.key === key)?.status === "works";
 
   const aboutRows = [
+    ...(details.originName
+      ? [
+          {
+            icon: <DeviceDesktopIcon size={14} />,
+            label: t("origin_console"),
+            value: details.originName,
+          },
+        ]
+      : []),
     {
       icon: <DownloadIcon size={14} />,
       label: t("downloads"),
       value: numberFormatter.format(details.downloadCount),
     },
+    ...(details.stars > 0
+      ? [
+          {
+            icon: <StarIcon size={14} />,
+            label: t("stars"),
+            value: numberFormatter.format(details.stars),
+          },
+        ]
+      : []),
     {
       icon: <DeviceDesktopIcon size={14} />,
       label: t("systems"),

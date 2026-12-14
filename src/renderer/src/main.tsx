@@ -9,6 +9,10 @@ import { HashRouter, Route, Routes } from "react-router-dom";
 import "@fontsource/noto-sans/400.css";
 import "@fontsource/noto-sans/500.css";
 import "@fontsource/noto-sans/700.css";
+import "@fontsource/space-grotesk/500.css";
+import "@fontsource/space-grotesk/600.css";
+import "@fontsource/space-grotesk/700.css";
+import "./scss/recomp-theme.scss";
 
 import "react-loading-skeleton/dist/skeleton.css";
 import "react-tooltip/dist/react-tooltip.css";
@@ -33,6 +37,8 @@ import Home from "./pages/home/home";
 import Downloads from "./pages/downloads/downloads";
 import GameDetails from "./pages/game-details/game-details";
 import RecompilationPage from "./pages/recompilation/recompilation-page";
+import Recompilations from "./pages/recompilations/recompilations";
+import Emulation from "./pages/emulation/emulation";
 import Settings from "./pages/settings/settings";
 import Profile from "./pages/profile/profile";
 import Achievements from "./pages/achievements/achievements";
@@ -58,6 +64,9 @@ import BigPictureLibrary from "../../big-picture/src/pages/library/page";
 import BigPictureGame from "../../big-picture/src/pages/game/game";
 import BigPictureGameAchievements from "../../big-picture/src/pages/game-achievements/game-achievements";
 import BigPictureProfile from "../../big-picture/src/pages/profile/profile";
+import BigPictureRecompilations from "../../big-picture/src/pages/recompilations/recompilations";
+import BigPictureRecompilationDetail from "../../big-picture/src/pages/recompilation/recompilation";
+import BigPictureEmulation from "../../big-picture/src/pages/emulation/emulation";
 
 console.log = logger.log;
 
@@ -141,6 +150,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
                 <Route element={<App />}>
                   <Route path="/" element={<Home />} />
                   <Route path="/catalogue" element={<Catalogue />} />
+                  <Route path="/recompilations" element={<Recompilations />} />
+                  <Route path="/emulation" element={<Emulation />} />
                   <Route path="/library" element={<Library />} />
                   <Route path="/downloads" element={<Downloads />} />
                   <Route
@@ -176,6 +187,15 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
                 <Route path="/big-picture" element={<BigPictureApp />}>
                   <Route index element={<BigPictureHome />} />
                   <Route path="catalogue" element={<BigPictureCatalogue />} />
+                  <Route
+                    path="recompilations"
+                    element={<BigPictureRecompilations />}
+                  />
+                  <Route
+                    path="recompilation/:objectId/:slug"
+                    element={<BigPictureRecompilationDetail />}
+                  />
+                  <Route path="emulation" element={<BigPictureEmulation />} />
                   <Route
                     path="component-lab"
                     element={<BigPictureComponentLab />}

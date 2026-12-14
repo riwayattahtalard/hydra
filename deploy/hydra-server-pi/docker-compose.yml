@@ -1,0 +1,27 @@
+services:
+  hydra-server:
+    image: ghcr.io/gameonedev/hydra-server:${HYDRA_SERVER_IMAGE_TAG:-4.4.0}
+    container_name: hydra-server
+    restart: unless-stopped
+    ports:
+      # Pour Tailscale Serve uniquement (HTTPS via `tailscale serve`), tu peux
+      # remplacer par "127.0.0.1:8788:8788" afin de ne rien exposer sur le LAN.
+      - "${HYDRA_BIND_HOST:-0.0.0.0}:8788:8788"
+    env_file:
+      - .env
+    environment:
+      HYDRA_SERVER_DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "grep -q '' /proc/1/cmdline || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        # Limite la taille des logs Docker pour préserver la carte microSD.
+        max-size: "10m"
+        max-file: "3"

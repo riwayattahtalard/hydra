@@ -97,6 +97,22 @@ export const isRecompilationAssetFromRepository = (
   );
 };
 
+export const EXTENDED_RECOMP_OBJECT_PREFIX = "ext_";
+
+export const isExtendedRecompilationObjectId = (objectId: string) =>
+  objectId.startsWith(EXTENDED_RECOMP_OBJECT_PREFIX);
+
+export const toExtendedRecompilationObjectId = (slug: string) =>
+  `${EXTENDED_RECOMP_OBJECT_PREFIX}${slug}`;
+
+export const matchAssetPattern = (pattern: string, fileName: string) => {
+  const escaped = pattern
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*/g, ".*")
+    .replace(/\?/g, ".");
+  return new RegExp(`^${escaped}$`, "i").test(fileName);
+};
+
 export const countWorkingRecompilationFeatures = (
   tested: RecompilationTested
 ) =>

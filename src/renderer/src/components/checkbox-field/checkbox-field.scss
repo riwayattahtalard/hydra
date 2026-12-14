@@ -31,17 +31,17 @@
     color: globals.$body-color;
 
     &:hover:not(:has(input:disabled)) {
-      border-color: rgba(255, 255, 255, 0.5);
+      border-color: globals.$accent-cyan-border;
     }
 
     &.checked {
-      background-color: #ffffff;
-      border-color: #ffffff;
-      color: globals.$dark-background-color;
+      background-color: globals.$accent-cyan;
+      border-color: globals.$accent-cyan;
+      color: #06131e;
     }
 
     &:has(.checkbox-field__input:focus-visible) {
-      outline: 2px solid var(--color-primary);
+      outline: 2px solid globals.$accent-cyan;
       outline-offset: 1px;
     }
 

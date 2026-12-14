@@ -225,8 +225,8 @@ function getCatalogueSortOption(searchParams: URLSearchParams) {
   );
 }
 
-function getCatalogueMode(searchParams: URLSearchParams): CatalogueMode {
-  return searchParams.get("mode") === "classics" ? "classics" : "modern";
+function getCatalogueMode(_searchParams: URLSearchParams): CatalogueMode {
+  return "modern";
 }
 
 function normalizeLaunchboxFilters(

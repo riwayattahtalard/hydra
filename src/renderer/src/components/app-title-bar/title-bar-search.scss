@@ -6,21 +6,26 @@
   gap: globals.$spacing-unit;
   width: 100%;
   max-width: 440px;
-  height: 28px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 12px;
   border: 1px solid globals.$border-color;
-  border-radius: 6px;
-  background-color: globals.$background-color;
+  border-radius: 10px;
+  background-color: globals.$surface-card;
   -webkit-app-region: no-drag;
-  transition: border-color ease 0.2s;
+  transition:
+    border-color ease 0.18s,
+    box-shadow ease 0.18s,
+    background-color ease 0.18s;
 
   &:hover {
-    border-color: rgba(255, 255, 255, 0.2);
+    border-color: rgba(244, 248, 252, 0.22);
   }
 
   &--focused,
   &--focused:hover {
-    border-color: #dadbe1;
+    background-color: globals.$surface-elevated;
+    border-color: globals.$accent-cyan;
+    box-shadow: 0 0 0 2px rgba(52, 242, 232, 0.15);
   }
 
   &__icon {

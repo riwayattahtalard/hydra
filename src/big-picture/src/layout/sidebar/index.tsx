@@ -1,7 +1,9 @@
 import {
   BookOpenIcon,
   ClockCountdownIcon,
+  CpuIcon,
   DownloadSimpleIcon,
+  GameControllerIcon,
   GearIcon,
   HouseIcon,
   MagnifyingGlassIcon,
@@ -355,9 +357,21 @@ function SidebarRouter() {
       },
       {
         key: "catalogue",
-        label: "Catalogue",
+        label: "PC Games",
         path: `${basePath}/catalogue`,
         icon: SquaresFourIcon,
+      },
+      {
+        key: "recompilations",
+        label: "Recompilations",
+        path: `${basePath}/recompilations`,
+        icon: CpuIcon,
+      },
+      {
+        key: "emulation",
+        label: "Emulation",
+        path: `${basePath}/emulation`,
+        icon: GameControllerIcon,
       },
       {
         key: "library",

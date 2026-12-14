@@ -161,8 +161,9 @@
     height: 18px;
     padding: 0 calc(globals.$spacing-unit / 2);
     border-radius: 999px;
-    background-color: rgba(255, 255, 255, 0.15);
-    color: rgba(255, 255, 255, 0.9);
+    background-color: globals.$accent-cyan-soft;
+    border: 1px solid globals.$accent-cyan-border;
+    color: globals.$accent-cyan;
     font-size: globals.$tiny-font-size;
     font-weight: 600;
     line-height: 1;
@@ -174,7 +175,8 @@
     left: 0;
     right: 0;
     height: 2px;
-    background: globals.$muted-color;
+    background: globals.$accent-cyan;
+    box-shadow: 0 0 10px rgba(52, 242, 232, 0.5);
   }
 
   &__body {
@@ -414,7 +416,7 @@
 
     &--selected,
     &--highlighted {
-      color: globals.$muted-color;
+      color: globals.$accent-cyan;
     }
 
     outline: none;
@@ -442,11 +444,10 @@
     width: max-content;
     max-width: 280px;
     padding: calc(globals.$spacing-unit * 1.5) calc(globals.$spacing-unit * 2);
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    background:
-      linear-gradient(rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.04)),
-      globals.$background-color;
+    border-radius: 12px;
+    border: 1px solid globals.$accent-cyan-border;
+    background: globals.$surface-card;
+    box-shadow: 0 10px 24px rgba(4, 9, 18, 0.55);
   }
 
   &__preview-text {

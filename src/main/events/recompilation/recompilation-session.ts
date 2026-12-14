@@ -2,7 +2,10 @@ import type { ChildProcess } from "node:child_process";
 import path from "node:path";
 
 import type { Game, RecompilationDetails, RecompilationRef } from "@types";
-import { toRecompilationCloudSaveObjectId } from "@shared";
+import {
+  isExtendedRecompilationObjectId,
+  toRecompilationCloudSaveObjectId,
+} from "@shared";
 
 import { gamesSublevel, levelKeys } from "@main/level";
 import {
@@ -23,7 +26,12 @@ import {
 } from "@main/services/game-running-state";
 import { HydraApi } from "@main/services/hydra-api";
 import { NativeAddon } from "@main/services/native-addon";
-import { createGame, trackGamePlaytime } from "@main/services/library-sync";
+import {
+  createGame,
+  reportPlaytimeToSelfHostedCloud,
+  trackGamePlaytime,
+} from "@main/services/library-sync";
+import { recompCatalogService } from "@main/services/recomp-catalog";
 import { getHydraPlaytimeRevision } from "@main/services/library-sync/library-write-queue";
 import { persistGamePlaytime } from "@main/services/process-watcher";
 import { logger } from "@main/services/logger";
@@ -105,19 +113,25 @@ export const clearRecompilationCloudSaveGuard = (ref: RecompilationRef) =>
   clearCloudSaveLaunchGuard(cloudSaveObjectId(ref), SHOP);
 
 const fetchBaseGameDetails = (ref: RecompilationRef) =>
-  HydraApi.get<RecompilationDetails>(
-    `/games/launchbox/${ref.objectId}/recompilations/${ref.slug}`,
-    undefined,
-    { needsAuth: false }
-  )
-    .then((details) => details.game)
-    .catch(() => null);
+  isExtendedRecompilationObjectId(ref.objectId)
+    ? recompCatalogService
+        .getDetails(ref.slug)
+        .then((details) => details?.game ?? null)
+        .catch(() => null)
+    : HydraApi.get<RecompilationDetails>(
+        `/games/launchbox/${ref.objectId}/recompilations/${ref.slug}`,
+        undefined,
+        { needsAuth: false }
+      )
+        .then((details) => details.game)
+        .catch(() => null);
 
 const getOrAddBaseGame = async (ref: RecompilationRef): Promise<Game> => {
   const key = baseKeyOf(ref);
+  const isExtended = isExtendedRecompilationObjectId(ref.objectId);
   const existing = await gamesSublevel.get(key);
   if (existing && !existing.isDeleted) {
-    if (!existing.remoteId && HydraApi.isLoggedIn()) {
+    if (!isExtended && !existing.remoteId && HydraApi.isLoggedIn()) {
       await createGame(existing).catch(() => {});
     }
     return existing;
@@ -148,14 +162,18 @@ const getOrAddBaseGame = async (ref: RecompilationRef): Promise<Game> => {
       };
   await gamesSublevel.put(key, game);
   WindowManager.sendToAppWindows("on-library-batch-complete");
-  if (HydraApi.isLoggedIn()) await createGame(game).catch(() => {});
+  if (!isExtended && HydraApi.isLoggedIn()) {
+    await createGame(game).catch(() => {});
+  }
   return game;
 };
 
 const sendPresencePing = async (baseKey: string) => {
   if (!HydraApi.isLoggedIn()) return;
   const game = await gamesSublevel.get(baseKey);
-  if (!game?.remoteId) return;
+  if (!game?.remoteId || isExtendedRecompilationObjectId(game.objectId)) {
+    return;
+  }
   await trackGamePlaytime(game, 0, new Date()).catch((error) => {
     logger.error("Failed to send recompilation presence ping", error);
   });
@@ -173,7 +191,13 @@ const creditPlaytime = async (baseKey: string, deltaMs: number) => {
   await persistGamePlaytime(baseKey, { lastTimePlayed }, authContext, deltaMs);
   WindowManager.sendToAppWindows("on-library-batch-complete");
 
+  if (isExtendedRecompilationObjectId(game.objectId)) {
+    reportPlaytimeToSelfHostedCloud(game, Math.trunc(deltaMs / 1000));
+    return;
+  }
+
   if (!game.remoteId) {
+    reportPlaytimeToSelfHostedCloud(game, Math.trunc(deltaMs / 1000));
     await createGame({ ...game, lastTimePlayed }).catch((error) => {
       logger.error(
         "Failed to add the recompilation's game to the profile",

@@ -14,7 +14,91 @@
   display: flex;
   flex-direction: column;
   gap: calc(var(--spacing-unit) * 5);
-  padding: 0 calc(var(--spacing-unit) * 16) calc(var(--spacing-unit) * 16);
+  padding: 0 clamp(24px, 3.2vw, 64px) calc(var(--spacing-unit) * 16);
+}
+
+.home-page__hubs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding: 0 clamp(24px, 3.2vw, 64px) calc(var(--spacing-unit) * 10);
+
+  @media (max-width: 900px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.home-page__hub-card {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--secondary-border);
+  background: linear-gradient(
+    135deg,
+    rgba(20, 31, 51, 0.92) 0%,
+    rgba(15, 24, 41, 0.95) 100%
+  );
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+
+  &:hover,
+  &[data-focus-visible="true"],
+  [data-bp-input-mode="gamepad"] [data-focused="true"] > & {
+    transform: translateY(-2px);
+    border-color: var(--primary);
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    box-shadow: 0 0 22px rgba(52, 242, 232, 0.22);
+  }
+
+  &-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background-color: rgba(52, 242, 232, 0.14);
+    color: var(--primary);
+    flex-shrink: 0;
+  }
+
+  strong {
+    display: block;
+    font-size: 16px;
+    color: var(--text);
+  }
+
+  span {
+    display: block;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+}
+
+.home-page__recomps-section {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing-unit) * 4);
+  padding: 0 clamp(24px, 3.2vw, 64px) calc(var(--spacing-unit) * 12);
+}
+
+.home-page__recomps-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(250px, 280px);
+  gap: 16px;
+  overflow-x: auto;
+  padding: 4px;
 }
 
 .home-page__challenge-title {

@@ -11,11 +11,13 @@ import {
   parseTrophyIdTimeLines,
   parseTrophyJsonLines,
   parseTrophyLogLines,
+  parseTrophyRexGlueToml,
   removeTrophiesFromBitmask,
   removeTrophiesFromEarnedJson,
   removeTrophiesFromIdLines,
   removeTrophiesFromIdTimeLines,
   removeTrophiesFromJsonLines,
+  removeTrophiesFromRexGlueToml,
   stripTrophyLogLines,
   withHydraPlatinum,
   type RecompilationTrophySource,
@@ -277,5 +279,27 @@ describe("new PS4 port trophy sources", () => {
     );
     assert.equal(sources["iss-pc"].trophies!.kind, "earned-json");
     assert.equal(sources["pt-pc"].trophies, undefined);
+  });
+});
+
+describe("parseTrophyRexGlueToml", () => {
+  it("parses ReXGlue unlocked TOML sections and Windows FILETIME timestamps", () => {
+    const sample = [
+      "[unlocked.5]",
+      "filetime = 134073504000000000",
+      "[unlocked.0x0a]",
+      "filetime = 134073504010000000",
+    ].join("\n");
+
+    const parsed = parseTrophyRexGlueToml(sample, NOW);
+    assert.deepEqual(parsed, [
+      { name: "5", unlockTime: 1_762_876_800_000 },
+      { name: "10", unlockTime: 1_762_876_801_000 },
+    ]);
+
+    const cleaned = removeTrophiesFromRexGlueToml(sample, ["5"]);
+    assert.deepEqual(parseTrophyRexGlueToml(cleaned, NOW), [
+      { name: "10", unlockTime: 1_762_876_801_000 },
+    ]);
   });
 });

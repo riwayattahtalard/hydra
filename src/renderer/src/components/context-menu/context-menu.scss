@@ -3,11 +3,12 @@
 .context-menu {
   position: fixed;
   z-index: 1000;
-  background-color: globals.$dark-background-color;
-  border: 1px solid globals.$border-color;
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-  padding: 4px;
+  background-color: rgba(15, 24, 41, 0.96);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(244, 248, 252, 0.12);
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(4, 9, 18, 0.6);
+  padding: 6px;
   min-width: 180px;
   animation: contextMenuFadeIn 0.15s ease-out;
 
@@ -51,12 +52,12 @@
       color 0.1s ease-in-out;
 
     &:hover:not(&--disabled) {
-      background-color: rgba(255, 255, 255, 0.15);
-      color: globals.$body-color;
+      background-color: globals.$surface-hover;
+      color: globals.$muted-color;
     }
 
     &:active:not(&--disabled) {
-      background-color: rgba(255, 255, 255, 0.22);
+      background-color: globals.$accent-cyan-soft;
     }
 
     &--disabled {

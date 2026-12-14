@@ -73,6 +73,13 @@ import type {
   RecompilationRef,
   RecompilationRomSource,
   RecompilationRomState,
+  ExtendedRecompCatalogQuery,
+  ExtendedRecompCatalogResponse,
+  RecompilationDetails,
+  RecompilationReleases,
+  RecompilationReadme,
+  AdoptRecompilationInput,
+  RecompLauncherLibraryScanItem,
   EmulatorInstallResult,
   ResolvedInstallOption,
   DetectedRom,
@@ -902,6 +909,31 @@ declare global {
     prepareRecompilation: (
       ref: RecompilationRef
     ) => Promise<RecompilationActionResult>;
+    queryExtendedRecompCatalog: (
+      query?: ExtendedRecompCatalogQuery,
+      forceRefresh?: boolean
+    ) => Promise<ExtendedRecompCatalogResponse>;
+    getExtendedRecompilationDetails: (
+      slug: string
+    ) => Promise<RecompilationDetails | null>;
+    getExtendedRecompilationReleases: (
+      slug: string
+    ) => Promise<RecompilationReleases>;
+    getExtendedRecompilationReadme: (
+      slug: string
+    ) => Promise<RecompilationReadme | null>;
+    adoptRecompilation: (
+      input: AdoptRecompilationInput
+    ) => Promise<RecompilationActionResult>;
+    updateRecompilationLaunchConfig: (input: {
+      objectId: string;
+      slug: string;
+      executablePath?: string | null;
+      launchArgs?: string[];
+    }) => Promise<RecompilationActionResult>;
+    scanRecompLauncherInstalls: (
+      customFolder?: string | null
+    ) => Promise<RecompLauncherLibraryScanItem[]>;
     onRecompilationPrepareProgress: (
       cb: (payload: RecompilationPrepareProgress) => void
     ) => () => void;

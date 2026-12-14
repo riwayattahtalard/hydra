@@ -7,7 +7,7 @@ import { getDownloadsPath } from "@main/events/helpers/get-downloads-path";
 import { recompilationInstallsSublevel } from "@main/level";
 
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,99}$/i;
-const OBJECT_ID_PATTERN = /^\d{1,20}$/;
+const OBJECT_ID_PATTERN = /^(?:\d{1,20}|ext_[a-z0-9][a-z0-9._-]{0,99})$/i;
 
 export const parseRecompilationRef = (
   ref: unknown
@@ -45,6 +45,12 @@ export interface InstallMarker {
   installedAt: string;
   name?: string;
   iconUrl?: string | null;
+  adopted?: boolean;
+  launchArgs?: string[];
+  gameTitle?: string;
+  heroImageUrl?: string | null;
+  logoImageUrl?: string | null;
+  platform?: string | null;
 }
 
 export const readInstallMarker = async (

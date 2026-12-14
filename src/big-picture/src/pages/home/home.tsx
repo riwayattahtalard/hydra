@@ -1,4 +1,13 @@
-import type { LibraryGame, ShopAssets } from "@types";
+import {
+  CpuIcon,
+  GameControllerIcon,
+  SquaresFourIcon,
+} from "@phosphor-icons/react";
+import type {
+  ExtendedRecompCatalogItem,
+  LibraryGame,
+  ShopAssets,
+} from "@types";
 import { findLibraryGamePresentation } from "@shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEventHandler } from "react";
@@ -20,9 +29,12 @@ import {
   HOME_HARD_PLATINUMS_GRID_REGION_ID,
   HOME_HERO_ACTIONS_REGION_ID,
   HOME_PAGE_REGION_ID,
+  HOME_QUICK_HUBS_REGION_ID,
+  HOME_RECOMPS_ROW_REGION_ID,
   HOME_TRENDING_GAMES_CAROUSEL_REGION_ID,
   HOME_WEEKLY_GAMES_CAROUSEL_REGION_ID,
 } from "./navigation";
+import { HorizontalFocusGroup } from "../../components";
 import {
   buildLibraryToastOptions,
   getBigPictureGameAchievementsPath,
@@ -60,9 +72,17 @@ import {
 } from "../../hooks";
 import type { FocusOverrideTarget, FocusOverrides } from "../../services";
 
+import "../recompilations/recomp-card.scss";
 import "./page.scss";
 
-const HOME_SECTION_ORDER = ["hero", "weekly", "trending", "challenge"] as const;
+const HOME_SECTION_ORDER = [
+  "hero",
+  "hubs",
+  "recomps",
+  "weekly",
+  "trending",
+  "challenge",
+] as const;
 
 type HomeSectionId = (typeof HOME_SECTION_ORDER)[number];
 type DownloadModalGame = Pick<
@@ -88,6 +108,20 @@ export default function Home() {
   const { t } = useTranslation("big_picture");
   const { library, updateLibrary } = useLibrary();
   const { loadCollections } = useGameCollections();
+  const [recompItems, setRecompItems] = useState<ExtendedRecompCatalogItem[]>(
+    []
+  );
+
+  useEffect(() => {
+    if (!IS_DESKTOP) return;
+    globalThis.window.electron
+      .queryExtendedRecompCatalog(
+        { sortBy: "popular", os: "all", limit: 8, offset: 0 },
+        false
+      )
+      .then((res) => setRecompItems(res.items))
+      .catch(() => {});
+  }, []);
 
   const refreshLibraryData = useCallback(async () => {
     await Promise.all([updateLibrary(), loadCollections()]);
@@ -347,6 +381,8 @@ export default function Home() {
   }, [updateLibrary]);
 
   const hasHero = featuredGame != null;
+  const hasHubs = true;
+  const hasRecomps = recompItems.length > 0;
   const hasWeekly = weeklyGames.length > 0;
   const hasTrending = hotGames.length > 0;
   const hasChallenge = hardPlatinums.length > 0;
@@ -355,6 +391,8 @@ export default function Home() {
     Exclude<HomeSectionId, "hero">,
     string
   > = {
+    hubs: HOME_QUICK_HUBS_REGION_ID,
+    recomps: HOME_RECOMPS_ROW_REGION_ID,
     weekly: HOME_WEEKLY_GAMES_CAROUSEL_REGION_ID,
     trending: HOME_TRENDING_GAMES_CAROUSEL_REGION_ID,
     challenge: HOME_HARD_PLATINUMS_GRID_REGION_ID,
@@ -364,6 +402,10 @@ export default function Home() {
     switch (sectionId) {
       case "hero":
         return hasHero;
+      case "hubs":
+        return hasHubs;
+      case "recomps":
+        return hasRecomps;
       case "weekly":
         return hasWeekly;
       case "trending":
@@ -452,11 +494,7 @@ export default function Home() {
           },
         }
       : {}),
-    up: {
-      type: "region",
-      regionId: HOME_HERO_ACTIONS_REGION_ID,
-      entryDirection: "right",
-    },
+    up: getPreviousRegionAbove("weekly"),
     ...(getNextRegionBelow("weekly")
       ? {
           down: getNextRegionBelow("weekly"),
@@ -505,6 +543,147 @@ export default function Home() {
           downNavigationTarget={heroDownNavigationTarget}
           upNavigationTarget={heroUpNavigationTarget}
         />
+
+        <HorizontalFocusGroup
+          regionId={HOME_QUICK_HUBS_REGION_ID}
+          className="home-page__hubs"
+          navigationOverrides={{
+            up: {
+              type: "region",
+              regionId: HOME_HERO_ACTIONS_REGION_ID,
+              entryDirection: "right",
+            },
+            ...(getNextRegionBelow("hubs")
+              ? { down: getNextRegionBelow("hubs") }
+              : {}),
+          }}
+        >
+          {(
+            [
+              {
+                id: "home-hub-recompilations",
+                path: `${IS_DESKTOP ? "/big-picture" : ""}/recompilations`,
+                title: "Recompilations",
+                subtitle: "Ports natifs PC & consoles",
+                icon: <CpuIcon size={24} />,
+              },
+              {
+                id: "home-hub-pc-games",
+                path: `${IS_DESKTOP ? "/big-picture" : ""}/catalogue`,
+                title: "PC Games",
+                subtitle: "Catalogue complet Jeux PC",
+                icon: <SquaresFourIcon size={24} />,
+              },
+              {
+                id: "home-hub-emulation",
+                path: `${IS_DESKTOP ? "/big-picture" : ""}/emulation`,
+                title: "Emulation",
+                subtitle: "Consoles & émulateurs",
+                icon: <GameControllerIcon size={24} />,
+              },
+            ] as const
+          ).map((hub, idx) => (
+            <FocusItem
+              key={hub.id}
+              id={hub.id}
+              actions={{ primary: () => navigate(hub.path) }}
+              navigationOverrides={
+                idx === 0
+                  ? {
+                      left: getItemFocusTarget(
+                        BIG_PICTURE_SIDEBAR_ITEM_IDS.home
+                      ),
+                    }
+                  : undefined
+              }
+              asChild
+            >
+              <button
+                type="button"
+                className="home-page__hub-card"
+                onClick={() => navigate(hub.path)}
+              >
+                <div className="home-page__hub-card-icon">{hub.icon}</div>
+                <div>
+                  <strong>{hub.title}</strong>
+                  <span>{hub.subtitle}</span>
+                </div>
+              </button>
+            </FocusItem>
+          ))}
+        </HorizontalFocusGroup>
+
+        {recompItems.length > 0 && (
+          <section className="home-page__recomps-section">
+            <h2 className="home-page__challenge-title">
+              Recompilations & Native Ports
+            </h2>
+            <HorizontalFocusGroup
+              regionId={HOME_RECOMPS_ROW_REGION_ID}
+              className="home-page__recomps-row"
+              navigationOverrides={{
+                up: getPreviousRegionAbove("recomps"),
+                ...(getNextRegionBelow("recomps")
+                  ? { down: getNextRegionBelow("recomps") }
+                  : {}),
+              }}
+            >
+              {recompItems.map((item, idx) => {
+                const art = item.coverUrl || item.heroUrl || item.iconUrl;
+                const targetPath = `${IS_DESKTOP ? "/big-picture" : ""}/recompilation/${encodeURIComponent(item.objectId)}/${encodeURIComponent(item.slug)}`;
+                return (
+                  <FocusItem
+                    key={item.slug}
+                    id={`home-recomp-card-${item.slug}`}
+                    actions={{ primary: () => navigate(targetPath) }}
+                    navigationOverrides={
+                      idx === 0
+                        ? {
+                            left: getItemFocusTarget(
+                              BIG_PICTURE_SIDEBAR_ITEM_IDS.home
+                            ),
+                          }
+                        : undefined
+                    }
+                    asChild
+                  >
+                    <button
+                      type="button"
+                      className="bp-recomp-card"
+                      onClick={() => navigate(targetPath)}
+                    >
+                      <div className="bp-recomp-card__media">
+                        {art ? (
+                          <img src={art} alt={item.name} loading="lazy" />
+                        ) : (
+                          <div className="bp-recomp-card__placeholder">
+                            <CpuIcon size={28} />
+                          </div>
+                        )}
+                        <div className="bp-recomp-card__badges">
+                          {item.originName && (
+                            <span className="bp-recomp-card__badge">
+                              {item.originName}
+                            </span>
+                          )}
+                          {item.installed && (
+                            <span className="bp-recomp-card__badge bp-recomp-card__badge--installed">
+                              Installed
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="bp-recomp-card__body">
+                        <h3>{item.name}</h3>
+                        <p>{item.gameTitle}</p>
+                      </div>
+                    </button>
+                  </FocusItem>
+                );
+              })}
+            </HorizontalFocusGroup>
+          </section>
+        )}
         <FocusCarousel
           title="Popular on Hydra"
           cardVariant="vertical"

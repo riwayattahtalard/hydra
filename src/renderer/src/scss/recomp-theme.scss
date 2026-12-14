@@ -1,0 +1,72 @@
+@use "./globals.scss";
+
+:root {
+  --recomp-bg: #{globals.$background-color};
+  --recomp-side: #{globals.$dark-background-color};
+  --recomp-card: #{globals.$surface-card};
+  --recomp-card-2: #{globals.$surface-elevated};
+  --recomp-card-hover: #{globals.$surface-hover};
+  --recomp-ink: #{globals.$muted-color};
+  --recomp-muted: #{globals.$body-color};
+  --recomp-dim: #{globals.$subtle-color};
+  --recomp-cyan: #{globals.$accent-cyan};
+  --recomp-cyan-soft: #{globals.$accent-cyan-soft};
+  --recomp-cyan-border: #{globals.$accent-cyan-border};
+  --recomp-blue: #{globals.$brand-blue};
+  --recomp-line: #{globals.$border-color};
+  --recomp-line-strong: rgba(244, 248, 252, 0.16);
+  --recomp-font-display:
+    "Space Grotesk", "Noto Sans", system-ui, -apple-system, sans-serif;
+}
+
+body {
+  background-color: var(--recomp-bg);
+  color: var(--recomp-muted);
+}
+
+main > .container {
+  background:
+    radial-gradient(
+      900px 420px at 82% -8%,
+      rgba(52, 242, 232, 0.06),
+      transparent 70%
+    ),
+    radial-gradient(
+      760px 380px at 12% 108%,
+      rgba(59, 130, 246, 0.06),
+      transparent 70%
+    ),
+    var(--recomp-bg);
+}
+
+h1,
+h2,
+h3,
+h4,
+.recomp-display {
+  font-family: var(--recomp-font-display);
+  letter-spacing: -0.02em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--recomp-cyan);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(244, 248, 252, 0.12);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(52, 242, 232, 0.35);
+}

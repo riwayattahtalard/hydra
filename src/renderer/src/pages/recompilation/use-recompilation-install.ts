@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
+  AdoptRecompilationInput,
   RecompilationActionResult,
   RecompilationInstallProgress,
   RecompilationInstallState,
@@ -15,12 +16,20 @@ export interface RecompilationInstall {
   isPreparing: boolean;
   prepareFailed: boolean;
   install: (parentDirectory?: string) => Promise<RecompilationActionResult>;
+  adopt: (
+    input: Omit<AdoptRecompilationInput, "objectId" | "slug">
+  ) => Promise<RecompilationActionResult>;
+  updateLaunchConfig: (input: {
+    executablePath?: string | null;
+    launchArgs?: string[];
+  }) => Promise<RecompilationActionResult>;
   uninstall: () => Promise<boolean>;
   play: () => Promise<
     boolean | "already_running" | "pkg_job_running" | "rom_update_required"
   >;
   close: () => Promise<boolean>;
   openFolder: () => Promise<void>;
+  refresh: () => Promise<void>;
 }
 
 export const getInstallErrorKey = (reason?: string) => {
@@ -163,6 +172,35 @@ export function useRecompilationInstall(
     await window.electron.openRecompilationFolder({ objectId, slug });
   }, [objectId, slug]);
 
+  const adopt = useCallback(
+    async (input: Omit<AdoptRecompilationInput, "objectId" | "slug">) => {
+      const result = await window.electron.adoptRecompilation({
+        ...input,
+        objectId,
+        slug,
+      });
+      if (result.ok) await refresh();
+      return result;
+    },
+    [objectId, slug, refresh]
+  );
+
+  const updateLaunchConfig = useCallback(
+    async (input: {
+      executablePath?: string | null;
+      launchArgs?: string[];
+    }) => {
+      const result = await window.electron.updateRecompilationLaunchConfig({
+        ...input,
+        objectId,
+        slug,
+      });
+      if (result.ok) await refresh();
+      return result;
+    },
+    [objectId, slug, refresh]
+  );
+
   const isBusy =
     Boolean(state?.isInstalling) ||
     progress?.phase === "downloading" ||
@@ -179,9 +217,12 @@ export function useRecompilationInstall(
       (preparePhase === null && Boolean(state?.isPreparing)),
     prepareFailed: preparePhase === "error",
     install,
+    adopt,
+    updateLaunchConfig,
     uninstall,
     play,
     close,
     openFolder,
+    refresh,
   };
 }

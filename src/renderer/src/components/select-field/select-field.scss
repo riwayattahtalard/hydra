@@ -2,10 +2,12 @@
 
 .select-field {
   display: inline-flex;
-  transition: all ease 0.2s;
+  transition:
+    border-color ease 0.18s,
+    box-shadow ease 0.18s;
   width: fit-content;
   align-items: center;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid globals.$border-color;
   height: 40px;
   min-height: 40px;
@@ -15,11 +17,12 @@
   }
 
   &:hover {
-    border-color: rgba(255, 255, 255, 0.5);
+    border-color: rgba(244, 248, 252, 0.25);
   }
 
   &--focused {
-    border-color: #dadbe1;
+    border-color: globals.$accent-cyan;
+    box-shadow: 0 0 0 2px rgba(52, 242, 232, 0.15);
   }
 
   &--disabled {
@@ -35,22 +38,22 @@
   }
 
   &--primary {
-    background-color: globals.$dark-background-color;
+    background-color: globals.$surface-card;
   }
 
   &--dark {
-    background-color: globals.$background-color;
+    background-color: globals.$dark-background-color;
   }
 
   &__option {
-    background-color: globals.$dark-background-color;
+    background-color: globals.$surface-card;
     border-right: 4px solid;
     border-color: transparent;
-    border-radius: 8px;
+    border-radius: 10px;
     width: fit-content;
     height: 100%;
     outline: none;
-    color: #dadbe1;
+    color: globals.$muted-color;
     cursor: default;
     font-family: inherit;
     font-size: globals.$body-font-size;

@@ -20,7 +20,7 @@ import { Button } from "@renderer/components/button/button";
 import { ConfirmationModal } from "@renderer/components/confirmation-modal/confirmation-modal";
 import { DropdownMenu } from "@renderer/components/dropdown-menu/dropdown-menu";
 import { InstallProgressBar } from "@renderer/components/setup-modal/install-progress-bar";
-import { useAppSelector, useToast } from "@renderer/hooks";
+import { useAppSelector, useLibrary, useToast } from "@renderer/hooks";
 import { usePs4PkgPicker } from "@renderer/components/ps4-pkg-job/ps4-pkg-job-host";
 import { CloudSaveWidget } from "../game-details/cloud-save-v2";
 import {
@@ -65,7 +65,8 @@ export function RecompilationHero({
     const job = state.ps4PkgJob.job;
     return job !== null && job.objectId === objectId;
   });
-  const { showErrorToast } = useToast();
+  const { showErrorToast, showSuccessToast } = useToast();
+  const { updateLibrary } = useLibrary();
   const [isUninstallOpen, setIsUninstallOpen] = useState(false);
 
   const { state, progress } = install;
@@ -125,6 +126,49 @@ export function RecompilationHero({
     if (!ok) showErrorToast(t("uninstall_failed"));
   };
 
+  const runAdoptExistingFolder = async () => {
+    const selected = await window.electron.showOpenDialog({
+      properties: ["openDirectory"],
+    });
+    const folderPath = selected.filePaths?.[0];
+    if (!folderPath) return;
+
+    const result = await install.adopt({
+      installDirectory: folderPath,
+      name: details.name,
+      iconUrl: details.iconUrl,
+      heroImageUrl: details.game.libraryHeroImageUrl,
+      logoImageUrl: details.game.logoImageUrl,
+      platform: details.game.platform,
+    });
+
+    if (result.ok) {
+      updateLibrary();
+      showSuccessToast(t("adopt_success", { name: details.name }));
+    } else {
+      showErrorToast(t(getInstallErrorKey(result.reason)));
+    }
+  };
+
+  const runPickExecutable = async () => {
+    if (!state?.installPath) return;
+    const selected = await window.electron.showOpenDialog({
+      defaultPath: state.installPath,
+      properties: ["openFile"],
+    });
+    const filePath = selected.filePaths?.[0];
+    if (!filePath) return;
+
+    const result = await install.updateLaunchConfig({
+      executablePath: filePath,
+    });
+    if (result.ok) {
+      showSuccessToast(t("executable_updated"));
+    } else {
+      showErrorToast(t("install_no_executable"));
+    }
+  };
+
   const percent =
     isDownloading && progress.total && progress.loaded !== undefined
       ? Math.min(100, Math.round((progress.loaded / progress.total) * 100))
@@ -160,10 +204,16 @@ export function RecompilationHero({
 
     if (!isInstalled) {
       return (
-        <Button onClick={onOpenInstall} disabled={!installAsset}>
-          <DownloadIcon />
-          {t("install")}
-        </Button>
+        <>
+          <Button onClick={onOpenInstall} disabled={!installAsset}>
+            <DownloadIcon />
+            {t("install")}
+          </Button>
+          <Button theme="outline" onClick={runAdoptExistingFolder}>
+            <FileDirectoryIcon />
+            {t("import_existing")}
+          </Button>
+        </>
       );
     }
 
@@ -235,6 +285,12 @@ export function RecompilationHero({
               icon: <FileDirectoryIcon />,
               label: t("open_folder"),
               onClick: () => void install.openFolder(),
+            },
+            {
+              icon: <PlayIcon />,
+              label: t("change_executable"),
+              onClick: () => void runPickExecutable(),
+              disabled: install.isRunning || install.isPreparing,
             },
             {
               icon: <DownloadIcon />,

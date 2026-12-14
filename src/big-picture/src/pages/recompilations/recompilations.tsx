@@ -1,0 +1,318 @@
+import {
+  CheckCircleIcon,
+  CpuIcon,
+  DownloadSimpleIcon,
+  GameControllerIcon,
+  StarIcon,
+} from "@phosphor-icons/react";
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import cn from "classnames";
+
+import type { ExtendedRecompCatalogItem, ExtendedRecompOrigin } from "@types";
+import { IS_DESKTOP } from "../../constants";
+import { useHeaderTitle } from "../../hooks";
+import { BIG_PICTURE_SIDEBAR_ITEM_IDS } from "../../layout";
+import { getItemFocusTarget } from "../../helpers";
+import {
+  Button,
+  FocusItem,
+  GridFocusGroup,
+  HorizontalFocusGroup,
+  VerticalFocusGroup,
+} from "../../components";
+import "./recomp-card.scss";
+import "./page.scss";
+
+const PAGE_SIZE = 32;
+
+const SORT_CYCLE = [
+  { id: "popular", label: "Most Downloaded" },
+  { id: "stars", label: "Most Starred" },
+  { id: "recent", label: "Recently Updated" },
+  { id: "name", label: "Title (A-Z)" },
+] as const;
+
+export default function BigPictureRecompilations() {
+  useHeaderTitle("Recompilations");
+  const navigate = useNavigate();
+  const { t } = useTranslation("recompilation");
+
+  const [items, setItems] = useState<ExtendedRecompCatalogItem[]>([]);
+  const [origins, setOrigins] = useState<ExtendedRecompOrigin[]>([]);
+  const [total, setTotal] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const [selectedOrigin, setSelectedOrigin] = useState("all");
+  const [installedOnly, setInstalledOnly] = useState(false);
+  const [handheldOnly, setHandheldOnly] = useState(false);
+  const [sortIndex, setSortIndex] = useState(0);
+  const [offset, setOffset] = useState(0);
+
+  const currentSort = SORT_CYCLE[sortIndex];
+  const basePath = IS_DESKTOP ? "/big-picture" : "";
+
+  const loadRecomps = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const response =
+        await globalThis.window.electron.queryExtendedRecompCatalog(
+          {
+            origin: selectedOrigin,
+            os: "all",
+            installedOnly,
+            handheldOnly,
+            sortBy: currentSort.id,
+            limit: PAGE_SIZE,
+            offset,
+          },
+          false
+        );
+      setItems(response.items);
+      setOrigins(response.origins.slice(0, 10));
+      setTotal(response.total);
+    } catch {
+      setItems([]);
+      setTotal(0);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [selectedOrigin, installedOnly, handheldOnly, currentSort.id, offset]);
+
+  useEffect(() => {
+    void loadRecomps();
+  }, [loadRecomps]);
+
+  const openRecompDetail = (item: ExtendedRecompCatalogItem) => {
+    navigate(
+      `${basePath}/recompilation/${encodeURIComponent(item.objectId)}/${encodeURIComponent(item.slug)}`
+    );
+  };
+
+  const sidebarLeftOverride = {
+    left: getItemFocusTarget(BIG_PICTURE_SIDEBAR_ITEM_IDS.recompilations),
+  };
+
+  return (
+    <VerticalFocusGroup regionId="bp-recompilations-page" asChild>
+      <section className="bp-recompilations-page">
+        <div className="bp-recompilations-page__inner">
+          <header className="bp-recompilations-page__header">
+            <div className="bp-recompilations-page__heading">
+              <div className="bp-recompilations-page__title-row">
+                <CpuIcon size={26} className="bp-recompilations-page__icon" />
+                <h1>{t("catalog_title")}</h1>
+              </div>
+              <p>{t("catalog_subtitle", { count: total })}</p>
+            </div>
+
+            <HorizontalFocusGroup
+              regionId="bp-recompilations-controls"
+              className="bp-recompilations-page__controls"
+            >
+              <Button
+                variant={installedOnly ? "primary" : "rounded"}
+                focusId="bp-recomp-filter-installed"
+                focusNavigationOverrides={sidebarLeftOverride}
+                onClick={() => {
+                  setInstalledOnly((prev) => !prev);
+                  setOffset(0);
+                }}
+              >
+                <CheckCircleIcon size={16} />
+                {t("filter_installed")}
+              </Button>
+
+              <Button
+                variant={handheldOnly ? "primary" : "rounded"}
+                focusId="bp-recomp-filter-handheld"
+                onClick={() => {
+                  setHandheldOnly((prev) => !prev);
+                  setOffset(0);
+                }}
+              >
+                <GameControllerIcon size={16} />
+                {t("filter_handheld")}
+              </Button>
+
+              <Button
+                variant="rounded"
+                focusId="bp-recomp-sort-cycle"
+                onClick={() => {
+                  setSortIndex((prev) => (prev + 1) % SORT_CYCLE.length);
+                  setOffset(0);
+                }}
+              >
+                Sort: {currentSort.label}
+              </Button>
+            </HorizontalFocusGroup>
+          </header>
+
+          {origins.length > 0 && (
+            <HorizontalFocusGroup
+              regionId="bp-recompilations-origins"
+              className="bp-recompilations-page__origins"
+            >
+              <FocusItem
+                id="bp-recomp-origin-all"
+                actions={{
+                  primary: () => {
+                    setSelectedOrigin("all");
+                    setOffset(0);
+                  },
+                }}
+                navigationOverrides={sidebarLeftOverride}
+                asChild
+              >
+                <button
+                  type="button"
+                  className={cn("bp-recompilations-page__chip", {
+                    "bp-recompilations-page__chip--active":
+                      selectedOrigin === "all",
+                  })}
+                  onClick={() => {
+                    setSelectedOrigin("all");
+                    setOffset(0);
+                  }}
+                >
+                  {t("filter_origin_all")}
+                </button>
+              </FocusItem>
+
+              {origins.map((origin) => (
+                <FocusItem
+                  key={origin.id}
+                  id={`bp-recomp-origin-${origin.id}`}
+                  actions={{
+                    primary: () => {
+                      setSelectedOrigin(origin.id);
+                      setOffset(0);
+                    },
+                  }}
+                  asChild
+                >
+                  <button
+                    type="button"
+                    className={cn("bp-recompilations-page__chip", {
+                      "bp-recompilations-page__chip--active":
+                        selectedOrigin === origin.id,
+                    })}
+                    onClick={() => {
+                      setSelectedOrigin(origin.id);
+                      setOffset(0);
+                    }}
+                  >
+                    {origin.name} ({origin.count})
+                  </button>
+                </FocusItem>
+              ))}
+            </HorizontalFocusGroup>
+          )}
+
+          {isLoading ? (
+            <div className="bp-recompilations-page__status">
+              {t("catalog_loading")}
+            </div>
+          ) : items.length === 0 ? (
+            <div className="bp-recompilations-page__status">
+              {t("catalog_empty")}
+            </div>
+          ) : (
+            <GridFocusGroup
+              regionId="bp-recompilations-grid"
+              className="bp-recompilations-page__grid"
+              navigationOverrides={sidebarLeftOverride}
+            >
+              {items.map((item) => {
+                const art = item.coverUrl || item.heroUrl || item.iconUrl;
+                return (
+                  <FocusItem
+                    key={item.slug}
+                    id={`bp-recomp-card-${item.slug}`}
+                    actions={{ primary: () => openRecompDetail(item) }}
+                    asChild
+                  >
+                    <button
+                      type="button"
+                      className="bp-recomp-card"
+                      onClick={() => openRecompDetail(item)}
+                    >
+                      <div className="bp-recomp-card__media">
+                        {art ? (
+                          <img src={art} alt={item.name} loading="lazy" />
+                        ) : (
+                          <div className="bp-recomp-card__placeholder">
+                            <CpuIcon size={32} />
+                          </div>
+                        )}
+                        <div className="bp-recomp-card__badges">
+                          {item.originName && (
+                            <span className="bp-recomp-card__badge">
+                              {item.originName}
+                            </span>
+                          )}
+                          {item.installed && (
+                            <span className="bp-recomp-card__badge bp-recomp-card__badge--installed">
+                              {t("badge_installed")}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="bp-recomp-card__body">
+                        <h3>{item.name}</h3>
+                        <p>{item.gameTitle}</p>
+                        <div className="bp-recomp-card__meta">
+                          <span>v{item.version}</span>
+                          <span>
+                            <DownloadSimpleIcon size={13} />{" "}
+                            {item.downloads.toLocaleString()}
+                          </span>
+                          <span>
+                            <StarIcon size={13} /> {item.stars.toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  </FocusItem>
+                );
+              })}
+            </GridFocusGroup>
+          )}
+
+          {total > PAGE_SIZE && (
+            <HorizontalFocusGroup
+              regionId="bp-recompilations-pagination"
+              className="bp-recompilations-page__pagination"
+            >
+              <Button
+                variant="rounded"
+                focusId="bp-recomp-page-prev"
+                focusNavigationOverrides={sidebarLeftOverride}
+                disabled={offset === 0}
+                onClick={() =>
+                  setOffset((prev) => Math.max(0, prev - PAGE_SIZE))
+                }
+              >
+                {t("pagination_prev")}
+              </Button>
+              <span>
+                {Math.floor(offset / PAGE_SIZE) + 1} /{" "}
+                {Math.max(1, Math.ceil(total / PAGE_SIZE))}
+              </span>
+              <Button
+                variant="rounded"
+                focusId="bp-recomp-page-next"
+                disabled={offset + PAGE_SIZE >= total}
+                onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
+              >
+                {t("pagination_next")}
+              </Button>
+            </HorizontalFocusGroup>
+          )}
+        </div>
+      </section>
+    </VerticalFocusGroup>
+  );
+}

@@ -8,8 +8,9 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: globals.$muted-color;
-  color: globals.$dark-background-color;
+  background: globals.$accent-cyan;
+  color: #06131e;
+  box-shadow: 0 0 8px rgba(52, 242, 232, 0.4);
 
   &--off {
     border: 1px solid rgba(255, 255, 255, 0.05);

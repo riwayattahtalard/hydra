@@ -3,15 +3,18 @@
 .library-game-card {
   &__wrapper {
     cursor: pointer;
-    transition: transform ease 0.2s;
-    box-shadow: 0 8px 10px -2px rgba(0, 0, 0, 0.5);
+    transition:
+      transform ease 0.2s,
+      box-shadow ease 0.2s,
+      border-color ease 0.2s;
+    box-shadow: 0 10px 24px -4px rgba(4, 9, 18, 0.65);
     width: 100%;
     aspect-ratio: 2 / 3;
     position: relative;
-    border: none;
-    background: none;
+    border: 1px solid globals.$border-color;
+    background: globals.$surface-card;
     padding: 0;
-    border-radius: 4px;
+    border-radius: 10px;
     overflow: hidden;
     display: block;
     container-type: inline-size;
@@ -25,10 +28,10 @@
       position: absolute;
       background: linear-gradient(
         35deg,
-        rgba(0, 0, 0, 0.1) 0%,
-        rgba(0, 0, 0, 0.07) 51.5%,
-        rgba(255, 255, 255, 0.15) 64%,
-        rgba(255, 255, 255, 0.1) 100%
+        rgba(8, 16, 28, 0.14) 0%,
+        rgba(8, 16, 28, 0.08) 51.5%,
+        rgba(52, 242, 232, 0.16) 64%,
+        rgba(244, 248, 252, 0.1) 100%
       );
       transition:
         opacity ease 0.3s,
@@ -39,7 +42,11 @@
     }
 
     &:hover {
-      transform: scale(1.02);
+      transform: translateY(-3px) scale(1.02);
+      border-color: globals.$accent-cyan-border;
+      box-shadow:
+        0 14px 28px rgba(4, 9, 18, 0.72),
+        0 0 18px rgba(52, 242, 232, 0.16);
     }
 
     &:hover::before {

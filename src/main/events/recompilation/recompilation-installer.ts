@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
+  isExtendedRecompilationObjectId,
   isRecompilationAssetFromRepository,
   pickRecompilationInstallAsset,
 } from "@shared";
@@ -20,10 +21,14 @@ import type {
 import {
   HydraApi,
   logger,
+  readRecompLauncherManifest,
+  recompCatalogService,
+  resolveManifestProgram,
   SevenZip,
   SystemPath,
   WindowManager,
 } from "@main/services";
+import { ensureRecompilationLibraryEntry } from "./adopt-recompilation";
 import {
   downloadToFile,
   removeFileQuietly,
@@ -245,10 +250,13 @@ const extractRelease = async (
     await extractNestedArchives(stagingDirectory);
     const root = await resolveExtractedRoot(stagingDirectory);
     await restoreExecutableBits(root);
+    const manifest = await readRecompLauncherManifest(root);
+    const resolvedOverride =
+      executableOverride ?? resolveManifestProgram(manifest);
     const executablePath = await findRecompilationExecutable(
       root,
       portName,
-      executableOverride
+      resolvedOverride
     );
     if (!executablePath) throw new RecompilationInstallError("no_executable");
     await fs.promises.mkdir(installDirectory, { recursive: true });
@@ -282,6 +290,8 @@ export const getRecompilationInstallState = async (
     installParentPath: path.dirname(installDirectory),
     executablePath: installed ? marker.executablePath : null,
     hasCloudSaves: Object.hasOwn(recompilationSaves, ref.slug),
+    adopted: installed ? Boolean(marker.adopted) : false,
+    launchArgs: installed ? (marker.launchArgs ?? []) : [],
   };
 };
 
@@ -308,14 +318,25 @@ const resolveTargetDirectory = async (
 };
 
 const fetchRelease = async (ref: RecompilationRef) => {
-  const [details, { releases }] = await Promise.all([
-    HydraApi.get<RecompilationDetails>(apiPath(ref), undefined, {
-      needsAuth: false,
-    }),
-    HydraApi.get<RecompilationReleases>(`${apiPath(ref)}/releases`, undefined, {
-      needsAuth: false,
-    }),
-  ]);
+  const isExtended = isExtendedRecompilationObjectId(ref.objectId);
+  const [details, { releases }] = isExtended
+    ? await Promise.all([
+        recompCatalogService.getDetails(ref.slug),
+        recompCatalogService.getReleases(ref.slug),
+      ])
+    : await Promise.all([
+        HydraApi.get<RecompilationDetails>(apiPath(ref), undefined, {
+          needsAuth: false,
+        }),
+        HydraApi.get<RecompilationReleases>(
+          `${apiPath(ref)}/releases`,
+          undefined,
+          {
+            needsAuth: false,
+          }
+        ),
+      ]);
+  if (!details) throw new RecompilationInstallError("no_release_file");
   const release =
     releases.find((item) => item.isLatest) ?? releases.at(0) ?? null;
   const asset = release
@@ -343,6 +364,7 @@ const downloadAndInstall = async (
   onArchivePath: (archivePath: string) => void
 ) => {
   const { details, release, asset } = await fetchRelease(ref);
+  const previousMarker = await readInstallMarker(installDirectory);
   const archivePath = path.join(
     SystemPath.getPath("temp"),
     `hydra-recompilation-${ref.slug}-${path.basename(asset.name)}`
@@ -366,7 +388,7 @@ const downloadAndInstall = async (
   });
 
   const { size } = await fs.promises.stat(archivePath);
-  if (size !== asset.size) {
+  if (asset.size > 0 && size !== asset.size) {
     throw new Error(`Unexpected size for ${asset.name}: ${size}`);
   }
   if (asset.sha256 && (await hashFile(archivePath)) !== asset.sha256) {
@@ -382,6 +404,7 @@ const downloadAndInstall = async (
     getRecompilationExecutableOverride(ref.slug)
   );
 
+  const manifest = await readRecompLauncherManifest(installDirectory);
   const marker: InstallMarker = {
     slug: ref.slug,
     objectId: ref.objectId,
@@ -391,12 +414,30 @@ const downloadAndInstall = async (
     installedAt: new Date().toISOString(),
     name: details.name,
     iconUrl: details.iconUrl,
+    adopted: false,
+    launchArgs: previousMarker?.launchArgs ?? manifest?.start?.args,
+    gameTitle: details.game.title,
+    heroImageUrl: details.game.libraryHeroImageUrl,
+    logoImageUrl: details.game.logoImageUrl,
+    platform: details.game.platform,
   };
   await fs.promises.writeFile(
     path.join(installDirectory, INSTALL_MARKER_FILE),
     JSON.stringify(marker, null, 2)
   );
   await saveRecompilationInstallDirectory(ref.slug, installDirectory);
+  if (isExtendedRecompilationObjectId(ref.objectId)) {
+    await ensureRecompilationLibraryEntry({
+      objectId: ref.objectId,
+      slug: ref.slug,
+      title: details.game.title,
+      iconUrl: details.iconUrl,
+      heroImageUrl: details.game.libraryHeroImageUrl,
+      logoImageUrl: details.game.logoImageUrl,
+      platform: details.game.platform,
+      executablePath,
+    });
+  }
   await addRecompilationDisc(ref, installDirectory, {
     name: details.name,
     iconUrl: details.iconUrl,
@@ -623,7 +664,21 @@ const launchRecompilation = async (
     logger.error("Failed to apply a saved trophy reset", error)
   );
 
-  const spawned = await spawnPort(executablePath, launch);
+  const marker = await readInstallMarker(state.installPath);
+  const manifest = await readRecompLauncherManifest(state.installPath);
+  const extraArgs =
+    marker?.launchArgs && marker.launchArgs.length > 0
+      ? marker.launchArgs
+      : (manifest?.start?.args ?? []);
+  const finalLaunch = {
+    args: [...launch.args, ...extraArgs],
+    env: {
+      ...(manifest?.start?.env ?? {}),
+      ...launch.env,
+    },
+  };
+
+  const spawned = await spawnPort(executablePath, finalLaunch);
   if (spawned.ok && spawned.child.pid) {
     consoleHider?.stdin?.end(`${spawned.child.pid}\n`);
   } else {

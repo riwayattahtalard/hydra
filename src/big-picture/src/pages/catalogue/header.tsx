@@ -1,15 +1,11 @@
-import { DeviceDesktopIcon } from "@primer/octicons-react";
 import { FunnelIcon, SortAscendingIcon } from "@phosphor-icons/react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ClassicsIcon } from "@renderer/pages/library/category-filter";
 import {
   Button,
   Chip,
   DropdownSelect,
   FocusItem,
   GridFocusGroup,
-  Tabs,
-  type TabsItem,
   Typography,
 } from "../../components";
 import { useNavigationActions } from "../../hooks";
@@ -19,8 +15,6 @@ import {
   CATALOGUE_FILTERS_BUTTON_ID,
   CATALOGUE_HEADER_CONTROLS_REGION_ID,
   CATALOGUE_HIDDEN_FILTERS_BUTTON_ID,
-  CATALOGUE_MODE_CLASSICS_ID,
-  CATALOGUE_MODE_MODERN_ID,
   CATALOGUE_SORT_SELECT_ID,
   getCatalogueActiveFilterChipFocusId,
 } from "./navigation";
@@ -28,7 +22,6 @@ import {
   CATALOGUE_SORT_OPTIONS,
   type CatalogueSortValue,
   type CatalogueData,
-  type CatalogueMode,
   FilterType,
   type SearchGamesFormValues,
 } from "./use-catalogue-data";
@@ -393,8 +386,6 @@ export function CatalogueHeader({
     getCatalogueActiveFilterChipFocusId(filter.type, filter.value)
   );
   const headerFocusIds = [
-    CATALOGUE_MODE_MODERN_ID,
-    CATALOGUE_MODE_CLASSICS_ID,
     ...chipFocusIds,
     ...(hiddenFiltersCount > 0 ? [CATALOGUE_HIDDEN_FILTERS_BUTTON_ID] : []),
     ...(activeFilters.length > 0 ? [CATALOGUE_CLEAR_FILTERS_ID] : []),
@@ -404,37 +395,6 @@ export function CatalogueHeader({
   const navigationOverridesById = useCatalogueHeaderNavigation(headerFocusIds);
   const hasActiveFilters = Boolean(title) || activeFilters.length > 0;
   const hiddenFiltersLabel = `+${hiddenFiltersCount}`;
-  const modeTabItems = [
-    {
-      id: CATALOGUE_MODE_MODERN_ID,
-      value: "modern",
-      label: (
-        <span className="catalogue-header__mode-tab-content">
-          <DeviceDesktopIcon
-            size={16}
-            className="catalogue-header__mode-tab-icon"
-            aria-hidden="true"
-          />
-          <span>PC</span>
-        </span>
-      ),
-      navigationOverrides: navigationOverridesById[CATALOGUE_MODE_MODERN_ID],
-    },
-    {
-      id: CATALOGUE_MODE_CLASSICS_ID,
-      value: "classics",
-      label: (
-        <span className="catalogue-header__mode-tab-content">
-          <ClassicsIcon
-            size={16}
-            className="catalogue-header__mode-tab-icon catalogue-header__mode-tab-icon--classics"
-          />
-          <span>Classics</span>
-        </span>
-      ),
-      navigationOverrides: navigationOverridesById[CATALOGUE_MODE_CLASSICS_ID],
-    },
-  ] satisfies Array<TabsItem<CatalogueMode>>;
 
   const restoreHeaderFocus = (sourceId: string, targetId: string) => {
     if (currentFocusId !== sourceId) return;
@@ -492,17 +452,6 @@ export function CatalogueHeader({
   const handleOpenHiddenFilters = useCallback(() => {
     onOpenFilters();
   }, [onOpenFilters]);
-
-  const handleModeChange = useCallback(
-    (nextMode: CatalogueMode) => {
-      if (mode === nextMode) return;
-
-      updateSearchParams({
-        mode: nextMode,
-      });
-    },
-    [mode, updateSearchParams]
-  );
 
   const handleSortChange = (value: CatalogueSortValue) => {
     const sortOption =
@@ -652,18 +601,6 @@ export function CatalogueHeader({
       </div>
 
       <div className="catalogue-header__actions">
-        <Tabs
-          className="catalogue-header__mode-tabs"
-          items={modeTabItems}
-          value={mode}
-          onValueChange={handleModeChange}
-          manageFocusRegion={false}
-          selectOnFocus={false}
-          ignoreInitialFocusSelection
-          variant="segmented"
-          ariaLabel="Catalogue mode"
-        />
-
         <Button
           className="catalogue-header__filters-button"
           variant="rounded"

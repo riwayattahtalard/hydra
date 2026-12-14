@@ -5,7 +5,8 @@ export type RecompilationTrophyKind =
   | "earned-json"
   | "id-time-lines"
   | "jsonl"
-  | "log";
+  | "log"
+  | "rexglue-toml";
 
 type TrophyPlatform = "win32" | "linux";
 
@@ -242,4 +243,95 @@ export const removeTrophiesFromEarnedJson = (
   );
   if (earned.length === ledger.earned!.length) return contents;
   return `${JSON.stringify({ ...ledger, earned }, null, 2)}\n`;
+};
+
+const FILETIME_UNIX_EPOCH_DIFF_SECONDS = 11_644_473_600n;
+const REXGLUE_SECTION = /^\[unlocked\.([^\]]+)\]$/i;
+const REXGLUE_FILETIME = /^filetime\s*=\s*(\d+)/i;
+
+const parseRexGlueId = (rawId: string): number | null => {
+  const cleaned = rawId.trim().replace(/^"|"$/g, "");
+  if (!cleaned) return null;
+  const parsed = /^0x/i.test(cleaned)
+    ? Number.parseInt(cleaned.slice(2), 16)
+    : Number.parseInt(cleaned, 10);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+};
+
+const filetimeToUnixMs = (filetimeRaw: string, fallbackNow: number) => {
+  try {
+    const ft = BigInt(filetimeRaw);
+    const seconds = ft / 10_000_000n;
+    if (seconds <= FILETIME_UNIX_EPOCH_DIFF_SECONDS) return fallbackNow;
+    return Number((seconds - FILETIME_UNIX_EPOCH_DIFF_SECONDS) * 1000n);
+  } catch {
+    return fallbackNow;
+  }
+};
+
+/** Parses `[unlocked.<id>]` sections and `filetime` from ReXGlue TOML files. */
+export const parseTrophyRexGlueToml = (
+  contents: string,
+  fallbackNow = Date.now()
+): UnlockedAchievement[] => {
+  const unlocks = new Map<string, number>();
+  let currentId: number | null = null;
+
+  for (const rawLine of contents.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+
+    const sectionMatch = REXGLUE_SECTION.exec(line);
+    if (sectionMatch) {
+      currentId = parseRexGlueId(sectionMatch[1]);
+      if (currentId !== null && !unlocks.has(String(currentId))) {
+        unlocks.set(String(currentId), fallbackNow);
+      }
+      continue;
+    }
+
+    if (line.startsWith("[")) {
+      currentId = null;
+      continue;
+    }
+
+    if (currentId !== null) {
+      const ftMatch = REXGLUE_FILETIME.exec(line);
+      if (ftMatch) {
+        unlocks.set(
+          String(currentId),
+          filetimeToUnixMs(ftMatch[1], fallbackNow)
+        );
+      }
+    }
+  }
+
+  return toUnlockedAchievements(unlocks);
+};
+
+export const removeTrophiesFromRexGlueToml = (
+  contents: string,
+  ids: Iterable<string>
+) => {
+  const remove = toIdSet(ids);
+  const kept: string[] = [];
+  let skipping = false;
+
+  for (const rawLine of contents.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    const sectionMatch = REXGLUE_SECTION.exec(line);
+    if (sectionMatch) {
+      const parsedId = parseRexGlueId(sectionMatch[1]);
+      skipping =
+        parsedId !== null && remove.has(String(parsedId).toUpperCase());
+      if (!skipping) kept.push(rawLine);
+      continue;
+    }
+    if (line.startsWith("[")) {
+      skipping = false;
+    }
+    if (!skipping) kept.push(rawLine);
+  }
+
+  return kept.join("\n");
 };

@@ -255,6 +255,7 @@
 
   [data-focus-visible="true"] > & {
     outline: 2px solid var(--primary);
+    box-shadow: 0 0 22px rgba(52, 242, 232, 0.25);
   }
 
   &--completed {

@@ -7,8 +7,6 @@ import {
   CATALOGUE_GRID_REGION_ID,
   CATALOGUE_HEADER_CONTROLS_REGION_ID,
   CATALOGUE_HIDDEN_FILTERS_BUTTON_ID,
-  CATALOGUE_MODE_CLASSICS_ID,
-  CATALOGUE_MODE_MODERN_ID,
   CATALOGUE_SORT_SELECT_ID,
   isCatalogueActiveFilterChipFocusId,
 } from "./navigation";
@@ -73,9 +71,6 @@ export function useCatalogueHeaderNavigation(itemIds: string[]) {
           gridPositions,
           "down"
         );
-        const isModeTab =
-          position.id === CATALOGUE_MODE_MODERN_ID ||
-          position.id === CATALOGUE_MODE_CLASSICS_ID;
         const chipSequenceIndex = chipSequenceIds.indexOf(position.id);
         const isChipSequenceItem = chipSequenceIndex >= 0;
 
@@ -128,7 +123,7 @@ export function useCatalogueHeaderNavigation(itemIds: string[]) {
               ? { type: "item", itemId: nextChipSequenceId }
               : {
                   type: "item",
-                  itemId: CATALOGUE_MODE_MODERN_ID,
+                  itemId: CATALOGUE_FILTERS_BUTTON_ID,
                 },
             up: upPosition
               ? { type: "item", itemId: upPosition.id }
@@ -142,26 +137,6 @@ export function useCatalogueHeaderNavigation(itemIds: string[]) {
               : gridPosition
                 ? { type: "item", itemId: gridPosition.id }
                 : { type: "block" },
-          };
-          return;
-        }
-
-        if (isModeTab) {
-          nextOverrides[position.id] = {
-            left: leftPosition
-              ? { type: "item", itemId: leftPosition.id }
-              : { type: "block" },
-            right: rightPosition
-              ? { type: "item", itemId: rightPosition.id }
-              : { type: "block" },
-            up: {
-              type: "region",
-              regionId: BIG_PICTURE_HEADER_REGION_ID,
-              entryDirection: "down",
-            },
-            down: gridPosition
-              ? { type: "item", itemId: gridPosition.id }
-              : { type: "block" },
           };
           return;
         }

@@ -1,4 +1,7 @@
-import { getLibraryOperationalGame } from "@shared";
+import {
+  getLibraryOperationalGame,
+  isExtendedRecompilationObjectId,
+} from "@shared";
 import type { LibraryGame } from "@types";
 import { useCallback } from "react";
 import { getClassicsLaunchErrorCode } from "@renderer/helpers";
@@ -46,7 +49,10 @@ export function useLibraryLaunchGame(
       const game = getLibraryOperationalGame(entry);
       if (!IS_DESKTOP) return;
 
-      if (game.shop === "launchbox") {
+      if (
+        game.shop === "launchbox" &&
+        !isExtendedRecompilationObjectId(game.objectId)
+      ) {
         if ((game.discs?.length ?? 0) === 0) {
           onMissingExecutable(game);
           return;

@@ -8,6 +8,7 @@ import type {
   RecompilationRelease,
 } from "@types";
 import {
+  isExtendedRecompilationObjectId,
   pickRecompilationInstallAsset,
   toRecompilationCloudSaveObjectId,
 } from "@shared";
@@ -43,7 +44,9 @@ export default function RecompilationPage() {
   const { t, i18n } = useTranslation("recompilation");
   const { userDetails } = useUserDetails();
   const { isFeatureEnabled, isFeaturesSettled, Feature } = useFeature();
-  const isRecompilationsEnabled = isFeatureEnabled(Feature.Recompilations);
+  const isExtended = isExtendedRecompilationObjectId(objectId);
+  const isRecompilationsEnabled =
+    isExtended || isFeatureEnabled(Feature.Recompilations);
   const isCloudSaveEnabled = isFeatureEnabled(Feature.RecompilationCloudSaves);
 
   const [details, setDetails] = useState<RecompilationDetails | null>(null);
@@ -193,12 +196,12 @@ export default function RecompilationPage() {
   const { hasUserReviewed, isCheckingUserReview, updateHasUserReviewed } =
     useUserReviewStatus({
       shop: "launchbox",
-      objectId,
+      objectId: isExtended ? undefined : objectId,
       userDetailsId: userDetails?.id,
       recompilationSlug: slug,
     });
 
-  if (!isRecompilationsEnabled && !isFeaturesSettled) {
+  if (!isExtended && !isRecompilationsEnabled && !isFeaturesSettled) {
     return <div className="recompilation-page" aria-busy="true" />;
   }
 
@@ -283,16 +286,18 @@ export default function RecompilationPage() {
             {activeTab === "about" && (
               <>
                 <RecompilationReadmeSection details={details} readme={readme} />
-                <GameReviews
-                  shop="launchbox"
-                  objectId={objectId}
-                  game={game}
-                  userDetailsId={userDetails?.id}
-                  hasUserReviewed={hasUserReviewed}
-                  isCheckingUserReview={isCheckingUserReview}
-                  onUserReviewedChange={updateHasUserReviewed}
-                  recompilationSlug={slug}
-                />
+                {!isExtended && (
+                  <GameReviews
+                    shop="launchbox"
+                    objectId={objectId}
+                    game={game}
+                    userDetailsId={userDetails?.id}
+                    hasUserReviewed={hasUserReviewed}
+                    isCheckingUserReview={isCheckingUserReview}
+                    onUserReviewedChange={updateHasUserReviewed}
+                    recompilationSlug={slug}
+                  />
+                )}
               </>
             )}
 

@@ -11,6 +11,8 @@ import type {
 
 import {
   EMULATOR_SYSTEMS,
+  EXTENDED_RECOMP_OBJECT_PREFIX,
+  isExtendedRecompilationObjectId,
   platformToRetroArchPlatform,
   platformToSystem,
   RETROARCH_PLATFORM_LABELS,
@@ -286,8 +288,12 @@ export const buildGameDetailsPath = (
   },
   params: Record<string, string> = {}
 ) => {
-  const searchParams = new URLSearchParams({ title: game.title, ...params });
   const identity = game.catalogueGame ?? game;
+  if (isExtendedRecompilationObjectId(identity.objectId)) {
+    const slug = identity.objectId.slice(EXTENDED_RECOMP_OBJECT_PREFIX.length);
+    return `/recompilation/${encodeURIComponent(identity.objectId)}/${encodeURIComponent(slug)}`;
+  }
+  const searchParams = new URLSearchParams({ title: game.title, ...params });
   return `/game/${identity.shop}/${identity.objectId}?${searchParams.toString()}`;
 };
 

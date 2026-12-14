@@ -1,7 +1,11 @@
 @use "../../scss/globals.scss";
 
 .sidebar {
-  background-color: globals.$dark-background-color;
+  background: linear-gradient(
+    180deg,
+    globals.$dark-background-color 0%,
+    #060d18 100%
+  );
   color: globals.$muted-color;
   flex-direction: column;
   display: flex;
@@ -85,19 +89,36 @@
   }
 
   &__menu-item {
-    transition: all ease 0.1s;
+    transition:
+      background-color ease 0.15s,
+      border-color ease 0.15s,
+      color ease 0.15s;
     cursor: pointer;
     text-wrap: nowrap;
     display: flex;
-    color: globals.$muted-color;
-    border-radius: 4px;
+    color: globals.$body-color;
+    border: 1px solid transparent;
+    border-radius: 10px;
 
     &:hover {
-      background-color: rgba(255, 255, 255, 0.15);
+      background-color: rgba(244, 248, 252, 0.06);
+      border-color: rgba(244, 248, 252, 0.06);
+      color: globals.$muted-color;
     }
 
     &--active {
-      background-color: rgba(255, 255, 255, 0.1);
+      background: linear-gradient(
+        90deg,
+        rgba(52, 242, 232, 0.16) 0%,
+        rgba(59, 130, 246, 0.08) 100%
+      );
+      border-color: rgba(52, 242, 232, 0.36);
+      color: globals.$muted-color;
+      font-weight: 600;
+
+      .sidebar__menu-item-button > svg {
+        color: globals.$accent-cyan;
+      }
     }
 
     &--muted {
@@ -199,13 +220,14 @@
   }
 
   &__game-icon {
-    width: 20px;
-    height: 20px;
-    min-width: 20px;
-    min-height: 20px;
-    border-radius: 4px;
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    min-height: 22px;
+    border-radius: 6px;
     background-size: cover;
     display: block;
+    box-shadow: 0 0 0 1px rgba(244, 248, 252, 0.1);
   }
 
   &__game-list-skeleton {
@@ -238,10 +260,10 @@
 
   &__game-icon-container {
     position: relative;
-    width: 20px;
-    height: 20px;
-    min-width: 20px;
-    min-height: 20px;
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    min-height: 22px;
     flex-shrink: 0;
   }
 
@@ -271,12 +293,13 @@
 
   &__collection-count {
     margin-left: auto;
-    background-color: #fff;
-    color: globals.$background-color;
+    background-color: globals.$accent-cyan-soft;
+    color: globals.$accent-cyan;
+    border: 1px solid globals.$accent-cyan-border;
     font-size: 10px;
     font-weight: 700;
     border-radius: 999px;
-    min-width: 18px;
+    min-width: 20px;
     height: 18px;
     padding: 0 6px;
     display: inline-flex;

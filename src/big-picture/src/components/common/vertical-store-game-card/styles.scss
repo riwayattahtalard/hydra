@@ -114,7 +114,8 @@ button.vertical-store-game-card {
   [data-focused="true"] > &,
   [data-focus-visible="true"] > & {
     background-color: var(--surface);
-    border-color: var(--secondary-border);
+    border-color: rgba(52, 242, 232, 0.45);
+    box-shadow: 0 12px 28px rgba(4, 9, 18, 0.6);
 
     .vertical-store-game-card__cover::before {
       opacity: 1;

@@ -234,7 +234,10 @@ const GAMEPAD_LAYOUTS: GamepadLayout[] = [
       /x[-\s]?box/i,
       /xbox/i,
       /xbox 360/i,
+      /rog\s*(xbox)?\s*ally/i,
+      /asus/i,
       /Vendor:\s*045e\s+Product:\s*(028e|028f|0719)/i,
+      /Vendor:\s*0b05/i,
       /Vendor:\s*046d\s+Product:\s*(c21d|c21e|c21f)/i,
       /Vendor:\s*3537\s+Product:\s*100b/i,
     ],
@@ -277,7 +280,15 @@ const GAMEPAD_LAYOUTS: GamepadLayout[] = [
   },
   {
     name: "Xbox Controller",
-    idPatterns: [/xbox/i, /xinput/i, /microsoft/i, /xbox 360/i],
+    idPatterns: [
+      /xbox/i,
+      /xinput/i,
+      /microsoft/i,
+      /xbox 360/i,
+      /rog\s*(xbox)?\s*ally/i,
+      /asus/i,
+      /0b05/i,
+    ],
     mappings: STANDARD_GAMEPAD_MAPPINGS,
   },
   {

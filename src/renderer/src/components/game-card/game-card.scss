@@ -2,21 +2,38 @@
 
 .game-card {
   width: 100%;
-  height: 180px;
-  box-shadow: 0px 0px 15px 0px #000000;
+  height: 192px;
+  background-color: globals.$surface-card;
+  box-shadow: 0 10px 26px rgba(4, 9, 18, 0.5);
   overflow: hidden;
-  border-radius: 4px;
-  transition: all ease 0.2s;
+  border-radius: 12px;
+  transition:
+    transform ease 0.2s,
+    border-color ease 0.2s,
+    box-shadow ease 0.2s;
   border: solid 1px globals.$border-color;
   cursor: pointer;
   z-index: 1;
+
+  &:hover {
+    transform: translateY(-2px);
+    border-color: globals.$accent-cyan-border;
+    box-shadow:
+      0 14px 30px rgba(4, 9, 18, 0.65),
+      0 0 18px rgba(52, 242, 232, 0.14);
+  }
 
   &:active {
     opacity: globals.$active-opacity;
   }
 
   &__backdrop {
-    background: linear-gradient(0deg, rgba(0, 0, 0, 0.7) 50%, transparent 100%);
+    background: linear-gradient(
+      0deg,
+      rgba(8, 16, 28, 0.92) 38%,
+      rgba(8, 16, 28, 0.3) 76%,
+      transparent 100%
+    );
     width: 100%;
     height: 100%;
     display: flex;

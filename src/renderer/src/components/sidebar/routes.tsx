@@ -1,5 +1,12 @@
-import { AppsIcon, GearIcon, HomeIcon, BookIcon } from "@primer/octicons-react";
+import {
+  CpuIcon,
+  DeviceDesktopIcon,
+  GearIcon,
+  HomeIcon,
+  BookIcon,
+} from "@primer/octicons-react";
 
+import { ClassicsIcon } from "@renderer/pages/library/category-filter";
 import { SidebarDownloadIcon } from "./sidebar-download-icon";
 
 function LeaderboardsIcon() {
@@ -34,7 +41,17 @@ export const routes = [
   {
     path: "/catalogue",
     nameKey: "catalogue",
-    render: () => <AppsIcon />,
+    render: () => <DeviceDesktopIcon />,
+  },
+  {
+    path: "/recompilations",
+    nameKey: "recompilations",
+    render: () => <CpuIcon />,
+  },
+  {
+    path: "/emulation",
+    nameKey: "emulation",
+    render: () => <ClassicsIcon size={16} />,
   },
   {
     path: "/library",

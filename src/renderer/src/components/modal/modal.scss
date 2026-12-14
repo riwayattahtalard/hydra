@@ -3,13 +3,14 @@
 .modal {
   animation: scale-fade-in 0.2s cubic-bezier(0.33, 1, 0.68, 1) 0s 1 normal none
     running;
-  background-color: globals.$background-color;
-  border-radius: 4px;
+  background-color: globals.$surface-card;
+  border-radius: 14px;
   min-width: 400px;
   max-width: 600px;
   color: globals.$body-color;
   max-height: 100%;
-  border: solid 1px globals.$border-color;
+  border: solid 1px rgba(244, 248, 252, 0.12);
+  box-shadow: 0 20px 56px rgba(4, 9, 18, 0.72);
   overflow: hidden;
   display: flex;
   flex-direction: column;

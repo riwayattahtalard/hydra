@@ -119,27 +119,29 @@
   }
 
   &__description-toggle {
-    background: none;
+    background: globals.$surface-card;
     border: 1px solid globals.$border-color;
-    color: globals.$body-color;
+    color: globals.$muted-color;
     padding: globals.$spacing-unit calc(globals.$spacing-unit * 1.5);
-    border-radius: 4px;
+    border-radius: 10px;
     cursor: pointer;
     font-size: globals.$body-font-size;
     margin-top: calc(globals.$spacing-unit * 1.5);
-    transition: all 0.2s ease;
+    transition:
+      background-color 0.18s ease,
+      border-color 0.18s ease;
     align-self: center;
 
     &:hover {
-      background-color: rgba(255, 255, 255, 0.1);
-      border-color: rgba(255, 255, 255, 0.1);
+      background-color: globals.$surface-hover;
+      border-color: globals.$accent-cyan-border;
     }
   }
 
   // Skeleton-specific styles
   &__skeleton {
     .react-loading-skeleton {
-      background: linear-gradient(90deg, #1c1c1c 25%, #2a2a2a 50%, #1c1c1c 75%);
+      background: linear-gradient(90deg, #0f1829 25%, #1b2842 50%, #0f1829 75%);
       background-size: 200% 100%;
       animation: skeleton-loading 1.5s infinite;
     }

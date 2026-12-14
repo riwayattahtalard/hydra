@@ -4,10 +4,13 @@ import { describe, it } from "node:test";
 import type { RecompilationReleaseAsset } from "@types";
 import { isCloudSaveV2Eligible } from "./cloud-save-emulator-provider.js";
 import {
+  isExtendedRecompilationObjectId,
   isRecompilationAssetFromRepository,
+  matchAssetPattern,
   parseRecompilationCloudSaveObjectId,
   pickRecompilationInstallAsset,
   toCloudSaveApiGame,
+  toExtendedRecompilationObjectId,
   toRecompilationCloudSaveObjectId,
 } from "./recompilations.js";
 
@@ -146,5 +149,31 @@ describe("recompilation cloud save key", () => {
       true
     );
     assert.equal(isCloudSaveV2Eligible("launchbox", null, "167"), false);
+  });
+});
+
+describe("extended recompilations", () => {
+  it("recognizes and builds extended object ids", () => {
+    const id = toExtendedRecompilationObjectId("zelda64recomp");
+    assert.equal(id, "ext_zelda64recomp");
+    assert.equal(isExtendedRecompilationObjectId(id), true);
+    assert.equal(isExtendedRecompilationObjectId("167"), false);
+  });
+
+  it("matches RecompLauncher release asset glob patterns", () => {
+    assert.equal(
+      matchAssetPattern(
+        "Zelda64Recompiled-*-Windows.zip",
+        "Zelda64Recompiled-v1.2.2-Windows.zip"
+      ),
+      true
+    );
+    assert.equal(
+      matchAssetPattern(
+        "Zelda64Recompiled-*-Windows.zip",
+        "Zelda64Recompiled-v1.2.2-Linux-X64.zip"
+      ),
+      false
+    );
   });
 });

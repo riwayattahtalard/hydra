@@ -34,6 +34,10 @@ import type {
   EmulatorInstallProgress,
   RecompilationInstallProgress,
   RecompilationPrepareProgress,
+  ExtendedRecompCatalogQuery,
+  ExtendedRecompCatalogResponse,
+  AdoptRecompilationInput,
+  RecompLauncherLibraryScanItem,
   Ps4PkgAccept,
   Ps4PkgJobEvent,
   RecompilationRef,
@@ -732,6 +736,30 @@ contextBridge.exposeInMainWorld("electron", {
   },
   prepareRecompilation: (ref: RecompilationRef) =>
     ipcRenderer.invoke("prepareRecompilation", ref),
+  queryExtendedRecompCatalog: (
+    query?: ExtendedRecompCatalogQuery,
+    forceRefresh?: boolean
+  ) =>
+    ipcRenderer.invoke("queryExtendedRecompCatalog", query, forceRefresh) as Promise<ExtendedRecompCatalogResponse>,
+  getExtendedRecompilationDetails: (slug: string) =>
+    ipcRenderer.invoke("getExtendedRecompilationDetails", slug),
+  getExtendedRecompilationReleases: (slug: string) =>
+    ipcRenderer.invoke("getExtendedRecompilationReleases", slug),
+  getExtendedRecompilationReadme: (slug: string) =>
+    ipcRenderer.invoke("getExtendedRecompilationReadme", slug),
+  adoptRecompilation: (input: AdoptRecompilationInput) =>
+    ipcRenderer.invoke("adoptRecompilation", input),
+  updateRecompilationLaunchConfig: (input: {
+    objectId: string;
+    slug: string;
+    executablePath?: string | null;
+    launchArgs?: string[];
+  }) => ipcRenderer.invoke("updateRecompilationLaunchConfig", input),
+  scanRecompLauncherInstalls: (customFolder?: string | null) =>
+    ipcRenderer.invoke(
+      "scanRecompLauncherInstalls",
+      customFolder ?? null
+    ) as Promise<RecompLauncherLibraryScanItem[]>,
   onRecompilationPrepareProgress: (
     cb: (payload: RecompilationPrepareProgress) => void
   ) => {

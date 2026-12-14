@@ -13,7 +13,7 @@ import "./page.scss";
 const POINTER_SCROLL_SUPPRESSION_DURATION_MS = 500;
 
 export default function Catalogue() {
-  useHeaderTitle("Catalogue");
+  useHeaderTitle("PC Games");
   const pageRef = useRef<HTMLElement | null>(null);
   const pointerScrollSuppressionTimeoutRef = useRef<ReturnType<
     typeof globalThis.setTimeout

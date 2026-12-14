@@ -1,17 +1,25 @@
 @use "../../scss/globals.scss";
 
 .game-item {
-  background-color: globals.$dark-background-color;
+  background-color: globals.$surface-card;
   width: 100%;
   color: globals.$muted-color;
   overflow: hidden;
   position: relative;
-  border-radius: 4px;
+  border-radius: 12px;
   border: 1px solid globals.$border-color;
   min-height: 103px;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+
+  &:hover {
+    border-color: globals.$accent-cyan-border;
+    box-shadow: 0 8px 20px rgba(4, 9, 18, 0.45);
+  }
 
   &:hover .game-item__content-link {
-    background-color: rgba(255, 255, 255, 0.05);
+    background-color: rgba(20, 31, 51, 0.85);
   }
 
   &:hover,

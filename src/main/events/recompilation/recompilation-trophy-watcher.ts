@@ -24,11 +24,13 @@ import {
   parseTrophyIdTimeLines,
   parseTrophyJsonLines,
   parseTrophyLogLines,
+  parseTrophyRexGlueToml,
   removeTrophiesFromBitmask,
   removeTrophiesFromEarnedJson,
   removeTrophiesFromIdLines,
   removeTrophiesFromIdTimeLines,
   removeTrophiesFromJsonLines,
+  removeTrophiesFromRexGlueToml,
   stripTrophyLogLines,
   withHydraPlatinum,
   type RecompilationTrophySource,
@@ -210,6 +212,13 @@ const createReader = (
       };
     case "log":
       return createLogReader((source.history ?? []).map(resolvePath));
+    case "rexglue-toml":
+      return {
+        read: async (file) => {
+          const contents = await readText(file);
+          return contents === null ? null : parseTrophyRexGlueToml(contents);
+        },
+      };
   }
 };
 
@@ -311,6 +320,11 @@ const removeResetTrophies = async (files: TrophyFiles, ids: string[]) => {
       }
       break;
     case "log":
+      break;
+    case "rexglue-toml":
+      await rewriteText(files.file, (contents) =>
+        removeTrophiesFromRexGlueToml(contents, ids)
+      );
       break;
   }
   for (const file of files.resetFiles) {

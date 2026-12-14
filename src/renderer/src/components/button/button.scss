@@ -2,19 +2,27 @@
 
 .button {
   padding: globals.$spacing-unit globals.$spacing-unit * 2;
-  background-color: globals.$muted-color;
-  border-radius: 8px;
-  border: solid 1px transparent;
-  transition: all ease 0.2s;
+  background-color: globals.$surface-elevated;
+  color: globals.$muted-color;
+  border-radius: 10px;
+  border: solid 1px globals.$border-color;
+  transition:
+    background-color ease 0.18s,
+    border-color ease 0.18s,
+    box-shadow ease 0.18s,
+    transform ease 0.12s,
+    opacity ease 0.18s;
   cursor: pointer;
   min-height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: globals.$spacing-unit;
+  font-weight: 600;
 
-  &:active {
+  &:active:not(:disabled) {
     opacity: globals.$active-opacity;
+    transform: scale(0.985);
   }
 
   &:disabled {
@@ -24,30 +32,38 @@
 
   // Compact size for tight rows (list headers, card footers).
   &--small {
-    min-height: 28px;
-    padding: 0 calc(globals.$spacing-unit * 1.25);
+    min-height: 30px;
+    padding: 0 calc(globals.$spacing-unit * 1.5);
     gap: calc(globals.$spacing-unit * 0.75);
-    border-radius: 6px;
+    border-radius: 8px;
     font-size: globals.$small-font-size;
   }
 
   &--primary {
-    &:hover {
-      background-color: #dadbe1;
+    background: linear-gradient(135deg, #34f2e8 0%, #24d8cf 100%);
+    border-color: rgba(52, 242, 232, 0.65);
+    color: #06131e;
+    box-shadow: 0 4px 16px rgba(52, 242, 232, 0.22);
+
+    &:hover:not(:disabled) {
+      background: linear-gradient(135deg, #52f7ee 0%, #34f2e8 100%);
+      box-shadow: 0 6px 22px rgba(52, 242, 232, 0.34);
     }
 
     &:disabled {
-      background-color: globals.$muted-color;
+      background: globals.$accent-cyan;
+      color: #06131e;
     }
   }
 
   &--outline {
-    background-color: transparent;
+    background-color: rgba(20, 31, 51, 0.55);
     border: solid 1px globals.$border-color;
     color: globals.$muted-color;
 
-    &:hover {
-      background-color: rgba(255, 255, 255, 0.1);
+    &:hover:not(:disabled) {
+      background-color: globals.$surface-hover;
+      border-color: globals.$accent-cyan-border;
     }
 
     &:disabled {
@@ -56,8 +72,14 @@
   }
 
   &--dark {
-    background-color: globals.$dark-background-color;
+    background-color: globals.$surface-card;
+    border-color: globals.$border-color;
     color: globals.$muted-color;
+
+    &:hover:not(:disabled) {
+      background-color: globals.$surface-elevated;
+      border-color: rgba(244, 248, 252, 0.16);
+    }
   }
 
   &--cloud {

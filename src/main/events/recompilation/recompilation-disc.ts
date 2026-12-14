@@ -11,8 +11,16 @@ import {
   levelKeys,
   recompilationInstallsSublevel,
 } from "@main/level";
-import { HydraApi, logger, WindowManager } from "@main/services";
-import { getCloudSaveRetroArchPlatform } from "@shared";
+import {
+  HydraApi,
+  logger,
+  WindowManager,
+  recompCatalogService,
+} from "@main/services";
+import {
+  getCloudSaveRetroArchPlatform,
+  isExtendedRecompilationObjectId,
+} from "@shared";
 import {
   INSTALL_MARKER_FILE,
   type InstallMarker,
@@ -103,11 +111,13 @@ const readDiscInfo = async (
     return { name: marker.name, iconUrl: marker.iconUrl ?? null };
   }
 
-  const details = await HydraApi.get<RecompilationDetails>(
-    `/games/launchbox/${ref.objectId}/recompilations/${ref.slug}`,
-    undefined,
-    { needsAuth: false }
-  ).catch(() => null);
+  const details = isExtendedRecompilationObjectId(ref.objectId)
+    ? await recompCatalogService.getDetails(ref.slug).catch(() => null)
+    : await HydraApi.get<RecompilationDetails>(
+        `/games/launchbox/${ref.objectId}/recompilations/${ref.slug}`,
+        undefined,
+        { needsAuth: false }
+      ).catch(() => null);
   if (!details) return { name: ref.slug, iconUrl: null };
 
   await fs.promises

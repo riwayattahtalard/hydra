@@ -33,6 +33,16 @@ export interface RecompilationSummary {
   iconUrl: string | null;
   version: string;
   tested: RecompilationTested;
+  source?: "hydra" | "extended";
+  origin?: string | null;
+  originName?: string | null;
+  blurb?: string | null;
+  tags?: string[];
+  handheld?: {
+    ok: boolean;
+    devices: string[];
+    n: number;
+  } | null;
 }
 
 export type RecompilationOs = "windows" | "linux" | "macos";
@@ -55,6 +65,14 @@ export interface RecompilationDetails extends RecompilationSummary {
   reviewCount: number;
   averageScore: number | null;
   lastSyncedAt: string;
+  features?: string[];
+  sizeLabel?: string | null;
+  titleId?: string | null;
+  achievementsFolder?: string | null;
+  coverImageUrl?: string | null;
+  heroImageUrl?: string | null;
+  logoImageUrl?: string | null;
+  readmeMarkdown?: string | null;
   game: {
     shop: "launchbox";
     objectId: string;
@@ -132,6 +150,8 @@ export interface RecompilationInstallState {
   installParentPath: string;
   executablePath: string | null;
   hasCloudSaves: boolean;
+  adopted?: boolean;
+  launchArgs?: string[];
 }
 
 export interface RecompilationRomMeta {
@@ -212,4 +232,109 @@ export interface RecompilationActionResult {
   preparing?: boolean;
   /** The game folder a picked file resolves to, for the folder ports. */
   path?: string;
+}
+
+export interface ExtendedRecompOrigin {
+  id: string;
+  name: string;
+  count: number;
+}
+
+export interface ExtendedRecompCatalogItem {
+  id: string;
+  objectId: string;
+  slug: string;
+  name: string;
+  gameTitle: string;
+  origin: string | null;
+  originName: string | null;
+  repo: string;
+  version: string;
+  tag: string | null;
+  releasedAt: string;
+  sizeLabel: string | null;
+  downloads: number;
+  stars: number;
+  blurb: string | null;
+  needs: string | null;
+  author: string;
+  iconUrl: string | null;
+  coverUrl: string | null;
+  heroUrl: string | null;
+  logoUrl: string | null;
+  systems: RecompilationOs[];
+  assets: Partial<Record<RecompilationOs, string>>;
+  files?: Partial<
+    Record<RecompilationOs, { name?: string; sha256?: string | null }>
+  >;
+  tags: string[];
+  features: string[];
+  license: string | null;
+  handheld: {
+    ok: boolean;
+    devices: string[];
+    n: number;
+  } | null;
+  titleId: string | null;
+  achievementsFolder: string | null;
+  installed?: boolean;
+  installedVersion?: string | null;
+  adopted?: boolean;
+}
+
+export interface ExtendedRecompCatalogQuery {
+  search?: string;
+  origin?: string | null;
+  os?: RecompilationOs | "all";
+  handheldOnly?: boolean;
+  installedOnly?: boolean;
+  sortBy?: "popular" | "stars" | "recent" | "name";
+  limit?: number;
+  offset?: number;
+}
+
+export interface ExtendedRecompCatalogResponse {
+  items: ExtendedRecompCatalogItem[];
+  total: number;
+  allCount: number;
+  origins: ExtendedRecompOrigin[];
+  updatedAt: string | null;
+  offline: boolean;
+}
+
+export interface AdoptRecompilationInput {
+  objectId: string;
+  slug: string;
+  installDirectory: string;
+  executablePath?: string | null;
+  version?: string | null;
+  launchArgs?: string[];
+  name?: string;
+  iconUrl?: string | null;
+  heroImageUrl?: string | null;
+  logoImageUrl?: string | null;
+  platform?: string | null;
+}
+
+export interface RecompLauncherLibraryScanItem {
+  slug: string;
+  objectId: string;
+  name: string;
+  folderPath: string;
+  executablePath: string | null;
+  version: string | null;
+  iconUrl: string | null;
+  alreadyInstalled: boolean;
+}
+
+export interface RecompLauncherManifest {
+  start?: {
+    program?: string | Record<string, string>;
+    args?: string[];
+    env?: Record<string, string>;
+  };
+  prepare?: {
+    program?: string | Record<string, string>;
+    args?: string[];
+  };
 }

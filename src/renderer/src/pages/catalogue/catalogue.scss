@@ -1,80 +1,127 @@
 @use "../../scss/globals.scss";
 
-.catalogue {
-  overflow-y: auto;
+.pc-catalog {
   display: flex;
   flex-direction: column;
-  gap: calc(globals.$spacing-unit * 2);
-  width: 100%;
-  padding: globals.$page-gutter;
-  scroll-behavior: smooth;
-
-  &__filters-container {
-    width: 100%;
-    align-self: flex-start;
-  }
+  gap: calc(globals.$spacing-unit * 2.5);
+  padding: calc(globals.$spacing-unit * 3);
+  min-height: 100%;
+  overflow-y: auto;
 
   &__header {
     display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  &__header-row {
-    display: flex;
-    gap: 12px;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
+    gap: calc(globals.$spacing-unit * 2);
     flex-wrap: wrap;
 
-    &--filters {
-      align-items: flex-start;
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      color: globals.$muted-color;
     }
   }
 
-  &__header-summary {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  &__filters-hint {
+  &__subtitle {
+    margin: 4px 0 0;
+    color: globals.$subtle-color;
     font-size: globals.$small-font-size;
-    color: rgba(255, 255, 255, 0.6);
   }
 
-  &__sort-inline {
+  &__actions {
     display: flex;
-    gap: 8px;
-    align-items: center;
-    flex-shrink: 0;
-  }
-
-  &__sort-label {
-    font-size: globals.$body-font-size;
-    color: rgba(255, 255, 255, 0.7);
-    white-space: nowrap;
-  }
-
-  &__active-filters-label {
-    font-size: globals.$small-font-size;
-    color: rgba(255, 255, 255, 0.7);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    flex-shrink: 0;
-    align-self: center;
-  }
-
-  &__filters-wrapper {
-    display: flex;
-    gap: 8px;
+    gap: globals.$spacing-unit;
     flex-wrap: wrap;
-    min-width: 0;
-    flex: 1;
   }
 
-  &__filters-list {
+  &__controls {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    flex-wrap: wrap;
+  }
+
+  &__search {
+    display: flex;
+    align-items: center;
+    gap: globals.$spacing-unit;
+    flex: 1 1 260px;
+    color: globals.$muted-color;
+  }
+
+  &__select {
+    height: 40px;
+    padding: 0 calc(globals.$spacing-unit * 1.5);
+    border-radius: 10px;
+    border: 1px solid globals.$border-color;
+    background-color: globals.$surface-card;
+    color: globals.$muted-color;
+    font-size: globals.$small-font-size;
+    cursor: pointer;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+
+    &:hover,
+    &:focus-visible {
+      border-color: globals.$accent-cyan-border;
+      background-color: globals.$surface-elevated;
+    }
+  }
+
+  &__chips {
+    display: flex;
+    gap: globals.$spacing-unit;
+    flex-wrap: wrap;
+  }
+
+  &__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 calc(globals.$spacing-unit * 1.5);
+    border-radius: 999px;
+    border: 1px solid globals.$border-color;
+    background-color: globals.$surface-card;
+    color: globals.$body-color;
+    font-size: globals.$small-font-size;
+    cursor: pointer;
+    transition:
+      color 0.15s ease,
+      border-color 0.15s ease,
+      background-color 0.15s ease,
+      box-shadow 0.15s ease;
+
+    &:hover {
+      color: globals.$muted-color;
+      background-color: globals.$surface-elevated;
+      border-color: rgba(244, 248, 252, 0.25);
+    }
+
+    &--active {
+      color: globals.$muted-color;
+      background-color: globals.$accent-cyan-soft;
+      border-color: globals.$accent-cyan-border;
+      box-shadow: 0 0 14px rgba(52, 242, 232, 0.15);
+      font-weight: 600;
+    }
+
+    &--toggle {
+      border-style: dashed;
+      color: globals.$body-color;
+    }
+  }
+
+  &__active-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: globals.$spacing-unit;
+    flex-wrap: wrap;
+  }
+
+  &__active-list {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
@@ -83,90 +130,49 @@
     padding: 0;
   }
 
-  &__clear-all-button {
-    flex-shrink: 0;
-    min-height: 32px;
-    padding: globals.$spacing-unit calc(globals.$spacing-unit * 1.5);
-    font-size: globals.$small-font-size;
-    align-self: center;
-  }
-
-  &__sort-select {
-    min-width: 180px;
-
-    .select-field {
-      width: 100%;
-
-      &__option {
-        width: 100%;
-      }
-    }
-  }
-
-  &__content {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) globals.$page-rail-width;
+  &__advanced {
+    display: flex;
+    flex-direction: column;
     gap: calc(globals.$spacing-unit * 2);
-    align-items: start;
-
-    // Below this the results column gets too narrow beside the rail, so the
-    // filters drop under the results.
-    @include globals.page-max-width(768px) {
-      grid-template-columns: minmax(0, 1fr);
-    }
+    padding: calc(globals.$spacing-unit * 2);
+    border-radius: 14px;
+    border: 1px solid globals.$border-color;
+    background-color: globals.$surface-card;
   }
 
-  &__games-container {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    min-width: 0;
-    gap: 8px;
-
-    &--classics {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 16px;
-      align-content: start;
-
-      @include globals.page-max-width(1024px) {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-
-      .catalogue__pagination-container,
-      .catalogue__result-count {
-        grid-column: 1 / -1;
-      }
-    }
+  &__advanced-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: calc(globals.$spacing-unit * 2);
   }
 
-  &__pagination-container {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    margin-top: 16px;
-  }
-
-  &__result-count {
-    font-size: globals.$small-font-size;
-    font-weight: 500;
-    color: globals.$body-color;
-  }
-
-  &__filters-sections {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: calc(globals.$spacing-unit * 2);
   }
 
   &__skeleton {
-    height: 105px;
-    border-radius: 4px;
-    border: solid 1px rgba(255, 255, 255, 0.15);
+    height: 255px;
+    border-radius: 14px;
+    border: 1px solid globals.$border-color;
+  }
 
-    &--classics {
-      height: 220px;
-      border-radius: 8px;
-    }
+  &__empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: globals.$spacing-unit;
+    padding: calc(globals.$spacing-unit * 6);
+    color: globals.$subtle-color;
+  }
+
+  &__pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(globals.$spacing-unit * 2);
+    margin-top: auto;
+    padding-top: globals.$spacing-unit;
   }
 }

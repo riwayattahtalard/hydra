@@ -10,15 +10,20 @@
   &__button {
     display: flex;
     cursor: pointer;
-    transition: all ease 0.1s;
+    transition:
+      background-color ease 0.15s,
+      border-color ease 0.15s;
     color: globals.$muted-color;
     width: 100%;
     overflow: hidden;
-    border-radius: 4px;
-    padding: globals.$spacing-unit globals.$spacing-unit;
+    border-radius: 12px;
+    border: 1px solid globals.$border-color;
+    background-color: rgba(15, 24, 41, 0.7);
+    padding: globals.$spacing-unit calc(globals.$spacing-unit * 1.25);
     &:hover,
     &--active {
-      background-color: rgba(255, 255, 255, 0.15);
+      background-color: globals.$surface-hover;
+      border-color: globals.$accent-cyan-border;
     }
   }
 

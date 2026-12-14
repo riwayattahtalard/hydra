@@ -1,4 +1,10 @@
-import { ArrowLeftIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import {
+  ArrowLeftIcon,
+  BatteryChargingIcon,
+  BatteryFullIcon,
+  GameControllerIcon,
+  MagnifyingGlassIcon,
+} from "@phosphor-icons/react";
 
 import cn from "classnames";
 import { AnimatePresence, motion } from "framer-motion";
@@ -15,6 +21,7 @@ import { IS_DESKTOP } from "../../constants";
 import { useNavigationScreenActions } from "../../hooks";
 import type { FocusOverrides } from "../../services";
 import {
+  useGamepadStore,
   useNavigationHistoryStore,
   useNavigationStore,
   useVirtualKeyboardStore,
@@ -37,6 +44,94 @@ const useCurrentPageTitle = () => {
   if (stack.length >= 1) return stack[stack.length - 1].title;
   return "Home";
 };
+
+function HeaderStatusHud() {
+  const connectedGamepads = useGamepadStore((s) => s.connectedGamepads);
+  const activeGamepadIndex = useGamepadStore((s) => s.activeGamepadIndex);
+  const [clock, setClock] = useState(() =>
+    new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+  );
+  const [battery, setBattery] = useState<{
+    level: number;
+    charging: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    const id = globalThis.setInterval(() => {
+      setClock(
+        new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      );
+    }, 30_000);
+    return () => globalThis.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const nav = globalThis.navigator as Navigator & {
+      getBattery?: () => Promise<{
+        level: number;
+        charging: boolean;
+        addEventListener: (type: string, cb: () => void) => void;
+        removeEventListener: (type: string, cb: () => void) => void;
+      }>;
+    };
+    if (typeof nav?.getBattery !== "function") return;
+    let cleanup: (() => void) | undefined;
+    nav
+      .getBattery()
+      .then((bat) => {
+        const update = () =>
+          setBattery({
+            level: Math.round(bat.level * 100),
+            charging: bat.charging,
+          });
+        update();
+        bat.addEventListener("levelchange", update);
+        bat.addEventListener("chargingchange", update);
+        cleanup = () => {
+          bat.removeEventListener("levelchange", update);
+          bat.removeEventListener("chargingchange", update);
+        };
+      })
+      .catch(() => {});
+    return () => cleanup?.();
+  }, []);
+
+  const activeGamepad =
+    connectedGamepads.find((g) => g.index === activeGamepadIndex) ??
+    connectedGamepads[0] ??
+    null;
+
+  return (
+    <div className="header__hud" aria-hidden="true">
+      {activeGamepad && (
+        <span className="header__hud-pill header__hud-pill--gamepad">
+          <GameControllerIcon size={15} weight="fill" />
+          <span>
+            {/ally|asus/i.test(activeGamepad.name)
+              ? "ROG Ally"
+              : /xbox/i.test(activeGamepad.name)
+                ? "Xbox"
+                : "Controller"}
+          </span>
+        </span>
+      )}
+      {battery && (
+        <span className="header__hud-pill">
+          {battery.charging ? (
+            <BatteryChargingIcon size={15} />
+          ) : (
+            <BatteryFullIcon size={15} />
+          )}
+          <span>{battery.level}%</span>
+        </span>
+      )}
+      <span className="header__hud-pill">{clock}</span>
+    </div>
+  );
+}
 
 function Header() {
   const navigate = useNavigate();
@@ -376,6 +471,8 @@ function Header() {
               onBlur={() => setIsSearchInputFocused(false)}
             />
           </form>
+
+          <HeaderStatusHud />
         </header>
       </HorizontalFocusGroup>
     </div>

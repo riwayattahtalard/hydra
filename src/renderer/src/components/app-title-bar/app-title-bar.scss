@@ -7,7 +7,8 @@
   height: var(--title-bar-height);
   min-height: var(--title-bar-height);
   padding-right: calc(globals.$spacing-unit * 1.5);
-  background-color: globals.$dark-background-color;
+  background-color: rgba(8, 16, 28, 0.94);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid globals.$border-color;
   -webkit-app-region: drag;
   z-index: globals.$title-bar-z-index;
@@ -58,8 +59,8 @@
   &__version {
     padding: 2px globals.$spacing-unit;
     border: 1px solid globals.$border-color;
-    border-radius: 4px;
-    background-color: rgba(255, 255, 255, 0.04);
+    border-radius: 999px;
+    background-color: globals.$surface-card;
     color: globals.$body-color;
     font-size: globals.$tiny-font-size;
     line-height: 14px;
@@ -67,12 +68,14 @@
     cursor: pointer;
     -webkit-app-region: no-drag;
     transition:
-      color ease 0.1s,
-      background-color ease 0.1s;
+      color ease 0.15s,
+      border-color ease 0.15s,
+      background-color ease 0.15s;
 
     &:hover {
-      color: globals.$muted-color;
-      background-color: rgba(255, 255, 255, 0.1);
+      color: globals.$accent-cyan;
+      border-color: globals.$accent-cyan-border;
+      background-color: globals.$surface-elevated;
     }
   }
 
@@ -109,21 +112,26 @@
     align-items: center;
     flex-shrink: 0;
     gap: calc(globals.$spacing-unit / 2);
-    padding: 4px globals.$spacing-unit;
-    border-radius: 4px;
-    color: globals.$muted-color;
+    padding: 4px 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: globals.$body-color;
     font-size: globals.$small-font-size;
     white-space: nowrap;
-    opacity: 0.6;
+    opacity: 0.85;
     cursor: pointer;
     -webkit-app-region: no-drag;
     transition:
-      opacity ease 0.1s,
-      background-color ease 0.1s;
+      opacity ease 0.15s,
+      color ease 0.15s,
+      border-color ease 0.15s,
+      background-color ease 0.15s;
 
     &:hover {
       opacity: 1;
-      background-color: rgba(255, 255, 255, 0.1);
+      color: globals.$accent-cyan;
+      border-color: globals.$accent-cyan-border;
+      background-color: globals.$accent-cyan-soft;
     }
   }
 
