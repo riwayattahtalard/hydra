@@ -58,6 +58,20 @@ function HeaderStatusHud() {
   const displayMode =
     displayModeOverride ?? userPreferences?.bigPictureDisplayMode ?? "auto";
 
+  const [batterySaverOverride, setBatterySaverOverride] = useState<
+    boolean | null
+  >(null);
+  const batterySaverEnabled =
+    batterySaverOverride ?? userPreferences?.bigPictureBatterySaver ?? false;
+
+  const toggleBatterySaver = () => {
+    const next = !batterySaverEnabled;
+    setBatterySaverOverride(next);
+    void globalThis.window.electron.updateUserPreferences({
+      bigPictureBatterySaver: next,
+    });
+  };
+
   const cycleDisplayMode = () => {
     const idx = DISPLAY_MODE_CYCLE.indexOf(displayMode);
     const next = DISPLAY_MODE_CYCLE[(idx + 1) % DISPLAY_MODE_CYCLE.length];
@@ -138,6 +152,23 @@ function HeaderStatusHud() {
               ? "TV"
               : "Auto"}
         </span>
+      </button>
+      <button
+        type="button"
+        className="header__hud-pill header__hud-pill--interactive"
+        onClick={toggleBatterySaver}
+        title="Mode Économie Batterie (Handheld)"
+        style={
+          batterySaverEnabled
+            ? {
+                borderColor: "var(--primary)",
+                color: "var(--primary)",
+              }
+            : undefined
+        }
+      >
+        <BatteryChargingIcon size={14} />
+        <span>{batterySaverEnabled ? "Eco ON" : "Eco"}</span>
       </button>
       {activeGamepad && (
         <span className="header__hud-pill header__hud-pill--gamepad">

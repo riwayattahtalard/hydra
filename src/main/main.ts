@@ -34,6 +34,7 @@ import {
   Wine,
   WindowManager,
   ScreenshotInputService,
+  GameQuitHotkeyService,
   logger,
   migrateCloudSaveAutomaticSyncDefaults,
   groupedSouvenirWorker,
@@ -105,6 +106,7 @@ export const prepareForWindows = async () => {
     logger.error("Tracked games running listener failed", error)
   );
   ScreenshotInputService.syncUserPreferences(userPreferences);
+  GameQuitHotkeyService.syncUserPreferences(userPreferences);
 
   /* Registers every IPC handler. A window opened before this can only answer
      its own mount with "no handler registered". */

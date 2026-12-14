@@ -26,8 +26,10 @@ interface BigPictureSettingsSectionProps {
 interface BigPictureForm {
   launchInBigPicture: boolean;
   bigPictureLaunchToLibraryPage: boolean;
+  bigPictureBatterySaver: boolean;
   bigPictureSoundsEnabled: boolean;
   bigPictureVirtualKeyboardEnabled: boolean;
+  bigPictureQuitComboEnabled: boolean;
   bigPictureDiagnosticsEnabled: boolean;
   bigPictureDiagnosticsPosition: BigPictureDiagnosticsPosition;
 }
@@ -43,8 +45,10 @@ interface BigPictureItem {
 const DEFAULT_FORM: BigPictureForm = {
   launchInBigPicture: false,
   bigPictureLaunchToLibraryPage: false,
+  bigPictureBatterySaver: false,
   bigPictureSoundsEnabled: true,
   bigPictureVirtualKeyboardEnabled: true,
+  bigPictureQuitComboEnabled: true,
   bigPictureDiagnosticsEnabled: false,
   bigPictureDiagnosticsPosition: "bottom-center",
 };
@@ -57,9 +61,12 @@ const buildForm = (preferences: UserPreferences | null): BigPictureForm =>
           preferences.bigPictureLaunchToLibraryPage ??
           preferences.launchToLibraryPage ??
           false,
+        bigPictureBatterySaver: preferences.bigPictureBatterySaver ?? false,
         bigPictureSoundsEnabled: preferences.bigPictureSoundsEnabled ?? true,
         bigPictureVirtualKeyboardEnabled:
           preferences.bigPictureVirtualKeyboardEnabled ?? true,
+        bigPictureQuitComboEnabled:
+          preferences.bigPictureQuitComboEnabled ?? true,
         bigPictureDiagnosticsEnabled:
           preferences.bigPictureDiagnosticsEnabled ?? false,
         bigPictureDiagnosticsPosition:
@@ -119,9 +126,23 @@ export function BigPictureSettingsSection({
     [updateUserPreferences]
   );
 
+  const handleBatterySaverChange = useCallback(
+    (checked: boolean) => {
+      updateUserPreferences({ bigPictureBatterySaver: checked });
+    },
+    [updateUserPreferences]
+  );
+
   const handleVirtualKeyboardChange = useCallback(
     (checked: boolean) => {
       updateUserPreferences({ bigPictureVirtualKeyboardEnabled: checked });
+    },
+    [updateUserPreferences]
+  );
+
+  const handleQuitComboChange = useCallback(
+    (checked: boolean) => {
+      updateUserPreferences({ bigPictureQuitComboEnabled: checked });
     },
     [updateUserPreferences]
   );
@@ -156,12 +177,24 @@ export function BigPictureSettingsSection({
         checked: form.bigPictureLaunchToLibraryPage,
         onChange: handleLaunchToLibraryPageChange,
       },
+      {
+        id: "enable-battery-saver",
+        focusId: BIG_PICTURE_ITEM_FOCUS_IDS.enableBatterySaver,
+        label: t("settings_battery_saver", {
+          defaultValue: "Mode Économie batterie (désactive animations & flou)",
+        }),
+        checked: form.bigPictureBatterySaver,
+        onChange: handleBatterySaverChange,
+      },
     ];
   }, [
     form.launchInBigPicture,
     form.bigPictureLaunchToLibraryPage,
+    form.bigPictureBatterySaver,
     handleLaunchInBigPictureChange,
     handleLaunchToLibraryPageChange,
+    handleBatterySaverChange,
+    t,
   ]);
 
   const inputItems = useMemo<BigPictureItem[]>(() => {
@@ -173,8 +206,24 @@ export function BigPictureSettingsSection({
         checked: form.bigPictureVirtualKeyboardEnabled,
         onChange: handleVirtualKeyboardChange,
       },
+      {
+        id: "enable-quit-combo",
+        focusId: BIG_PICTURE_ITEM_FOCUS_IDS.enableQuitCombo,
+        label: t("settings_quit_combo", {
+          defaultValue:
+            "Raccourci universel pour quitter le jeu (Ctrl+Shift+Q / View+Menu)",
+        }),
+        checked: form.bigPictureQuitComboEnabled,
+        onChange: handleQuitComboChange,
+      },
     ];
-  }, [form.bigPictureVirtualKeyboardEnabled, handleVirtualKeyboardChange]);
+  }, [
+    form.bigPictureVirtualKeyboardEnabled,
+    form.bigPictureQuitComboEnabled,
+    handleVirtualKeyboardChange,
+    handleQuitComboChange,
+    t,
+  ]);
 
   const audioItems = useMemo<BigPictureItem[]>(() => {
     return [
@@ -260,7 +309,7 @@ export function BigPictureSettingsSection({
   >(() => {
     const previousFallback: FocusOverrideTarget = {
       type: "item",
-      itemId: BIG_PICTURE_ITEM_FOCUS_IDS.launchToLibraryPage,
+      itemId: BIG_PICTURE_ITEM_FOCUS_IDS.enableBatterySaver,
     };
 
     return Object.fromEntries(
@@ -329,7 +378,7 @@ export function BigPictureSettingsSection({
   >(() => {
     const previousFallback: FocusOverrideTarget = {
       type: "item",
-      itemId: BIG_PICTURE_ITEM_FOCUS_IDS.enableVirtualKeyboard,
+      itemId: BIG_PICTURE_ITEM_FOCUS_IDS.enableQuitCombo,
     };
 
     return Object.fromEntries(

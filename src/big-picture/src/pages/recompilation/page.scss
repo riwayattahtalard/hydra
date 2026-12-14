@@ -115,6 +115,37 @@
     max-width: 720px;
   }
 
+  &__rom-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  &__rom-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    background-color: var(--secondary);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+
+    &--ready {
+      color: var(--success);
+      border-color: var(--sucess-secondary);
+      background-color: var(--sucess-background);
+    }
+
+    &--suggested {
+      color: var(--primary);
+      border-color: var(--tertiary-border);
+      background-color: var(--sucess-background);
+    }
+  }
+
   &__progress {
     display: flex;
     flex-direction: column;

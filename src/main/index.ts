@@ -22,6 +22,7 @@ import {
   SSEClient,
   emulators,
   ScreenshotInputService,
+  GameQuitHotkeyService,
 } from "@main/services";
 import resources from "@locales";
 import { TorrentService } from "./services/torrent-service";
@@ -494,6 +495,7 @@ app.on("before-quit", async (e) => {
     DownloadOrchestrator.cancelPendingDebridPreparations();
     PowerSaveBlockerManager.reset();
     ScreenshotInputService.shutdown();
+    GameQuitHotkeyService.shutdown();
     try {
       await DownloadManager.pauseDownload();
     } catch (error) {

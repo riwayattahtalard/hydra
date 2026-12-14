@@ -56,3 +56,16 @@ export interface GameAssetsOptions extends GameArtworkOptions {
   forceFresh?: boolean;
   cacheOnly?: boolean;
 }
+
+export interface CustomGameArtworkCandidate {
+  id: string;
+  title: string;
+  shop: GameShop;
+  objectId: string;
+  iconUrl: string | null;
+  coverImageUrl: string | null;
+  libraryImageUrl: string | null;
+  libraryHeroImageUrl: string | null;
+  logoImageUrl: string | null;
+  badgeLabel: string;
+}

@@ -141,9 +141,17 @@ export function ScanGamesModal({
         : baseName;
 
     try {
+      const candidates = await globalThis.window.electron
+        .searchCustomGameArtwork(derivedTitle)
+        .catch(() => []);
+      const topArtwork = candidates[0];
       const added = await globalThis.window.electron.addCustomGameToLibrary(
         derivedTitle,
-        exePath
+        exePath,
+        topArtwork?.iconUrl ?? undefined,
+        topArtwork?.logoImageUrl ?? undefined,
+        topArtwork?.libraryHeroImageUrl ?? undefined,
+        topArtwork?.coverImageUrl ?? undefined
       );
       setScanResult({
         linkedGames: [],
@@ -151,7 +159,7 @@ export function ScanGamesModal({
           {
             title: added.title,
             executablePath: exePath,
-            iconUrl: added.iconUrl ?? null,
+            iconUrl: topArtwork?.coverImageUrl ?? added.iconUrl ?? null,
           },
         ],
         ambiguousMatches: [],

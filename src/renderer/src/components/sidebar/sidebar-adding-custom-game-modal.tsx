@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { FileDirectoryIcon } from "@primer/octicons-react";
+import { FileDirectoryIcon, SearchIcon } from "@primer/octicons-react";
+import type { CustomGameArtworkCandidate } from "@types";
 
 import { Modal, TextField, Button } from "@renderer/components";
 import { useLibrary, useToast } from "@renderer/hooks";
@@ -30,6 +31,55 @@ export function SidebarAddingCustomGameModal({
   const [gameName, setGameName] = useState("");
   const [executablePath, setExecutablePath] = useState("");
   const [isAdding, setIsAdding] = useState(false);
+  const [artworkCandidates, setArtworkCandidates] = useState<
+    CustomGameArtworkCandidate[]
+  >([]);
+  const [selectedArtwork, setSelectedArtwork] =
+    useState<CustomGameArtworkCandidate | null>(null);
+  const [isSearchingArtwork, setIsSearchingArtwork] = useState(false);
+  const artworkSearchSeqRef = useRef(0);
+
+  const searchArtworkForTitle = async (titleQuery: string) => {
+    const trimmed = titleQuery.trim();
+    if (trimmed.length < 2) {
+      setArtworkCandidates([]);
+      setSelectedArtwork(null);
+      return;
+    }
+    const seq = ++artworkSearchSeqRef.current;
+    setIsSearchingArtwork(true);
+    try {
+      const results = await window.electron.searchCustomGameArtwork(trimmed);
+      if (seq !== artworkSearchSeqRef.current) return;
+      setArtworkCandidates(results);
+      setSelectedArtwork((prev) =>
+        prev && results.some((item) => item.id === prev.id)
+          ? prev
+          : (results[0] ?? null)
+      );
+    } catch {
+      if (seq !== artworkSearchSeqRef.current) return;
+      setArtworkCandidates([]);
+    } finally {
+      if (seq === artworkSearchSeqRef.current) {
+        setIsSearchingArtwork(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!visible) return;
+    const trimmed = gameName.trim();
+    if (trimmed.length < 2) {
+      setArtworkCandidates([]);
+      setSelectedArtwork(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void searchArtworkForTitle(trimmed);
+    }, 380);
+    return () => window.clearTimeout(timer);
+  }, [gameName, visible]);
 
   const handleSelectExecutable = async () => {
     const filters =
@@ -92,9 +142,10 @@ export function SidebarAddingCustomGameModal({
       const newGame = await window.electron.addCustomGameToLibrary(
         gameName.trim(),
         executablePath,
-        "",
-        "",
-        ""
+        selectedArtwork?.iconUrl ?? "",
+        selectedArtwork?.logoImageUrl ?? "",
+        selectedArtwork?.libraryHeroImageUrl ?? "",
+        selectedArtwork?.coverImageUrl ?? ""
       );
 
       showSuccessToast(t("custom_game_modal_success"));
@@ -110,6 +161,8 @@ export function SidebarAddingCustomGameModal({
 
       setGameName("");
       setExecutablePath("");
+      setArtworkCandidates([]);
+      setSelectedArtwork(null);
       onClose();
     } catch (error) {
       console.error("Failed to add custom game:", error);
@@ -125,6 +178,8 @@ export function SidebarAddingCustomGameModal({
     if (!isAdding) {
       setGameName("");
       setExecutablePath("");
+      setArtworkCandidates([]);
+      setSelectedArtwork(null);
       onClose();
     }
   };
@@ -166,8 +221,83 @@ export function SidebarAddingCustomGameModal({
             onChange={handleGameNameChange}
             theme="dark"
             disabled={isAdding}
+            rightContent={
+              <Button
+                type="button"
+                theme="outline"
+                onClick={() => void searchArtworkForTitle(gameName)}
+                disabled={
+                  isAdding || isSearchingArtwork || gameName.trim().length < 2
+                }
+              >
+                <SearchIcon />
+                {isSearchingArtwork ? "..." : "Jaquette"}
+              </Button>
+            }
           />
         </div>
+
+        {artworkCandidates.length > 0 && (
+          <div className="sidebar-adding-custom-game-modal__image-section">
+            <div className="sidebar-adding-custom-game-modal__artwork-header">
+              <span>Jaquette détectée ({artworkCandidates.length})</span>
+              {selectedArtwork && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedArtwork(null)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    color: "inherit",
+                    cursor: "pointer",
+                    opacity: 0.8,
+                    fontSize: "12px",
+                  }}
+                >
+                  Aucune jaquette
+                </button>
+              )}
+            </div>
+            <div className="sidebar-adding-custom-game-modal__artwork-grid">
+              {artworkCandidates.slice(0, 4).map((candidate) => {
+                const thumbUrl =
+                  candidate.coverImageUrl ||
+                  candidate.libraryImageUrl ||
+                  candidate.iconUrl ||
+                  candidate.libraryHeroImageUrl ||
+                  "";
+                const isSelected = selectedArtwork?.id === candidate.id;
+
+                return (
+                  <button
+                    key={candidate.id}
+                    type="button"
+                    className={`sidebar-adding-custom-game-modal__artwork-card ${
+                      isSelected
+                        ? "sidebar-adding-custom-game-modal__artwork-card--selected"
+                        : ""
+                    }`}
+                    onClick={() => setSelectedArtwork(candidate)}
+                  >
+                    {thumbUrl && (
+                      <img
+                        className="sidebar-adding-custom-game-modal__artwork-thumb"
+                        src={thumbUrl}
+                        alt={candidate.title}
+                      />
+                    )}
+                    <span className="sidebar-adding-custom-game-modal__artwork-title">
+                      {candidate.title}
+                    </span>
+                    <span className="sidebar-adding-custom-game-modal__artwork-badge">
+                      {candidate.badgeLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="sidebar-adding-custom-game-modal__actions">
           <Button

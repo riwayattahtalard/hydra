@@ -250,6 +250,9 @@ export interface UserPreferences {
   bigPictureDiagnosticsEnabled?: boolean;
   bigPictureDiagnosticsPosition?: BigPictureDiagnosticsPosition;
   bigPictureDisplayMode?: "auto" | "handheld" | "tv";
+  bigPictureBatterySaver?: boolean;
+  bigPictureQuitComboEnabled?: boolean;
+  bigPictureQuitShortcut?: string | null;
   recompilationRomDirectories?: string[];
   maxDownloadSpeedBytesPerSecond?: number | null;
   torrentNetworkInterface?: string | null;

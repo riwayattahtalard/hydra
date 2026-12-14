@@ -14,7 +14,12 @@ import {
   Sidebar,
 } from "./layout";
 import { IS_DESKTOP } from "./constants";
-import { useBigPictureToast, useNavigation, useUserPreferences } from "./hooks";
+import {
+  useBigPictureToast,
+  useNavigation,
+  useRunningGameIds,
+  useUserPreferences,
+} from "./hooks";
 import {
   HorizontalFocusGroup,
   InputModeProvider,
@@ -198,6 +203,74 @@ export default function App() {
         inputMode === "gamepad"
     );
   }, [userPreferences?.bigPictureSoundsEnabled, inputMode]);
+
+  const runningGameIds = useRunningGameIds();
+
+  useEffect(() => {
+    document.documentElement.dataset.bpBatterySaver =
+      userPreferences?.bigPictureBatterySaver ? "true" : "false";
+    return () => {
+      delete document.documentElement.dataset.bpBatterySaver;
+    };
+  }, [userPreferences?.bigPictureBatterySaver]);
+
+  useEffect(() => {
+    return globalThis.window.electron.onGameQuitTriggered((closedCount) => {
+      if (closedCount > 0) {
+        showSuccessToast(
+          t("game_quit_shortcut_triggered", {
+            defaultValue: "Jeu fermé — retour à Hydra",
+          })
+        );
+      }
+    });
+  }, [showSuccessToast, t]);
+
+  useEffect(() => {
+    const enabled = userPreferences?.bigPictureQuitComboEnabled ?? true;
+    if (!enabled || runningGameIds.length === 0) return;
+
+    let holdCount = 0;
+    let triggered = false;
+    const interval = globalThis.setInterval(() => {
+      const pads = globalThis.navigator.getGamepads?.() ?? [];
+      const comboHeld = Array.from(pads).some((pad) => {
+        if (!pad) return false;
+        const viewPressed = Boolean(pad.buttons?.[8]?.pressed);
+        const menuPressed = Boolean(pad.buttons?.[9]?.pressed);
+        return viewPressed && menuPressed;
+      });
+
+      if (!comboHeld) {
+        holdCount = 0;
+        triggered = false;
+        return;
+      }
+
+      holdCount += 1;
+      if (!triggered && holdCount >= 2) {
+        triggered = true;
+        void globalThis.window.electron
+          .closeAllRunningGames()
+          .then((closedCount) => {
+            if (closedCount > 0) {
+              showSuccessToast(
+                t("game_quit_shortcut_triggered", {
+                  defaultValue: "Jeu fermé — retour à Hydra",
+                })
+              );
+            }
+          });
+      }
+    }, 250);
+
+    return () => globalThis.clearInterval(interval);
+  }, [
+    runningGameIds.length,
+    showSuccessToast,
+    t,
+    userPreferences?.bigPictureQuitComboEnabled,
+  ]);
 
   useEffect(() => {
     const mode = userPreferences?.bigPictureDisplayMode ?? "auto";

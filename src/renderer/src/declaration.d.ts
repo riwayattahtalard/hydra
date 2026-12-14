@@ -484,8 +484,12 @@ declare global {
       executablePath: string,
       iconUrl?: string,
       logoImageUrl?: string,
-      libraryHeroImageUrl?: string
+      libraryHeroImageUrl?: string,
+      coverImageUrl?: string
     ) => Promise<Game>;
+    searchCustomGameArtwork: (
+      query: string
+    ) => Promise<import("@types").CustomGameArtworkCandidate[]>;
     updateCustomGame: (params: {
       shop: GameShop;
       objectId: string;
@@ -661,6 +665,10 @@ declare global {
     ) => Promise<LibraryGame>;
     getEmulatorRomExtensions: (system: EmulatorSystem) => Promise<string[]>;
     closeGame: (shop: GameShop, objectId: string) => Promise<boolean>;
+    closeAllRunningGames: () => Promise<number>;
+    onGameQuitTriggered: (
+      callback: (closedCount: number) => void
+    ) => () => void;
     removeGameFromLibrary: (shop: GameShop, objectId: string) => Promise<void>;
     removeGame: (shop: GameShop, objectId: string) => Promise<void>;
     deleteGameFolder: (

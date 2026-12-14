@@ -1251,7 +1251,8 @@ contextBridge.exposeInMainWorld("electron", {
     executablePath: string,
     iconUrl?: string,
     logoImageUrl?: string,
-    libraryHeroImageUrl?: string
+    libraryHeroImageUrl?: string,
+    coverImageUrl?: string
   ) =>
     ipcRenderer.invoke(
       "addCustomGameToLibrary",
@@ -1259,8 +1260,11 @@ contextBridge.exposeInMainWorld("electron", {
       executablePath,
       iconUrl,
       logoImageUrl,
-      libraryHeroImageUrl
+      libraryHeroImageUrl,
+      coverImageUrl
     ),
+  searchCustomGameArtwork: (query: string) =>
+    ipcRenderer.invoke("searchCustomGameArtwork", query),
   copyCustomGameAsset: (
     sourcePath: string,
     assetType: "icon" | "logo" | "hero" | "grid"
@@ -1478,6 +1482,16 @@ contextBridge.exposeInMainWorld("electron", {
     ipcRenderer.invoke("getEmulatorRomExtensions", system),
   closeGame: (shop: GameShop, objectId: string) =>
     ipcRenderer.invoke("closeGame", shop, objectId),
+  closeAllRunningGames: (): Promise<number> =>
+    ipcRenderer.invoke("closeAllRunningGames"),
+  onGameQuitTriggered: (callback: (closedCount: number) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, closedCount: number) =>
+      callback(closedCount);
+    ipcRenderer.on("on-game-quit-triggered", listener);
+    return () => {
+      ipcRenderer.removeListener("on-game-quit-triggered", listener);
+    };
+  },
   removeGameFromLibrary: (shop: GameShop, objectId: string) =>
     ipcRenderer.invoke("removeGameFromLibrary", shop, objectId),
   removeGame: (shop: GameShop, objectId: string) =>

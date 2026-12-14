@@ -9,11 +9,15 @@ const addCustomGameToLibrary = async (
   executablePath: string,
   iconUrl?: string,
   logoImageUrl?: string,
-  libraryHeroImageUrl?: string
+  libraryHeroImageUrl?: string,
+  coverImageUrl?: string
 ) => {
   const objectId = randomUUID();
   const shop: GameShop = "custom";
   const gameKey = levelKeys.game(shop, objectId);
+  const resolvedIconUrl = iconUrl || coverImageUrl || null;
+  const resolvedCoverUrl = coverImageUrl || iconUrl || "";
+  const resolvedHeroUrl = libraryHeroImageUrl || coverImageUrl || "";
 
   const existingGames = await gamesSublevel.iterator().all();
   const existingGame = existingGames.find(
@@ -31,21 +35,21 @@ const addCustomGameToLibrary = async (
     objectId,
     shop,
     title,
-    iconUrl: iconUrl || null,
-    libraryHeroImageUrl: libraryHeroImageUrl || "",
-    libraryImageUrl: iconUrl || "",
+    iconUrl: resolvedIconUrl,
+    libraryHeroImageUrl: resolvedHeroUrl,
+    libraryImageUrl: resolvedCoverUrl,
     logoImageUrl: logoImageUrl || "",
     logoPosition: null,
-    coverImageUrl: iconUrl || "",
+    coverImageUrl: resolvedCoverUrl,
     downloadSources: [],
   };
   await gamesShopAssetsSublevel.put(gameKey, assets);
 
   const game = {
     title,
-    iconUrl: iconUrl || null,
+    iconUrl: resolvedIconUrl,
     logoImageUrl: logoImageUrl || null,
-    libraryHeroImageUrl: libraryHeroImageUrl || null,
+    libraryHeroImageUrl: resolvedHeroUrl || null,
     objectId,
     shop,
     remoteId: null,

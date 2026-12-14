@@ -163,8 +163,10 @@ export const CONTENT_ITEM_FOCUS_IDS = {
 export const BIG_PICTURE_ITEM_FOCUS_IDS = {
   launchInBigPicture: "big-picture-launch-in-big-picture",
   launchToLibraryPage: "big-picture-launch-to-library-page",
+  enableBatterySaver: "big-picture-enable-battery-saver",
   enableSounds: "big-picture-enable-sounds",
   enableVirtualKeyboard: "big-picture-enable-virtual-keyboard",
+  enableQuitCombo: "big-picture-enable-quit-combo",
   enableDiagnostics: "big-picture-enable-diagnostics",
 } as const;
 

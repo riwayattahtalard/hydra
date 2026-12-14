@@ -17,6 +17,8 @@ const buildForm = (preferences: UserPreferences | null) => ({
     | "handheld"
     | "tv",
   bigPictureSoundsEnabled: preferences?.bigPictureSoundsEnabled ?? true,
+  bigPictureBatterySaver: preferences?.bigPictureBatterySaver ?? false,
+  bigPictureQuitComboEnabled: preferences?.bigPictureQuitComboEnabled ?? true,
   bigPictureVirtualKeyboardEnabled:
     preferences?.bigPictureVirtualKeyboardEnabled ?? true,
   bigPictureDiagnosticsEnabled:
@@ -114,6 +116,19 @@ export function SettingsContextBigPicture() {
             { key: "tv", value: "tv", label: "TV / Grand écran (4K)" },
           ]}
         />
+
+        <CheckboxField
+          label={t("big_picture_battery_saver", {
+            defaultValue:
+              "Mode Économie batterie (désactive animations & flou)",
+          })}
+          checked={form.bigPictureBatterySaver}
+          onChange={() =>
+            handleChange({
+              bigPictureBatterySaver: !form.bigPictureBatterySaver,
+            })
+          }
+        />
       </div>
 
       <div className="settings-context-panel__group">
@@ -140,6 +155,19 @@ export function SettingsContextBigPicture() {
             handleChange({
               bigPictureVirtualKeyboardEnabled:
                 !form.bigPictureVirtualKeyboardEnabled,
+            })
+          }
+        />
+
+        <CheckboxField
+          label={t("big_picture_quit_combo", {
+            defaultValue:
+              "Raccourci universel pour quitter le jeu (Ctrl+Shift+Q / View+Menu)",
+          })}
+          checked={form.bigPictureQuitComboEnabled}
+          onChange={() =>
+            handleChange({
+              bigPictureQuitComboEnabled: !form.bigPictureQuitComboEnabled,
             })
           }
         />

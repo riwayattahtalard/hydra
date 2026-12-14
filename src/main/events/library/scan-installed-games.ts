@@ -12,6 +12,7 @@ import {
   type KnownGameExecutable,
 } from "@main/helpers/game-executable-ranking";
 import { updateGameExecutablePath } from "@main/helpers/update-executable-path";
+import { discoverExternalLauncherDirectories } from "@main/helpers/external-launcher-directories";
 import { WINDOWS_GAME_DIRECTORIES } from "@main/helpers/installer-target-directories";
 import { gamesSublevel, levelKeys } from "@main/level";
 import { AchievementWatcherManager } from "@main/services/achievements/achievement-watcher-manager";
@@ -218,19 +219,38 @@ const isWithin = (child: string, parent: string) => {
 const getDefaultScanDirectories = async (
   steamFallbackDirectories: string[]
 ) => {
-  const downloadsPath = await getDownloadsPath().catch((err) => {
-    logger.error(
-      "[ScanInstalledGames] Failed to read the downloads path:",
-      err
-    );
-    return null;
-  });
+  const [downloadsPath, externalLauncherDirectories] = await Promise.all([
+    getDownloadsPath().catch((err) => {
+      logger.error(
+        "[ScanInstalledGames] Failed to read the downloads path:",
+        err
+      );
+      return null;
+    }),
+    discoverExternalLauncherDirectories().catch((err) => {
+      logger.error(
+        "[ScanInstalledGames] Failed to read external launcher directories:",
+        err
+      );
+      return [] as string[];
+    }),
+  ]);
 
-  return [
+  const seen = new Set<string>();
+  const combined: string[] = [];
+  for (const dir of [
     ...WINDOWS_GAME_DIRECTORIES,
+    ...externalLauncherDirectories,
     ...steamFallbackDirectories,
     ...(downloadsPath ? [downloadsPath] : []),
-  ];
+  ]) {
+    const key = normalizePath(dir);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    combined.push(dir);
+  }
+
+  return combined;
 };
 
 interface InstalledSteamGames {

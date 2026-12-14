@@ -1,5 +1,12 @@
 import { registerEvent } from "../register-event";
-import { emulators, launchedGamePids, logger, Wine } from "@main/services";
+import {
+  emulators,
+  getGamesRunning,
+  launchedGamePids,
+  logger,
+  WindowManager,
+  Wine,
+} from "@main/services";
 import sudo from "sudo-prompt";
 import { app } from "electron";
 import { gamesSublevel, levelKeys } from "@main/level";
@@ -8,6 +15,7 @@ import path from "node:path";
 import { NativeAddon } from "@main/services/native-addon";
 import { processReferencesExecutable } from "@main/services/linux-process-match";
 import { isWindowsBatchFile } from "@main/helpers/windows-batch-command";
+import { parseRunningGameKey } from "@main/services/game-quit-hotkey-helper";
 
 const getKillCommand = (pid: number) => {
   if (process.platform == "win32") {
@@ -17,12 +25,13 @@ const getKillCommand = (pid: number) => {
   return `kill -9 ${pid}`;
 };
 
-const closeGame = async (
-  _event: Electron.IpcMainInvokeEvent,
+export const closeGameSession = async (
   shop: GameShop,
   objectId: string
-) => {
-  if (emulators.closeEmulatorSession(levelKeys.game(shop, objectId))) return;
+): Promise<boolean> => {
+  if (emulators.closeEmulatorSession(levelKeys.game(shop, objectId))) {
+    return true;
+  }
 
   if (shop === "launchbox") {
     const { closeRecompilation, findRunningRecompilation } = await import(
@@ -31,7 +40,7 @@ const closeGame = async (
     const runningPort = findRunningRecompilation(objectId);
     if (runningPort) {
       closeRecompilation(runningPort);
-      return;
+      return true;
     }
   }
 
@@ -39,7 +48,7 @@ const closeGame = async (
 
   const game = await gamesSublevel.get(levelKeys.game(shop, objectId));
 
-  if (!game) return;
+  if (!game) return false;
 
   const launchedPid = launchedGamePids.get(levelKeys.game(shop, objectId));
   const trackingPaths = game.trackingExecutablePaths?.filter(Boolean) ?? [];
@@ -118,7 +127,10 @@ const closeGame = async (
     ? gameProcesses
     : fallbackProcesses;
 
+  let closedAnyProcess = false;
+
   for (const processToClose of processesToClose) {
+    closedAnyProcess = true;
     try {
       process.kill(processToClose.pid);
     } catch {
@@ -131,6 +143,42 @@ const closeGame = async (
       );
     }
   }
+
+  return closedAnyProcess;
 };
 
+export const closeAllRunningGameSessions = async (): Promise<number> => {
+  const running = getGamesRunning();
+  let closedCount = 0;
+
+  for (const entry of running) {
+    const parsed = parseRunningGameKey(entry.id);
+    if (!parsed) continue;
+    const { shop, objectId } = parsed;
+
+    try {
+      const closed = await closeGameSession(shop, objectId);
+      if (closed) closedCount += 1;
+    } catch (error) {
+      logger.error("Failed to close running game session", {
+        id: entry.id,
+        error,
+      });
+    }
+  }
+
+  if (closedCount > 0) {
+    WindowManager.openMainWindow();
+  }
+
+  return closedCount;
+};
+
+const closeGame = async (
+  _event: Electron.IpcMainInvokeEvent,
+  shop: GameShop,
+  objectId: string
+) => closeGameSession(shop, objectId);
+
 registerEvent("closeGame", closeGame);
+registerEvent("closeAllRunningGames", () => closeAllRunningGameSessions());

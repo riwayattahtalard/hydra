@@ -1,9 +1,11 @@
 import {
   ArrowSquareOutIcon,
+  CheckCircleIcon,
   CpuIcon,
   DownloadSimpleIcon,
   FolderOpenIcon,
   PlayIcon,
+  SparkleIcon,
   StarIcon,
   StopIcon,
   TrashIcon,
@@ -12,12 +14,13 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
-import type { RecompilationDetails } from "@types";
+import type { RecompilationDetails, RecompilationRomSuggestion } from "@types";
 import { getRecompilation } from "@renderer/pages/recompilation/recompilations-api";
 import {
   getInstallErrorKey,
   useRecompilationInstall,
 } from "@renderer/pages/recompilation/use-recompilation-install";
+import { useRecompilationRom } from "@renderer/pages/recompilation/use-recompilation-rom";
 import { useBigPictureToast, useHeaderTitle, useLibrary } from "../../hooks";
 import { BIG_PICTURE_SIDEBAR_ITEM_IDS } from "../../layout";
 import { getItemFocusTarget } from "../../helpers";
@@ -42,10 +45,35 @@ export default function BigPictureRecompilationDetail() {
 
   const [details, setDetails] = useState<RecompilationDetails | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [suggestedRom, setSuggestedRom] =
+    useState<RecompilationRomSuggestion | null>(null);
 
   const install = useRecompilationInstall(decodedObjectId, decodedSlug);
+  const rom = useRecompilationRom(decodedObjectId, decodedSlug);
 
   useHeaderTitle(details?.name ?? "Recompilation");
+
+  useEffect(() => {
+    if (!rom.state?.handlesRom || rom.state?.romPath) {
+      setSuggestedRom(null);
+      return;
+    }
+
+    let cancelled = false;
+    void globalThis.window.electron
+      .suggestRecompilationRom({
+        objectId: decodedObjectId,
+        slug: decodedSlug,
+      })
+      .then((suggestion) => {
+        if (!cancelled) setSuggestedRom(suggestion);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [decodedObjectId, decodedSlug, rom.state?.handlesRom, rom.state?.romPath]);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,6 +148,39 @@ export default function BigPictureRecompilationDetail() {
     } else {
       showErrorToast(t(getInstallErrorKey(result.reason)));
     }
+  };
+
+  const applyRomPath = async (romPath: string) => {
+    const result = await rom.choose("file", romPath);
+    if (result.ok) {
+      setSuggestedRom(null);
+      showSuccessToast(
+        t("rom_saved", { defaultValue: "ROM associée avec succès" })
+      );
+      await install.refresh();
+    } else {
+      showErrorToast(
+        t("rom_invalid", { defaultValue: "Fichier ROM invalide pour ce port" })
+      );
+    }
+  };
+
+  const handlePickRom = async () => {
+    const isFolder = rom.state?.isFolder ?? false;
+    const extensions = (rom.state?.extensions ?? []).map((ext) =>
+      ext.replace(/^\./, "")
+    );
+    const picked = await globalThis.window.electron.showOpenDialog({
+      properties: [isFolder ? "openDirectory" : "openFile"],
+      ...(!isFolder && extensions.length > 0
+        ? {
+            filters: [{ name: "ROM", extensions }],
+          }
+        : {}),
+    });
+    const romPath = picked.filePaths?.[0];
+    if (!romPath) return;
+    await applyRomPath(romPath);
   };
 
   if (isLoading) {
@@ -198,6 +259,27 @@ export default function BigPictureRecompilationDetail() {
               <p className="bp-recomp-detail__blurb">{details.blurb}</p>
             )}
 
+            {rom.state?.handlesRom && (
+              <div className="bp-recomp-detail__rom-bar">
+                {rom.state.romPath ? (
+                  <span className="bp-recomp-detail__rom-pill bp-recomp-detail__rom-pill--ready">
+                    <CheckCircleIcon size={16} weight="fill" />
+                    ROM : {rom.state.romPath.split(/[\\/]/).pop()}
+                  </span>
+                ) : suggestedRom?.path ? (
+                  <span className="bp-recomp-detail__rom-pill bp-recomp-detail__rom-pill--suggested">
+                    <SparkleIcon size={16} weight="fill" />
+                    ROM détectée : {suggestedRom.fileName}
+                  </span>
+                ) : (
+                  <span className="bp-recomp-detail__rom-pill">
+                    {details.romRequirement ||
+                      t("rom_required", { defaultValue: "ROM requise" })}
+                  </span>
+                )}
+              </div>
+            )}
+
             {install.isBusy && (
               <div className="bp-recomp-detail__progress">
                 <span>
@@ -263,9 +345,40 @@ export default function BigPictureRecompilationDetail() {
                     disabled={install.isBusy}
                     onClick={() => void handleInstall()}
                   >
-                    {t("update")}
+                    <DownloadSimpleIcon size={18} />
+                    {t("update")} (v{details.version})
                   </Button>
                 )}
+
+              {rom.state?.handlesRom &&
+                suggestedRom?.path &&
+                !rom.state.romPath && (
+                  <Button
+                    variant="secondary"
+                    focusId="bp-recomp-action-apply-rom"
+                    disabled={install.isBusy}
+                    onClick={() => void applyRomPath(suggestedRom.path)}
+                  >
+                    <SparkleIcon size={18} />
+                    {t("use_detected_rom", {
+                      defaultValue: "Utiliser ROM détectée",
+                    })}
+                  </Button>
+                )}
+
+              {rom.state?.handlesRom && (
+                <Button
+                  variant="rounded"
+                  focusId="bp-recomp-action-pick-rom"
+                  disabled={install.isBusy}
+                  onClick={() => void handlePickRom()}
+                >
+                  <FolderOpenIcon size={18} />
+                  {rom.state.romPath
+                    ? t("change_rom", { defaultValue: "Changer ROM" })
+                    : t("choose_rom", { defaultValue: "Choisir ROM" })}
+                </Button>
+              )}
 
               <Button
                 variant="rounded"

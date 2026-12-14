@@ -7,7 +7,12 @@ import i18next from "i18next";
 import { defaultDownloadsPath } from "@main/constants";
 import { db, gamesSublevel, levelKeys } from "@main/level";
 import { patchUserProfile } from "../profile/update-profile";
-import { DownloadManager, ScreenshotInputService, Wine } from "@main/services";
+import {
+  DownloadManager,
+  GameQuitHotkeyService,
+  ScreenshotInputService,
+  Wine,
+} from "@main/services";
 import { resetSouvenirsVisibilityMirror } from "@main/services/souvenir-visibility-mirror";
 import { WindowManager } from "@main/services/window-manager";
 import { AchievementWatcherManager } from "@main/services/achievements/achievement-watcher-manager";
@@ -236,6 +241,7 @@ const updateUserPreferences = async (
 
   Wine.syncUserPreferences(updatedPreferences);
   ScreenshotInputService.syncUserPreferences(updatedPreferences);
+  GameQuitHotkeyService.syncUserPreferences(updatedPreferences);
 
   await updateEmulatorAchievementTracking(preferences, updatedPreferences);
   await unlinkRetroAchievementsEmulatorAccount(preferences);

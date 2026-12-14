@@ -8,7 +8,7 @@ export const WINDOWS_GAME_DIRECTORIES = [
   String.raw`D:\Games`,
 ];
 
-const WINDOWS_DRIVE_GAME_FOLDERS = ["Games", "GOG Games"];
+const WINDOWS_DRIVE_GAME_FOLDERS = ["Games", "GOG Games", "XboxGames"];
 
 const WINE_DRIVE_C_GAME_FOLDERS = [
   "",
