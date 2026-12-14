@@ -77,6 +77,7 @@ Une fois le job `release` terminé en vert (environ 10–20 minutes), passer à 
      ```
 
    - **Set as a pre-release** (optionnel) : cocher si vous voulez la marquer en test avant de passer en release finale, ou laisser décoché pour activer la mise à jour automatique (`latest.yml`).
+
 4. Vérifier la section **Assets** (les `.exe`, `.dmg`, `.AppImage`, `.deb`, `.yml`, etc.).
 5. Cliquer sur **Publish release**.
 

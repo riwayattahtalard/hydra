@@ -48,7 +48,9 @@
     color: globals.$muted-color;
     cursor: pointer;
     text-align: left;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease;
 
     &--selected {
       border-color: globals.$brand-teal;
