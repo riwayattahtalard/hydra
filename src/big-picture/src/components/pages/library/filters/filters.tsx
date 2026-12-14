@@ -144,6 +144,14 @@ export function LibraryFilters({
         label: t("library_tab_moderns", { count: counts.moderns }),
       },
       {
+        id: getLibraryFiltersTabFocusId("recompilations"),
+        value: "recompilations",
+        label: t("library_tab_recompilations", {
+          count: counts.recompilations,
+          defaultValue: "Recompilations ({{count}})",
+        }),
+      },
+      {
         id: getLibraryFiltersTabFocusId("classics"),
         value: "classics",
         label: t("library_tab_classics", { count: counts.classics }),

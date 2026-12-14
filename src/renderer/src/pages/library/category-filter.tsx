@@ -1,4 +1,5 @@
 import { StackIcon, DeviceDesktopIcon } from "@primer/octicons-react";
+import { Cpu } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import "./category-filter.scss";
 
@@ -71,6 +72,11 @@ export function CategoryFilter({
       value: "pc",
       label: t("category_pc"),
       icon: <DeviceDesktopIcon size={14} />,
+    },
+    {
+      value: "recompilations",
+      label: t("category_recompilations", { defaultValue: "Recompilations" }),
+      icon: <Cpu size={14} />,
     },
     {
       value: "classics",

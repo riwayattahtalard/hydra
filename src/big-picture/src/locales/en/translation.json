@@ -825,6 +825,7 @@
     "steamgriddb_artwork_reset": "Artwork reset to default",
     "library_tab_all": "All ({{count}})",
     "library_tab_moderns": "Moderns ({{count}})",
+    "library_tab_recompilations": "Recompilations ({{count}})",
     "library_tab_classics": "Classics ({{count}})",
     "library_tab_favorites": "Favorites ({{count}})",
     "library_tab_completed": "Completed ({{count}})",

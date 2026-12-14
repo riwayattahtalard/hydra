@@ -1,9 +1,13 @@
 import type { LibraryGame } from "@types";
-import { getDisplayedPlayTimeInMilliseconds } from "@shared";
+import {
+  getDisplayedPlayTimeInMilliseconds,
+  isRecompilationGame,
+} from "@shared";
 
 export const BUILTIN_LIBRARY_TABS = [
   "all",
   "moderns",
+  "recompilations",
   "classics",
   "favorites",
   "completed",
@@ -40,6 +44,7 @@ export const LIBRARY_TAB_STORAGE_KEY = "hydra:big-picture:library-tab";
 export interface LibraryFilterCounts {
   all: number;
   moderns: number;
+  recompilations: number;
   classics: number;
   favorites: number;
   completed: number;
@@ -130,8 +135,14 @@ export function filterLibraryByTab(
     return library.filter((game) => game.shop !== "launchbox");
   }
 
+  if (selectedTab === "recompilations") {
+    return library.filter(isRecompilationGame);
+  }
+
   if (selectedTab === "classics") {
-    return library.filter((game) => game.shop === "launchbox");
+    return library.filter(
+      (game) => game.shop === "launchbox" && !isRecompilationGame(game)
+    );
   }
 
   if (selectedTab === "favorites") {
@@ -157,7 +168,10 @@ export function getLibraryFilterCounts(
   return {
     all: library.length,
     moderns: library.filter((game) => game.shop !== "launchbox").length,
-    classics: library.filter((game) => game.shop === "launchbox").length,
+    recompilations: library.filter(isRecompilationGame).length,
+    classics: library.filter(
+      (game) => game.shop === "launchbox" && !isRecompilationGame(game)
+    ).length,
     favorites: library.filter((game) => game.favorite).length,
     completed: library.filter(isCompletedGame).length,
   };

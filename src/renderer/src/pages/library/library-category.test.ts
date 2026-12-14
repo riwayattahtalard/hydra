@@ -81,17 +81,29 @@ describe("Library categories", () => {
       ["group"]
     );
   });
-  it("splits PC and classics games", () => {
-    assert.deepEqual(ids(filterLibraryGamesByCategory(games, "pc")), [
+  it("splits PC, recompilations and classics games", () => {
+    const recompGame = {
+      id: "recomp-1",
+      shop: "launchbox",
+      objectId: "ext_mkw-recomp",
+      platform: "PC Recompilation",
+    };
+    const allGames = [...games, recompGame];
+
+    assert.deepEqual(ids(filterLibraryGamesByCategory(allGames, "pc")), [
       "steam-import",
       "steam-local",
       "custom",
     ]);
-    assert.deepEqual(ids(filterLibraryGamesByCategory(games, "classics")), [
+    assert.deepEqual(
+      ids(filterLibraryGamesByCategory(allGames, "recompilations")),
+      ["recomp-1"]
+    );
+    assert.deepEqual(ids(filterLibraryGamesByCategory(allGames, "classics")), [
       "snes",
       "n64",
     ]);
-    assert.equal(filterLibraryGamesByCategory(games, "all"), games);
+    assert.equal(filterLibraryGamesByCategory(allGames, "all"), allGames);
   });
 
   it("migrates the removed Steam Library category to PC with the Steam library", () => {

@@ -101,14 +101,31 @@ const getCatalogFileNames = () => {
   return fileNames;
 };
 
+const SKIPPED_SCAN_SUBFOLDERS = new Set([
+  "rom",
+  "roms",
+  "bios",
+  "emulators",
+  "hydra",
+  "$recycle.bin",
+  "system volume information",
+]);
+
+const RECOMP_DIR_MARKERS = new Set([
+  ".hydra-recomp.json",
+  "recomplauncher.json",
+]);
+
 const listGameFiles = async (
   root: string,
-  signal: CancelSignal
+  signal: CancelSignal,
+  excludedFolders: Set<string>
 ): Promise<string[]> => {
   const relativeFilePaths: string[] = [];
 
   const walk = async (current: string) => {
     if (signal.cancelled) return;
+    if (excludedFolders.has(normalizePath(current))) return;
 
     const entries = await fs.promises
       .readdir(current, { withFileTypes: true })
@@ -120,11 +137,29 @@ const listGameFiles = async (
         return [] as fs.Dirent[];
       });
 
+    if (
+      entries.some(
+        (entry) =>
+          entry.isFile() && RECOMP_DIR_MARKERS.has(entry.name.toLowerCase())
+      )
+    ) {
+      return;
+    }
+
     for (const entry of entries) {
       const entryPath = path.join(current, entry.name);
 
       if (entry.isDirectory()) {
-        if (!isRedistributableDirectory(entry.name)) await walk(entryPath);
+        const lowerName = entry.name.toLowerCase();
+        if (
+          lowerName.startsWith(".") ||
+          SKIPPED_SCAN_SUBFOLDERS.has(lowerName) ||
+          isRedistributableDirectory(entry.name) ||
+          excludedFolders.has(normalizePath(entryPath))
+        ) {
+          continue;
+        }
+        await walk(entryPath);
         continue;
       }
 
@@ -146,9 +181,14 @@ const listGameFiles = async (
 const scanDirectory = async (
   directory: string,
   catalogFileNames: Set<string>,
-  signal: CancelSignal
+  signal: CancelSignal,
+  excludedFolders: Set<string>
 ): Promise<ScannedDirectory> => {
-  const relativeFilePaths = await listGameFiles(directory, signal);
+  const relativeFilePaths = await listGameFiles(
+    directory,
+    signal,
+    excludedFolders
+  );
   const pathsByFileName = new Map<string, string[]>();
 
   for (const relativeFilePath of relativeFilePaths) {
@@ -263,7 +303,8 @@ const resolveScanRoots = async (directories: string[]) => {
 const scanDirectories = async (
   directories: string[],
   catalogFileNames: Set<string>,
-  signal: CancelSignal
+  signal: CancelSignal,
+  excludedFolders: Set<string>
 ): Promise<ScannedDirectory[]> => {
   const scannedDirectories: ScannedDirectory[] = [];
 
@@ -271,7 +312,7 @@ const scanDirectories = async (
     if (signal.cancelled) break;
 
     scannedDirectories.push(
-      await scanDirectory(root, catalogFileNames, signal)
+      await scanDirectory(root, catalogFileNames, signal, excludedFolders)
     );
   }
 
@@ -1114,6 +1155,7 @@ const collectSteamGamesToAdd = (
 const scanAndAdoptRecompilations = async (
   recompDirectories: string[],
   claimedPaths: Set<string>,
+  excludedFolders: Set<string>,
   addGamesToLibrary: boolean,
   signal: CancelSignal
 ): Promise<{ linkedRecomps: FoundGame[]; addedRecomps: FoundGame[] }> => {
@@ -1134,13 +1176,17 @@ const scanAndAdoptRecompilations = async (
     if (signal.cancelled) break;
     if (!recomp.executablePath) continue;
 
+    // Exclude detected recomp folders & executables from PC GameExecutables matching
+    // so ports like mkw.exe never collide with unrelated Steam titles (e.g. Medieval Kingdom Wars).
     const normalizedExec = normalizePath(recomp.executablePath);
+    excludedFolders.add(normalizePath(recomp.folderPath));
     if (claimedPaths.has(normalizedExec)) continue;
 
     const key = levelKeys.game("launchbox", recomp.objectId);
     const existingGame = await gamesSublevel.get(key).catch(() => undefined);
 
     if (recomp.alreadyInstalled && existingGame && !existingGame.isDeleted) {
+      claimedPaths.add(normalizedExec);
       if (!existingGame.executablePath) {
         const result = await adoptRecompilation({
           objectId: recomp.objectId,
@@ -1153,7 +1199,6 @@ const scanAndAdoptRecompilations = async (
         }).catch(() => ({ ok: false as const }));
 
         if (result.ok) {
-          claimedPaths.add(normalizedExec);
           linkedRecomps.push({
             title: existingGame.title || recomp.name,
             executablePath: recomp.executablePath,
@@ -1165,7 +1210,10 @@ const scanAndAdoptRecompilations = async (
     }
 
     const shouldAdopt = addGamesToLibrary || existingGame != null;
-    if (!shouldAdopt) continue;
+    if (!shouldAdopt) {
+      claimedPaths.add(normalizedExec);
+      continue;
+    }
 
     const result = await adoptRecompilation({
       objectId: recomp.objectId,
@@ -1214,17 +1262,38 @@ const runScan = async (
   const steamExecutables = installedSteamGames.executables;
 
   const games = await loadLibraryGames();
-
-  const scannedDirectories = hasExecutableCatalog
-    ? await scanDirectories(directories, getCatalogFileNames(), signal)
-    : [];
-  logScannedDirectories(scannedDirectories);
-
   const claimedPaths = new Set(
     games.flatMap(({ game }) =>
       game.executablePath ? [normalizePath(game.executablePath)] : []
     )
   );
+  const excludedFolders = new Set<string>();
+
+  // Scan Recompilations first so their folders & executables are excluded from Steam/PC false positives.
+  const recompDefaultDirs = includeDefaultDirectories
+    ? await getDefaultRecompLauncherDirs()
+    : [];
+  const recompDirectories = [
+    ...new Set([...recompDefaultDirs, ...directories]),
+  ];
+  const { linkedRecomps, addedRecomps } = await scanAndAdoptRecompilations(
+    recompDirectories,
+    claimedPaths,
+    excludedFolders,
+    addGamesToLibrary,
+    signal
+  );
+
+  const scannedDirectories = hasExecutableCatalog
+    ? await scanDirectories(
+        directories,
+        getCatalogFileNames(),
+        signal,
+        excludedFolders
+      )
+    : [];
+  logScannedDirectories(scannedDirectories);
+
   const gamesToScan = games.filter(({ game }) => !game.executablePath);
   const linkedPcGames = hasExecutableCatalog
     ? await linkLibraryGames(
@@ -1266,19 +1335,6 @@ const runScan = async (
       : await addGamesOutsideLibrary(
           new Map([...steamPathByObjectId, ...outsideLibrary.pathByObjectId])
         );
-
-  const recompDefaultDirs = includeDefaultDirectories
-    ? await getDefaultRecompLauncherDirs()
-    : [];
-  const recompDirectories = [
-    ...new Set([...recompDefaultDirs, ...directories]),
-  ];
-  const { linkedRecomps, addedRecomps } = await scanAndAdoptRecompilations(
-    recompDirectories,
-    claimedPaths,
-    addGamesToLibrary,
-    signal
-  );
 
   if (
     !hasExecutableCatalog &&

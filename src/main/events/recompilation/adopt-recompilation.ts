@@ -359,11 +359,14 @@ export const getDefaultRecompLauncherDirs = async (): Promise<string[]> => {
     candidates.push(
       path.join(systemDrive, "Games"),
       path.join(systemDrive, "Games", "RecompLauncher"),
+      path.join(systemDrive, "Recomp Library"),
       String.raw`D:\Games`,
       String.raw`D:\Games\RecompLauncher`,
+      String.raw`D:\Recomp Library`,
       path.join(home, "Games"),
       path.join(home, "Games", "RecompLauncher"),
       path.join(home, "RecompLauncher"),
+      path.join(home, "Recomp Library"),
       path.join(localAppData, "RecompLauncher", "games"),
       path.join(localAppData, "com.recomplauncher.app", "games"),
       path.join(appData, "RecompLauncher", "games")
@@ -378,7 +381,8 @@ export const getDefaultRecompLauncherDirs = async (): Promise<string[]> => {
       path.join(appSupport, "com.recomplauncher.app", "games"),
       path.join(appSupport, "RecompLauncher", "games"),
       path.join(home, "Games", "RecompLauncher"),
-      path.join(home, "Games")
+      path.join(home, "Games"),
+      path.join(home, "Recomp Library")
     );
   } else {
     const xdgData =
@@ -394,7 +398,8 @@ export const getDefaultRecompLauncherDirs = async (): Promise<string[]> => {
       path.join(xdgData, "com.recomplauncher.app", "games"),
       path.join(xdgData, "RecompLauncher", "games"),
       path.join(home, "Games", "RecompLauncher"),
-      path.join(home, "Games")
+      path.join(home, "Games"),
+      path.join(home, "Recomp Library")
     );
   }
 

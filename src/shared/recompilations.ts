@@ -102,6 +102,24 @@ export const EXTENDED_RECOMP_OBJECT_PREFIX = "ext_";
 export const isExtendedRecompilationObjectId = (objectId: string) =>
   objectId.startsWith(EXTENDED_RECOMP_OBJECT_PREFIX);
 
+export interface RecompilationGameCandidate {
+  shop?: string | null;
+  objectId?: string | null;
+  platform?: string | null;
+  discs?: Array<{ recompilationSlug?: string | null }> | null;
+}
+
+export const isRecompilationGame = (
+  game: RecompilationGameCandidate | null | undefined
+): boolean => {
+  if (!game || game.shop !== "launchbox") return false;
+  if (game.objectId && isExtendedRecompilationObjectId(game.objectId)) {
+    return true;
+  }
+  if (game.platform === "PC Recompilation") return true;
+  return Boolean(game.discs?.some((disc) => Boolean(disc.recompilationSlug)));
+};
+
 export const toExtendedRecompilationObjectId = (slug: string) =>
   `${EXTENDED_RECOMP_OBJECT_PREFIX}${slug}`;
 

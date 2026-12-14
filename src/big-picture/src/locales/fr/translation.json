@@ -810,6 +810,7 @@
     "steamgriddb_artwork_reset": "Illustration réinitialisée par défaut",
     "library_tab_all": "Tous ({{count}})",
     "library_tab_moderns": "Modernes ({{count}})",
+    "library_tab_recompilations": "Recompilations ({{count}})",
     "library_tab_classics": "Classiques ({{count}})",
     "library_tab_favorites": "Favoris ({{count}})",
     "library_tab_completed": "Terminés ({{count}})",

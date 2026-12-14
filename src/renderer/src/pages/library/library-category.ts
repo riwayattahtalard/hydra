@@ -1,10 +1,13 @@
-export type LibraryCategory = "all" | "pc" | "classics";
+import { isRecompilationGame } from "../../../../shared/recompilations.js";
+
+export type LibraryCategory = "all" | "pc" | "recompilations" | "classics";
 
 export type LibrarySource = "hydra" | "steam" | "epic";
 
 export const LIBRARY_CATEGORIES: readonly LibraryCategory[] = [
   "all",
   "pc",
+  "recompilations",
   "classics",
 ];
 
@@ -18,6 +21,9 @@ export const LEGACY_STEAM_LIBRARY_CATEGORY = "steam_library";
 
 export interface LibraryCategoryGame {
   shop: string;
+  objectId?: string;
+  platform?: string | null;
+  discs?: Array<{ recompilationSlug?: string | null }>;
   isDeleted?: boolean;
   hasActiveSteamImport?: boolean;
   hasActiveEpicImport?: boolean;
@@ -102,6 +108,12 @@ export const isSteamLibraryGame = (game: LibraryCategoryGame) =>
 export const isClassicsGame = (game: LibraryCategoryGame) =>
   game.shop === "launchbox";
 
+export const isRecompilationLibraryGame = (
+  game: LibraryCategoryGame
+): boolean =>
+  isRecompilationGame(game) ||
+  Boolean(game.members?.some((member) => isRecompilationGame(member)));
+
 export const getLibraryGameSource = (
   game: LibraryCategoryGame
 ): LibrarySource =>
@@ -148,7 +160,9 @@ export const categoryShowsSources = (category: LibraryCategory) =>
   category === "all" || category === "pc";
 
 export const categoryShowsPlatforms = (category: LibraryCategory) =>
-  category === "all" || category === "classics";
+  category === "all" ||
+  category === "recompilations" ||
+  category === "classics";
 
 export const filterLibraryGamesByCategory = <T extends LibraryCategoryGame>(
   games: T[],
@@ -158,8 +172,14 @@ export const filterLibraryGamesByCategory = <T extends LibraryCategoryGame>(
     return games.filter((game) => !isClassicsGame(game));
   }
 
+  if (category === "recompilations") {
+    return games.filter(isRecompilationLibraryGame);
+  }
+
   if (category === "classics") {
-    return games.filter(isClassicsGame);
+    return games.filter(
+      (game) => isClassicsGame(game) && !isRecompilationLibraryGame(game)
+    );
   }
 
   return games;
@@ -201,7 +221,7 @@ export const filterLibraryGames = <T extends LibraryFilterGame>(
 export const getProfileLibraryFilter = (
   platform: LibraryCategory
 ): ProfileLibraryFilter => {
-  if (platform === "classics") {
+  if (platform === "classics" || platform === "recompilations") {
     return { shops: ["launchbox"] };
   }
 
