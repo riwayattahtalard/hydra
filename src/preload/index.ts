@@ -2732,6 +2732,12 @@ contextBridge.exposeInMainWorld("electron", {
   closeGameLauncherWindow: () => ipcRenderer.invoke("closeGameLauncherWindow"),
   openMainWindow: () => ipcRenderer.invoke("openMainWindow"),
   isMainWindowOpen: () => ipcRenderer.invoke("isMainWindowOpen"),
+  getWindowDisplayInfo: () =>
+    ipcRenderer.invoke("getWindowDisplayInfo") as Promise<{
+      internal: boolean;
+      widthPx: number;
+      heightPx: number;
+    }>,
 
   /* LevelDB Generic CRUD */
   leveldb: {

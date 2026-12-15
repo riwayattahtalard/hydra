@@ -1,3 +1,4 @@
+import type { ResourceKey } from "i18next";
 import en from "./en/translation.json";
 import ptPT from "./pt-PT/translation.json";
 import ptBR from "./pt-BR/translation.json";
@@ -34,7 +35,13 @@ import vi from "./vi/translation.json";
 import ja from "./ja/translation.json";
 import sl from "./sl/translation.json";
 
-export default {
+// Annotated so declaration emit doesn't inline every translation file.
+type LocaleResources = {
+  language_name: string;
+  [namespace: string]: ResourceKey;
+};
+
+const resources: Record<string, LocaleResources> = {
   "pt-BR": ptBR,
   "pt-PT": ptPT,
   en,
@@ -71,3 +78,5 @@ export default {
   ja,
   sl,
 };
+
+export default resources;

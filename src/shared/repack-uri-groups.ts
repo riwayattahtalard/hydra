@@ -20,7 +20,7 @@ const MULTIPART_FEATURE_URI_PREFIXES = [
   "https://filekeeper.net/",
 ];
 
-interface UriGroupRepack {
+export interface UriGroupRepack {
   uris: string[];
   uriGroups?: string[][];
 }

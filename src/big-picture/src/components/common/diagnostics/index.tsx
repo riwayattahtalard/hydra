@@ -427,6 +427,21 @@ function getConnectedGamepadsLabel(
     .join(" · ");
 }
 
+/** Pads the browser reports that the gamepad service ignores (Ally HID shadow). */
+function getIgnoredGamepadsLabel(
+  connectedGamepads: Array<{ index: number }>,
+  rawGamepads: RawGamepadDebug[]
+) {
+  const ignored = rawGamepads.filter(
+    (raw) => !connectedGamepads.some((gamepad) => gamepad.index === raw.index)
+  );
+  if (ignored.length === 0) return "None";
+
+  return ignored
+    .map((raw) => `#${raw.index}: ${raw.mapping} ${raw.id}`)
+    .join(" · ");
+}
+
 function Section({
   title,
   children,
@@ -1242,6 +1257,10 @@ function NavigationDiagnosticsPanel() {
         <Row
           label="pads"
           value={getConnectedGamepadsLabel(connectedGamepads, rawGamepads)}
+        />
+        <Row
+          label="ignoredPads"
+          value={getIgnoredGamepadsLabel(connectedGamepads, rawGamepads)}
         />
         <Row
           label="pressedButtons"

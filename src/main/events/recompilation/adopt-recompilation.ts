@@ -41,6 +41,10 @@ import {
   saveRecompilationInstallDirectory,
 } from "./recompilation-paths";
 import { getRecompilationExecutableOverride } from "./recompilation-rom";
+import {
+  readRecompLauncherLibraries,
+  type RecompLauncherKnownInstall,
+} from "./recomp-launcher-library";
 
 const SHOP = "launchbox";
 
@@ -387,7 +391,7 @@ const readConfiguredRecompLauncherDirs = async (
   return discovered;
 };
 
-export const getDefaultRecompLauncherDirs = async (): Promise<string[]> => {
+const getRecompLauncherLocations = () => {
   const home = os.homedir();
   const candidates: string[] = [];
   const configRoots: string[] = [];
@@ -431,6 +435,7 @@ export const getDefaultRecompLauncherDirs = async (): Promise<string[]> => {
       path.join(appSupport, "com.recomplauncher.app", "games"),
       path.join(appSupport, "RecompLauncher", "games"),
       path.join(home, "Games", "RecompLauncher"),
+      path.join(home, "Games", "Recomp Library"),
       path.join(home, "Games"),
       path.join(home, "Recomp Library")
     );
@@ -448,14 +453,30 @@ export const getDefaultRecompLauncherDirs = async (): Promise<string[]> => {
       path.join(xdgData, "com.recomplauncher.app", "games"),
       path.join(xdgData, "RecompLauncher", "games"),
       path.join(home, "Games", "RecompLauncher"),
+      path.join(home, "Games", "Recomp Library"),
       path.join(home, "Games"),
       path.join(home, "Recomp Library")
     );
   }
 
+  return { candidates, configRoots };
+};
+
+/** The games RecompLauncher itself lists in its library.json. */
+export const getRecompLauncherKnownInstalls = async () =>
+  (await readRecompLauncherLibraries(getRecompLauncherLocations().configRoots))
+    .installs;
+
+export const getDefaultRecompLauncherDirs = async (): Promise<string[]> => {
+  const { candidates, configRoots } = getRecompLauncherLocations();
   const configured = await readConfiguredRecompLauncherDirs(configRoots);
+  const { libraryDirs } = await readRecompLauncherLibraries(configRoots);
   return [
-    ...new Set([...configured, ...candidates].map((dir) => path.resolve(dir))),
+    ...new Set(
+      [...libraryDirs, ...configured, ...candidates].map((dir) =>
+        path.resolve(dir)
+      )
+    ),
   ];
 };
 
@@ -521,10 +542,15 @@ const readFolderMetadataHints = async (
 };
 
 export const scanRecompLauncherDirectories = async (
-  directories: string[]
+  directories: string[],
+  knownInstalls: RecompLauncherKnownInstall[] = []
 ): Promise<RecompLauncherLibraryScanItem[]> => {
   const dirsToScan = [...new Set(directories.map((dir) => path.resolve(dir)))];
-  if (dirsToScan.length === 0) return [];
+  if (dirsToScan.length === 0 && knownInstalls.length === 0) return [];
+  logger.info("[recomp-scan] scanning", {
+    dirsToScan,
+    knownInstalls: knownInstalls.length,
+  });
 
   const catalog = await recompCatalogService.getCatalog();
   const matchIndex = buildRecompMatchIndex(catalog.items);
@@ -535,19 +561,37 @@ export const scanRecompLauncherDirectories = async (
 
   const inspectCandidateFolder = async (
     folderPath: string,
-    folderName: string
+    folderName: string,
+    known?: RecompLauncherKnownInstall
   ) => {
     const normalizedFolder = folderPath.toLowerCase();
     if (seenFolders.has(normalizedFolder)) return;
 
     const folderMarker = await readInstallMarker(folderPath);
     const hints = await readFolderMetadataHints(folderPath);
+    if (known) {
+      hints.ids.unshift(known.id);
+      hints.names.unshift(...known.names);
+    }
     if (folderMarker?.slug) {
       hints.ids.unshift(folderMarker.slug);
     }
 
     const matched = matchRecompCatalogEntry(folderName, hints, matchIndex);
-    if (!matched || seenSlugs.has(matched.slug)) return;
+    if (!matched) {
+      logger.info("[recomp-scan] no catalog match", {
+        folderPath,
+        hints,
+      });
+      return;
+    }
+    if (seenSlugs.has(matched.slug)) {
+      logger.info("[recomp-scan] slug already found in another folder", {
+        folderPath,
+        slug: matched.slug,
+      });
+      return;
+    }
 
     const manifest = await readRecompLauncherManifest(folderPath);
     const override =
@@ -562,9 +606,22 @@ export const scanRecompLauncherDirectories = async (
     const executablePath = await findRecompilationExecutable(
       folderPath,
       matched.name,
-      markerExecutable ?? override ?? null
+      markerExecutable ?? known?.executable ?? override ?? null
     ).catch(() => null);
-    if (!executablePath) return;
+    if (!executablePath) {
+      logger.info("[recomp-scan] matched but no executable", {
+        folderPath,
+        slug: matched.slug,
+        markerExecutable,
+        override,
+      });
+      return;
+    }
+    logger.info("[recomp-scan] detected", {
+      folderPath,
+      slug: matched.slug,
+      executablePath,
+    });
 
     seenFolders.add(normalizedFolder);
     seenSlugs.add(matched.slug);
@@ -588,6 +645,13 @@ export const scanRecompLauncherDirectories = async (
       alreadyInstalled: existingMarker?.slug === matched.slug,
     });
   };
+
+  // RecompLauncher's own list is exact, so it goes before any guessing.
+  for (const known of knownInstalls) {
+    const folderPath = path.resolve(known.folderPath);
+    if (!fs.existsSync(folderPath)) continue;
+    await inspectCandidateFolder(folderPath, path.basename(folderPath), known);
+  }
 
   for (const baseDir of dirsToScan) {
     const entries = await fs.promises
@@ -624,11 +688,14 @@ export const scanRecompLauncherDirectories = async (
 export const scanRecompLauncherInstalls = async (
   customFolder?: string | null
 ): Promise<RecompLauncherLibraryScanItem[]> => {
-  const dirsToScan = customFolder
-    ? [path.resolve(customFolder)]
-    : await getDefaultRecompLauncherDirs();
+  if (customFolder) {
+    return scanRecompLauncherDirectories([path.resolve(customFolder)]);
+  }
 
-  return scanRecompLauncherDirectories(dirsToScan);
+  return scanRecompLauncherDirectories(
+    await getDefaultRecompLauncherDirs(),
+    await getRecompLauncherKnownInstalls()
+  );
 };
 
 registerEvent("adoptRecompilation", (_event, input: unknown) =>

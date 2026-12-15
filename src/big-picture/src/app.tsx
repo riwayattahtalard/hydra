@@ -274,21 +274,38 @@ export default function App() {
 
   useEffect(() => {
     const mode = userPreferences?.bigPictureDisplayMode ?? "auto";
-    const applyMode = () => {
-      const resolved =
-        mode === "auto"
-          ? globalThis.window.innerWidth >= 2400 &&
-            globalThis.window.innerHeight >= 1300
-            ? "tv"
-            : "handheld"
-          : mode;
+    let disposed = false;
+    const applyMode = async () => {
+      if (mode !== "auto") {
+        document.documentElement.dataset.bpDisplayMode = mode;
+        return;
+      }
+      // A handheld's own panel (ROG Ally) is "internal"; anything else is a
+      // TV or monitor. Physical pixels keep a scaled 4K TV from reading as small.
+      const display = await globalThis.window.electron
+        .getWindowDisplayInfo()
+        .catch(() => null);
+      if (disposed) return;
+      const resolved = display
+        ? display.internal
+          ? "handheld"
+          : "tv"
+        : globalThis.window.innerWidth * globalThis.window.devicePixelRatio >=
+              2400 &&
+            globalThis.window.innerHeight *
+              globalThis.window.devicePixelRatio >=
+              1300
+          ? "tv"
+          : "handheld";
       document.documentElement.dataset.bpDisplayMode = resolved;
     };
 
-    applyMode();
-    globalThis.window.addEventListener("resize", applyMode);
+    const onResize = () => void applyMode();
+    onResize();
+    globalThis.window.addEventListener("resize", onResize);
     return () => {
-      globalThis.window.removeEventListener("resize", applyMode);
+      disposed = true;
+      globalThis.window.removeEventListener("resize", onResize);
       delete document.documentElement.dataset.bpDisplayMode;
     };
   }, [userPreferences?.bigPictureDisplayMode]);

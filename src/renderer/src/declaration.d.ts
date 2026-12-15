@@ -1728,6 +1728,11 @@ declare global {
     closeGameLauncherWindow: () => Promise<void>;
     openMainWindow: () => Promise<void>;
     isMainWindowOpen: () => Promise<boolean>;
+    getWindowDisplayInfo: () => Promise<{
+      internal: boolean;
+      widthPx: number;
+      heightPx: number;
+    }>;
 
     /* Main Window Controls */
     minimizeMainWindow: () => Promise<void>;
