@@ -18,15 +18,16 @@ import {
 } from "./retroarch-save-config.js";
 
 describe("RetroArch save layout", () => {
-  const configPath = path.join(
+  // path.resolve keeps these absolute on Windows too (C:\home\user).
+  const configPath = path.resolve(
     path.sep,
     "home",
     "user",
     "retroarch",
     "retroarch.cfg"
   );
-  const romPath = path.join(path.sep, "roms", "gba", "Metroid.gba");
-  const homeDir = path.join(path.sep, "home", "user");
+  const romPath = path.resolve(path.sep, "roms", "gba", "Metroid.gba");
+  const homeDir = path.resolve(path.sep, "home", "user");
 
   it("reads quoted values and ignores comments", () => {
     assert.deepEqual(

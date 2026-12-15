@@ -206,7 +206,8 @@ describe("emulator restore batch", () => {
         assert.deepEqual(safePlan.deferred, []);
         assert.equal(safePlan.actions.length, 3);
         assert.deepEqual(
-          safePlan.actions.map((action) => action.targetPath),
+          // The native planner may build Windows paths with forward slashes.
+          safePlan.actions.map((action) => path.normalize(action.targetPath)),
           [
             path.join(sample.location.saveDirectory!, "Super Mario World.srm"),
             path.join(
@@ -337,7 +338,11 @@ describe("emulator restore batch", () => {
 
   it(
     "keeps missing external roots and symlinked roots unavailable without changing Steam",
-    { skip: !existsSync(addonPath) && "native addon is not built" },
+    {
+      skip:
+        (!existsSync(addonPath) && "native addon is not built") ||
+        (process.platform === "win32" && "symlinks need admin rights"),
+    },
     async () => {
       const sample = await fixture();
       try {

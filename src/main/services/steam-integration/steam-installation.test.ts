@@ -142,15 +142,21 @@ test("matches only executables inside the exact Steam app installation", () => {
   }
 });
 
-test("derives the Steam Proton prefix from the app installation", () => {
-  assert.equal(
-    getSteamCompatibilityPrefixPath(
-      "/mnt/steam/steamapps/common/Portal 2",
-      "620"
-    ),
-    "/mnt/steam/steamapps/compatdata/620/pfx"
-  );
-});
+test(
+  "derives the Steam Proton prefix from the app installation",
+  {
+    skip: process.platform === "win32" && "Proton prefixes only exist on Linux",
+  },
+  () => {
+    assert.equal(
+      getSteamCompatibilityPrefixPath(
+        "/mnt/steam/steamapps/common/Portal 2",
+        "620"
+      ),
+      "/mnt/steam/steamapps/compatdata/620/pfx"
+    );
+  }
+);
 
 test("passes plain launch arguments through the Steam protocol", () => {
   assert.equal(buildSteamGameLaunchUrl("620"), "steam://rungameid/620");

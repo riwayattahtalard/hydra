@@ -329,25 +329,27 @@ export const expandManifestPlaceholder = (
 ) => {
   if (!/\{(config|local|install|data|cwd)\}/.test(value)) return value;
 
+  // Paths for the target platform: Linux and macOS keep forward slashes.
+  const paths = platform === "win32" ? path.win32 : path.posix;
   const home = os.homedir();
   const configDir =
     platform === "win32"
-      ? (process.env.APPDATA ?? path.join(home, "AppData", "Roaming"))
+      ? (process.env.APPDATA ?? paths.join(home, "AppData", "Roaming"))
       : platform === "darwin"
-        ? path.join(home, "Library", "Application Support")
-        : process.env.XDG_CONFIG_HOME || path.join(home, ".config");
+        ? paths.join(home, "Library", "Application Support")
+        : process.env.XDG_CONFIG_HOME || paths.join(home, ".config");
   const localDir =
     platform === "win32"
-      ? (process.env.LOCALAPPDATA ?? path.join(home, "AppData", "Local"))
+      ? (process.env.LOCALAPPDATA ?? paths.join(home, "AppData", "Local"))
       : platform === "darwin"
-        ? path.join(home, "Library", "Application Support")
-        : process.env.XDG_DATA_HOME || path.join(home, ".local", "share");
+        ? paths.join(home, "Library", "Application Support")
+        : process.env.XDG_DATA_HOME || paths.join(home, ".local", "share");
 
   const replaced = value
     .replace(/\{config\}/g, configDir)
     .replace(/\{local\}/g, localDir)
     .replace(/\{(install|data|cwd)\}/g, installDirectory);
   return replaced.includes("/") || replaced.includes("\\")
-    ? path.normalize(replaced)
+    ? paths.normalize(replaced)
     : replaced;
 };

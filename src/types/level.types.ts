@@ -3,6 +3,8 @@ import type { GameShop } from "./game.types";
 import type { DownloadStatus } from "./download.types";
 import type { ClassicsDisc } from "./emulator.types";
 import type {
+  AllyBackButtonConfig,
+  AllyBackButtonId,
   ScreenshotGamepadButton,
   ScreenshotHotkeyBinding,
 } from "./screenshot.types";
@@ -288,6 +290,9 @@ export interface UserPreferences {
   screenshotGamepadCombo?: ScreenshotGamepadButton[];
   /** ROG Ally M1/M2 back buttons take a screenshot in one press. */
   screenshotBackButtonsEnabled?: boolean;
+  allyBackButtons?: Partial<
+    Record<AllyBackButtonId, Partial<AllyBackButtonConfig>>
+  >;
   screenshotCaptureSoundEnabled?: boolean;
   screenshotToastEnabled?: boolean;
   screenshotDefaultVisibility?: ProfileVisibility;

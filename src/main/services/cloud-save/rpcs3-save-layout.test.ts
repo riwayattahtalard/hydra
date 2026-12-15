@@ -113,9 +113,10 @@ describe("RPCS3 save layout", () => {
     assert.equal(
       resolveRpcs3VfsHdd0(
         root,
-        `"$(EmulatorDir)": "${path.join(path.sep, "rpcs3", "portable")}/"\n"/dev_hdd0/": "$(EmulatorDir)hdd/"\n`
+        // RPCS3 writes vfs.yml paths with forward slashes, Windows included.
+        `"$(EmulatorDir)": "${path.join(path.sep, "rpcs3", "portable").replaceAll("\\", "/")}/"\n"/dev_hdd0/": "$(EmulatorDir)hdd/"\n`
       ),
-      path.join(path.sep, "rpcs3", "portable", "hdd")
+      path.resolve(path.sep, "rpcs3", "portable", "hdd")
     );
     assert.throws(
       () =>

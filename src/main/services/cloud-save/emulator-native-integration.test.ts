@@ -110,8 +110,9 @@ describe("emulator Cloud Save V2 native contract", () => {
           assert.deepEqual(restore.blocked, []);
           assert.deepEqual(restore.deferred, []);
           assert.equal(restore.actions.length, 1);
+          // The native planner may build Windows paths with forward slashes.
           assert.equal(
-            restore.actions[0].targetPath,
+            path.normalize(restore.actions[0].targetPath),
             path.join(root, scenario.target)
           );
         } finally {

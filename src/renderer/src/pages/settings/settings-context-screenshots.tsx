@@ -28,6 +28,7 @@ import type {
 
 import { SettingsScreenshotsHotkey } from "./settings-screenshots-hotkey";
 import { SettingsScreenshotsGamepad } from "./settings-screenshots-gamepad";
+import { SettingsAllyBackButtons } from "./settings-ally-back-buttons";
 
 import "./settings-context-screenshots.scss";
 
@@ -226,20 +227,11 @@ export function SettingsContextScreenshots() {
           onChange={handleGamepadComboChange}
         />
 
-        <CheckboxField
-          label={t("screenshots_back_buttons_enable")}
-          checked={form.backButtonsEnabled}
+        <SettingsAllyBackButtons
+          values={form}
           disabled={isCaptureDisabled}
-          onChange={() =>
-            savePreferences(
-              { backButtonsEnabled: !form.backButtonsEnabled },
-              { screenshotBackButtonsEnabled: !form.backButtonsEnabled }
-            )
-          }
+          onChange={savePreferences}
         />
-        <small className="settings-screenshots__hint">
-          {t("screenshots_back_buttons_hint")}
-        </small>
 
         <CheckboxField
           label={t("screenshots_capture_sound")}

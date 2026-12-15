@@ -65,28 +65,32 @@ describe("RPCS3 configuration root selection", () => {
       ]);
     }));
 
-  it("deduplicates symlinks and binds the selected root", async () =>
-    withFixture(async (root, executable) => {
-      const actual = path.join(root, "actual");
-      const alias = path.join(root, "alias");
-      await validRoot(actual, "00000002");
-      await fs.symlink(actual, alias);
-      const unique = await resolveRpcs3ConfigRootStatus(executable, null, [
-        actual,
-        alias,
-      ]);
-      assert.equal(unique.status.status, "ready");
-      assert.deepEqual(unique.status.candidates, [await fs.realpath(actual)]);
-      const selected = await resolveRpcs3ConfigRootStatus(
-        executable,
-        alias,
-        []
-      );
-      assert.equal(
-        selected.location?.homeRoot,
-        path.join(await fs.realpath(path.join(actual, "dev_hdd0")), "home")
-      );
-    }));
+  it(
+    "deduplicates symlinks and binds the selected root",
+    { skip: process.platform === "win32" /* symlinks need admin rights */ },
+    async () =>
+      withFixture(async (root, executable) => {
+        const actual = path.join(root, "actual");
+        const alias = path.join(root, "alias");
+        await validRoot(actual, "00000002");
+        await fs.symlink(actual, alias);
+        const unique = await resolveRpcs3ConfigRootStatus(executable, null, [
+          actual,
+          alias,
+        ]);
+        assert.equal(unique.status.status, "ready");
+        assert.deepEqual(unique.status.candidates, [await fs.realpath(actual)]);
+        const selected = await resolveRpcs3ConfigRootStatus(
+          executable,
+          alias,
+          []
+        );
+        assert.equal(
+          selected.location?.homeRoot,
+          path.join(await fs.realpath(path.join(actual, "dev_hdd0")), "home")
+        );
+      })
+  );
 
   it("never switches an invalid saved choice to another valid folder", async () =>
     withFixture(async (root, executable) => {

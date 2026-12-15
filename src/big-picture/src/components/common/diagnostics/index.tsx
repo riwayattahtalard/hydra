@@ -1,4 +1,7 @@
-import type { BigPictureDiagnosticsPosition } from "@types";
+import type {
+  AllyBackButtonsInfo,
+  BigPictureDiagnosticsPosition,
+} from "@types";
 import { useGamepad } from "../../../hooks/use-gamepad.hook";
 import { useUserPreferences } from "../../../hooks";
 import { useNavigationSnapshot } from "../../../stores/navigation.store";
@@ -974,8 +977,51 @@ function GamepadVisualizer({
   );
 }
 
+/** Polls the ROG Ally M1/M2 state from the main process. */
+function useAllyBackButtonsInfo() {
+  const [info, setInfo] = useState<AllyBackButtonsInfo | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = () => {
+      window.electron
+        .getAllyBackButtonsInfo()
+        .then((next) => {
+          if (!cancelled) setInfo(next);
+        })
+        .catch(() => undefined);
+    };
+    refresh();
+    const timer = setInterval(refresh, 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
+  return info;
+}
+
+function getAllyBackButtonsLabel(
+  info: AllyBackButtonsInfo | null,
+  now: number
+) {
+  if (!info) return "…";
+  if (!info.detected) return "Not detected";
+  const state = [
+    info.enabled ? "on" : "off",
+    info.listening ? "listening" : "idle (no game or Hydra focus)",
+    ...(["m1", "m2"] as const).map((id) => {
+      const button = info.buttons[id];
+      return `${id}=${button.key}:${button.shortPress}/${button.longPress}`;
+    }),
+  ].join(" · ");
+  if (!info.lastPress) return `${state} · no press yet`;
+  const seconds = Math.max(0, Math.round((now - info.lastPress.at) / 1000));
+  return `${state} · last ${info.lastPress.button} ${info.lastPress.press} → ${info.lastPress.action} (${seconds}s ago)`;
+}
+
 function NavigationDiagnosticsPanel() {
   const [now, setNow] = useState(Date.now());
+  const allyBackButtons = useAllyBackButtonsInfo();
   const {
     isButtonPressed,
     getButtonValue,
@@ -1261,6 +1307,10 @@ function NavigationDiagnosticsPanel() {
         <Row
           label="ignoredPads"
           value={getIgnoredGamepadsLabel(connectedGamepads, rawGamepads)}
+        />
+        <Row
+          label="allyBackButtons"
+          value={getAllyBackButtonsLabel(allyBackButtons, now)}
         />
         <Row
           label="pressedButtons"

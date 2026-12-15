@@ -1,5 +1,8 @@
 import { globalShortcut } from "electron";
 import type {
+  AllyBackButtonId,
+  AllyBackButtonPress,
+  AllyBackButtonsConfig,
   ScreenshotGamepadButton,
   ScreenshotHotkeyBinding,
   ScreenshotInputBackend,
@@ -9,7 +12,9 @@ import type {
   UserPreferences,
 } from "@types";
 import {
+  ALLY_BACK_BUTTON_KEY_SCAN_CODES,
   isSameScreenshotGamepadCombo,
+  normalizeAllyBackButtons,
   isSameScreenshotHotkey,
   normalizeScreenshotGamepadCombo,
   normalizeScreenshotHotkey,
@@ -22,6 +27,11 @@ import {
 } from "./game-running-state";
 import { logger } from "./logger";
 import {
+  getAllyBackButtonsInfo,
+  recordAllyBackButtonPress,
+  runAllyBackButtonAction,
+} from "./ally-back-buttons";
+import {
   NativeAddon,
   type ScreenshotInputNativeConfig,
   type ScreenshotInputNativeEvent,
@@ -31,6 +41,10 @@ import {
   isScreenshotsFeatureEnabled,
   onScreenshotsFeatureChange,
 } from "./screenshots/screenshot-feature";
+import {
+  isHydraWindowFocused,
+  onHydraWindowFocusChange,
+} from "./screenshots/hydra-window-focus";
 
 type ScreenshotTriggerListener = (source: ScreenshotTriggerSource) => void;
 type ScreenshotTriggerChannel = "input" | "deeplink";
@@ -47,6 +61,7 @@ export interface ScreenshotInputSettings {
   gamepadEnabled: boolean;
   gamepadCombo: ScreenshotGamepadButton[];
   backButtonsEnabled: boolean;
+  backButtons: AllyBackButtonsConfig;
 }
 
 const SCREENSHOT_INPUT_BACKENDS = new Set<ScreenshotInputBackend>([
@@ -75,6 +90,7 @@ export const getScreenshotInputSettings = (
     preferences?.screenshotGamepadCombo
   ),
   backButtonsEnabled: preferences?.screenshotBackButtonsEnabled ?? false,
+  backButtons: normalizeAllyBackButtons(preferences?.allyBackButtons),
 });
 
 export const toScreenshotInputNativeConfig = (
@@ -87,6 +103,10 @@ export const toScreenshotInputNativeConfig = (
   gamepadEnabled: settings.gamepadEnabled,
   gamepadButtons: [...settings.gamepadCombo],
   backButtonsEnabled: settings.backButtonsEnabled,
+  backButtonM1ScanCode:
+    ALLY_BACK_BUTTON_KEY_SCAN_CODES[settings.backButtons.m1.key] ?? undefined,
+  backButtonM2ScanCode:
+    ALLY_BACK_BUTTON_KEY_SCAN_CODES[settings.backButtons.m2.key] ?? undefined,
 });
 
 const toBackend = (value: string): ScreenshotInputBackend =>
@@ -154,6 +174,19 @@ const withPortalKeyboard = (
   keyboardError: undefined,
 });
 
+const BACK_BUTTON_SOURCE = /^back-button-(m1|m2)-(short|long)$/;
+
+const toBackButtonPress = (
+  source: string
+): { button: AllyBackButtonId; press: AllyBackButtonPress } | null => {
+  const match = BACK_BUTTON_SOURCE.exec(source);
+  if (!match) return null;
+  return {
+    button: match[1] as AllyBackButtonId,
+    press: match[2] as AllyBackButtonPress,
+  };
+};
+
 const isNativeTriggerSource = (
   source: string
 ): source is "keyboard" | "gamepad" =>
@@ -180,6 +213,7 @@ export class ScreenshotInputService {
   private static listening = false;
   private static sessionGeneration = 0;
   private static gamesRunning = false;
+  private static hydraFocused = false;
   private static featureEnabled = false;
   private static readonly lastTriggerAt = new Map<
     ScreenshotTriggerChannel,
@@ -195,6 +229,7 @@ export class ScreenshotInputService {
   > | null = null;
   private static unsubscribeGamesRunning: (() => void) | null = null;
   private static unsubscribeFeature: (() => void) | null = null;
+  private static unsubscribeHydraFocus: (() => void) | null = null;
 
   public static onTrigger(listener: ScreenshotTriggerListener) {
     this.listeners.add(listener);
@@ -219,8 +254,8 @@ export class ScreenshotInputService {
       });
       return false;
     }
-    if (!hasTrackedGamesRunning()) {
-      logger.debug("Screenshot trigger ignored: no tracked game running", {
+    if (!hasTrackedGamesRunning() && !isHydraWindowFocused()) {
+      logger.debug("Screenshot trigger ignored: no game or Hydra window", {
         source,
       });
       return false;
@@ -262,6 +297,9 @@ export class ScreenshotInputService {
       this.gamesRunning = hasTrackedGamesRunning();
       this.unsubscribeGamesRunning = onTrackedGamesRunningChange(() =>
         this.scheduleTrackedGamesRunningCheck()
+      );
+      this.unsubscribeHydraFocus = onHydraWindowFocusChange(() =>
+        this.handleHydraFocusChange()
       );
       this.unsubscribeFeature = onScreenshotsFeatureChange((enabled) =>
         this.applyFeatureFlag(enabled)
@@ -305,6 +343,8 @@ export class ScreenshotInputService {
     this.unsubscribeGamesRunning = null;
     this.unsubscribeFeature?.();
     this.unsubscribeFeature = null;
+    this.unsubscribeHydraFocus?.();
+    this.unsubscribeHydraFocus = null;
     this.stopListening();
   }
 
@@ -320,6 +360,13 @@ export class ScreenshotInputService {
     if (!this.pendingGamesRunningCheck) return;
     clearImmediate(this.pendingGamesRunningCheck);
     this.pendingGamesRunningCheck = null;
+  }
+
+  private static handleHydraFocusChange() {
+    const hydraFocused = isHydraWindowFocused();
+    if (hydraFocused === this.hydraFocused) return;
+    this.hydraFocused = hydraFocused;
+    this.reconcile(this.settings);
   }
 
   private static handleTrackedGamesRunningChange() {
@@ -352,7 +399,7 @@ export class ScreenshotInputService {
       !this.shuttingDown &&
       this.featureEnabled &&
       this.settings.enabled &&
-      this.gamesRunning
+      (this.gamesRunning || this.hydraFocused)
     );
   }
 
@@ -371,7 +418,9 @@ export class ScreenshotInputService {
 
     if (
       previous.gamepadEnabled !== this.settings.gamepadEnabled ||
-      previous.backButtonsEnabled !== this.settings.backButtonsEnabled
+      previous.backButtonsEnabled !== this.settings.backButtonsEnabled ||
+      previous.backButtons.m1.key !== this.settings.backButtons.m1.key ||
+      previous.backButtons.m2.key !== this.settings.backButtons.m2.key
     ) {
       this.stopListening();
       this.startListening();
@@ -523,7 +572,34 @@ export class ScreenshotInputService {
       source: event.source,
       backend: event.backend,
     });
+    const backButtonPress = toBackButtonPress(event.source);
+    if (backButtonPress) {
+      this.handleBackButtonPress(backButtonPress.button, backButtonPress.press);
+      return;
+    }
     if (isNativeTriggerSource(event.source)) this.trigger(event.source);
+  }
+
+  private static handleBackButtonPress(
+    button: AllyBackButtonId,
+    press: AllyBackButtonPress
+  ) {
+    const config = this.settings.backButtons[button];
+    const action = press === "short" ? config.shortPress : config.longPress;
+    recordAllyBackButtonPress(button, press, action);
+    if (action === "screenshot") {
+      this.trigger("gamepad");
+      return;
+    }
+    runAllyBackButtonAction(action);
+  }
+
+  public static getAllyBackButtonsInfo() {
+    return getAllyBackButtonsInfo({
+      enabled: this.settings.backButtonsEnabled,
+      buttons: this.settings.backButtons,
+      listening: this.listening && this.settings.backButtonsEnabled,
+    });
   }
 
   private static handleBackendStopped(event: ScreenshotInputNativeEvent) {

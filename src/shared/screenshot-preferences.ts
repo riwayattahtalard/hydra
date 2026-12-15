@@ -1,4 +1,5 @@
 import type {
+  AllyBackButtonsConfig,
   ProfileVisibility,
   ScreenshotGamepadButton,
   ScreenshotHotkeyBinding,
@@ -8,6 +9,7 @@ import {
   normalizeScreenshotGamepadCombo,
   normalizeScreenshotHotkey,
 } from "./screenshot-input";
+import { normalizeAllyBackButtons } from "./ally-back-buttons";
 
 export const SCREENSHOT_VISIBILITY_OPTIONS: ProfileVisibility[] = [
   "PUBLIC",
@@ -26,6 +28,7 @@ export interface ResolvedScreenshotPreferences {
   gamepadEnabled: boolean;
   gamepadCombo: ScreenshotGamepadButton[];
   backButtonsEnabled: boolean;
+  backButtons: AllyBackButtonsConfig;
   captureSoundEnabled: boolean;
   toastEnabled: boolean;
   defaultVisibility: ProfileVisibility;
@@ -43,6 +46,7 @@ export const resolveScreenshotPreferences = (
     preferences?.screenshotGamepadCombo
   ),
   backButtonsEnabled: preferences?.screenshotBackButtonsEnabled ?? false,
+  backButtons: normalizeAllyBackButtons(preferences?.allyBackButtons),
   captureSoundEnabled: preferences?.screenshotCaptureSoundEnabled ?? true,
   toastEnabled: preferences?.screenshotToastEnabled ?? true,
   defaultVisibility: preferences?.screenshotDefaultVisibility ?? "PUBLIC",

@@ -189,6 +189,57 @@ export interface ScreenshotHotkeyBinding {
   shift: boolean;
 }
 
+/** What a ROG Ally M1/M2 back-button press does while a game is open. */
+export type AllyBackButtonAction =
+  | "none"
+  | "screenshot"
+  | "quitGame"
+  | "openHydra"
+  | "openBigPicture";
+
+export type AllyBackButtonPress = "short" | "long";
+
+export type AllyBackButtonId = "m1" | "m2";
+
+/**
+ * The key a back button was remapped to in Armoury Crate. "original" means
+ * it still sends the ASUS report, which is the same for M1 and M2.
+ */
+export type AllyBackButtonKey =
+  | "original"
+  | "semicolon"
+  | "slash"
+  | "f11"
+  | "f12"
+  | "scrollLock"
+  | "insert";
+
+export interface AllyBackButtonConfig {
+  key: AllyBackButtonKey;
+  shortPress: AllyBackButtonAction;
+  longPress: AllyBackButtonAction;
+}
+
+export type AllyBackButtonsConfig = Record<
+  AllyBackButtonId,
+  AllyBackButtonConfig
+>;
+
+export interface AllyBackButtonsInfo {
+  /** The ASUS back-button collection is present on this machine. */
+  detected: boolean;
+  enabled: boolean;
+  buttons: AllyBackButtonsConfig;
+  /** Read while a game launched from Hydra runs or a Hydra window has focus. */
+  listening: boolean;
+  lastPress: {
+    button: AllyBackButtonId;
+    press: AllyBackButtonPress;
+    action: AllyBackButtonAction;
+    at: number;
+  } | null;
+}
+
 export type ScreenshotGamepadButton =
   | "a"
   | "b"

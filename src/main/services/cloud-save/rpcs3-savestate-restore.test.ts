@@ -58,31 +58,37 @@ describe("RPCS3 savestate restore", () => {
     }
   });
 
-  it("rejects a symlinked state directory or destination", async () => {
-    const configRoot = await fs.mkdtemp(path.join(os.tmpdir(), "hydra-rpcs3-"));
-    try {
-      const outside = path.join(configRoot, "outside");
-      const statesRoot = path.join(configRoot, "savestates");
-      await fs.mkdir(outside);
-      await fs.symlink(outside, statesRoot);
-      const file = { rawPath, relativePath: "BLUS30443_1_0.SAVESTAT.zst" };
-      assert.equal(
-        await resolveRpcs3SavestateRestoreRule(game, file, configRoot),
-        null
+  it(
+    "rejects a symlinked state directory or destination",
+    { skip: process.platform === "win32" /* symlinks need admin rights */ },
+    async () => {
+      const configRoot = await fs.mkdtemp(
+        path.join(os.tmpdir(), "hydra-rpcs3-")
       );
-      await fs.unlink(statesRoot);
-      const titleRoot = path.join(statesRoot, "BLUS30443");
-      await fs.mkdir(titleRoot, { recursive: true });
-      await fs.symlink(
-        path.join(configRoot, "outside", "state"),
-        path.join(titleRoot, file.relativePath)
-      );
-      assert.equal(
-        await resolveRpcs3SavestateRestoreRule(game, file, configRoot),
-        null
-      );
-    } finally {
-      await fs.rm(configRoot, { recursive: true, force: true });
+      try {
+        const outside = path.join(configRoot, "outside");
+        const statesRoot = path.join(configRoot, "savestates");
+        await fs.mkdir(outside);
+        await fs.symlink(outside, statesRoot);
+        const file = { rawPath, relativePath: "BLUS30443_1_0.SAVESTAT.zst" };
+        assert.equal(
+          await resolveRpcs3SavestateRestoreRule(game, file, configRoot),
+          null
+        );
+        await fs.unlink(statesRoot);
+        const titleRoot = path.join(statesRoot, "BLUS30443");
+        await fs.mkdir(titleRoot, { recursive: true });
+        await fs.symlink(
+          path.join(configRoot, "outside", "state"),
+          path.join(titleRoot, file.relativePath)
+        );
+        assert.equal(
+          await resolveRpcs3SavestateRestoreRule(game, file, configRoot),
+          null
+        );
+      } finally {
+        await fs.rm(configRoot, { recursive: true, force: true });
+      }
     }
-  });
+  );
 });

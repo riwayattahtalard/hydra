@@ -58,6 +58,8 @@ import {
 import { isScreenshotsFeatureEnabled } from "./screenshot-feature";
 import { resolveManualScreenshotPath } from "./screenshot-file-path";
 import { getScreenshotFolderCandidates } from "./screenshots-folder";
+import { captureHydraWindow } from "./hydra-window-capture";
+import { isHydraWindowFocused } from "./hydra-window-focus";
 import {
   ensureRootMarkerId,
   getScreenshotsRoot,
@@ -606,6 +608,11 @@ const grabScreenshot = async (
     return null;
   }
   timer.mark("checks");
+
+  if (isHydraWindowFocused()) {
+    await captureHydraWindow();
+    return null;
+  }
 
   let lookup: Awaited<ReturnType<typeof resolveForegroundGame>>;
   try {

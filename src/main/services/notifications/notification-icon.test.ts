@@ -27,13 +27,20 @@ const createSolidImage = (width: number, height: number) =>
   });
 
 before(() => {
+  // sharp's cache keeps input files open, which blocks their removal on Windows.
+  sharp.cache(false);
   workingDirectory = fs.mkdtempSync(
     path.join(os.tmpdir(), "hydra-notification-icon-test-")
   );
 });
 
 after(() => {
-  fs.rmSync(workingDirectory, { recursive: true, force: true });
+  fs.rmSync(workingDirectory, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 100,
+  });
 });
 
 describe("buildDownloadFileName", () => {

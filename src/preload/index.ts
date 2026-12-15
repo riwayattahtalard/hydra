@@ -9,6 +9,7 @@ import type {
   DownloadProgress,
   UserPreferences,
   ScreenshotInputStatus,
+  AllyBackButtonsInfo,
   AppUpdaterEvent,
   StartGameDownloadPayload,
   GameRunning,
@@ -1158,6 +1159,8 @@ contextBridge.exposeInMainWorld("electron", {
   },
   getScreenshotInputStatus: (): Promise<ScreenshotInputStatus> =>
     ipcRenderer.invoke("getScreenshotInputStatus"),
+  getAllyBackButtonsInfo: (): Promise<AllyBackButtonsInfo> =>
+    ipcRenderer.invoke("getAllyBackButtonsInfo"),
   onScreenshotInputStatusChange: (
     cb: (status: ScreenshotInputStatus) => void
   ) => {

@@ -12,12 +12,20 @@ import { isEqual } from "lodash-es";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
+  AllyBackButtonAction,
+  AllyBackButtonConfig,
+  AllyBackButtonId,
+  AllyBackButtonKey,
   ProfileVisibility,
   ScreenshotGamepadButton,
   ScreenshotInputStatus,
   UserPreferences,
 } from "@types";
 import {
+  ALLY_BACK_BUTTON_ACTIONS,
+  ALLY_BACK_BUTTON_IDS,
+  ALLY_BACK_BUTTON_KEYS,
+  canTellAllyBackButtonsApart,
   DEFAULT_SCREENSHOT_GAMEPAD_COMBO,
   DEFAULT_SCREENSHOT_HOTKEY,
   SCREENSHOT_GAMEPAD_BUTTONS,
@@ -67,6 +75,12 @@ export const SCREENSHOT_SETTINGS_FOCUS_IDS = {
   gamepadAdd: "screenshot-settings-gamepad-add",
   gamepadReset: "screenshot-settings-gamepad-reset",
   backButtons: "screenshot-settings-back-buttons",
+  m1Key: "screenshot-settings-back-button-m1-key",
+  m1Short: "screenshot-settings-back-button-m1-short",
+  m1Long: "screenshot-settings-back-button-m1-long",
+  m2Key: "screenshot-settings-back-button-m2-key",
+  m2Short: "screenshot-settings-back-button-m2-short",
+  m2Long: "screenshot-settings-back-button-m2-long",
   captureSound: "screenshot-settings-capture-sound",
   toast: "screenshot-settings-toast",
   defaultVisibility: "screenshot-settings-default-visibility",
@@ -97,6 +111,7 @@ type ScreenshotPreferenceUpdate = Pick<
   | "screenshotGamepadEnabled"
   | "screenshotGamepadCombo"
   | "screenshotBackButtonsEnabled"
+  | "allyBackButtons"
   | "screenshotCaptureSoundEnabled"
   | "screenshotToastEnabled"
   | "screenshotDefaultVisibility"
@@ -332,6 +347,8 @@ interface ScreenshotSettingsRowsOptions {
   isDefaultCombo: boolean;
   settingsDisabled: boolean;
   isGamepadComboDisabled: boolean;
+  allyBackButtonsDetected: boolean;
+  backButtonActionsDisabled: boolean;
 }
 
 const ids = SCREENSHOT_SETTINGS_FOCUS_IDS;
@@ -367,9 +384,32 @@ function getInactiveFocusIds(
   if (options.isGamepadComboDisabled) {
     for (const focusId of comboIds) inactiveIds.add(focusId);
   }
+  if (!options.allyBackButtonsDetected) {
+    inactiveIds.add(ids.backButtons);
+  }
+  if (!options.allyBackButtonsDetected || options.backButtonActionsDisabled) {
+    for (const focusId of BACK_BUTTON_FIELD_IDS) inactiveIds.add(focusId);
+  }
 
   return inactiveIds;
 }
+
+const BACK_BUTTON_FIELD_IDS = [
+  ids.m1Key,
+  ids.m1Short,
+  ids.m1Long,
+  ids.m2Key,
+  ids.m2Short,
+  ids.m2Long,
+];
+
+const BACK_BUTTON_FOCUS_IDS: Record<
+  AllyBackButtonId,
+  { key: string; short: string; long: string }
+> = {
+  m1: { key: ids.m1Key, short: ids.m1Short, long: ids.m1Long },
+  m2: { key: ids.m2Key, short: ids.m2Short, long: ids.m2Long },
+};
 
 function buildScreenshotSettingsRows(options: ScreenshotSettingsRowsOptions) {
   const hotkeyRow = options.isDefaultHotkey
@@ -395,6 +435,7 @@ function buildScreenshotSettingsRows(options: ScreenshotSettingsRowsOptions) {
     comboRow,
     comboActionsRow,
     [ids.backButtons],
+    ...BACK_BUTTON_FIELD_IDS.map((focusId) => [focusId]),
     [ids.captureSound],
     [ids.toast],
     [ids.defaultVisibility],
@@ -559,6 +600,52 @@ export function ScreenshotSettingsSection({
     [t]
   );
 
+  const [allyBackButtonsDetected, setAllyBackButtonsDetected] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    window.electron
+      .getAllyBackButtonsInfo()
+      .then((info) => {
+        if (!cancelled) setAllyBackButtonsDetected(info.detected);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const backButtonActionsDisabled =
+    settingsDisabled || !preferences.backButtonsEnabled;
+  const backButtonActionOptions = useMemo<
+    DropdownSelectOption<AllyBackButtonAction>[]
+  >(
+    () =>
+      ALLY_BACK_BUTTON_ACTIONS.map((action) => ({
+        value: action,
+        label: t(`ally_back_buttons_action_${action}`),
+      })),
+    [t]
+  );
+  const backButtonKeyOptions = useMemo<
+    DropdownSelectOption<AllyBackButtonKey>[]
+  >(
+    () =>
+      ALLY_BACK_BUTTON_KEYS.map((key) => ({
+        value: key,
+        label: t(`ally_back_buttons_key_${key}`),
+      })),
+    [t]
+  );
+  const updateBackButton = (
+    id: AllyBackButtonId,
+    change: Partial<AllyBackButtonConfig>
+  ) =>
+    void update({
+      allyBackButtons: {
+        ...preferences.backButtons,
+        [id]: { ...preferences.backButtons[id], ...change },
+      },
+    });
+
   const saveGamepadCombo = useCallback(
     (screenshotGamepadCombo: ScreenshotGamepadButton[]) => {
       void update({ screenshotGamepadCombo });
@@ -594,8 +681,12 @@ export function ScreenshotSettingsSection({
         isDefaultCombo: gamepadCombo.isDefault,
         settingsDisabled,
         isGamepadComboDisabled,
+        allyBackButtonsDetected,
+        backButtonActionsDisabled,
       }),
     [
+      allyBackButtonsDetected,
+      backButtonActionsDisabled,
       gamepadCombo.canAdd,
       gamepadCombo.draft,
       gamepadCombo.isDefault,
@@ -798,13 +889,71 @@ export function ScreenshotSettingsSection({
             ) : null}
           </div>
 
-          {renderCheckbox(
-            ids.backButtons,
-            t("screenshots_settings_back_buttons"),
-            preferences.backButtonsEnabled,
-            (screenshotBackButtonsEnabled) =>
-              void update({ screenshotBackButtonsEnabled })
-          )}
+          {allyBackButtonsDetected ? (
+            <>
+              {renderCheckbox(
+                ids.backButtons,
+                t("screenshots_settings_back_buttons"),
+                preferences.backButtonsEnabled,
+                (screenshotBackButtonsEnabled) =>
+                  void update({ screenshotBackButtonsEnabled })
+              )}
+              {ALLY_BACK_BUTTON_IDS.map((id) => {
+                const button = preferences.backButtons[id];
+                const focus = BACK_BUTTON_FOCUS_IDS[id];
+                const name = id.toUpperCase();
+                return (
+                  <div key={id} className="screenshot-settings__ally-button">
+                    <DropdownSelect
+                      className="screenshot-settings__visibility"
+                      label={t("ally_back_buttons_key", { button: name })}
+                      value={button.key}
+                      options={backButtonKeyOptions}
+                      disabled={backButtonActionsDisabled}
+                      focusId={focus.key}
+                      focusNavigationOverrides={navigation[focus.key]}
+                      onValueChange={(key) => updateBackButton(id, { key })}
+                    />
+                    <DropdownSelect
+                      className="screenshot-settings__visibility"
+                      label={t("ally_back_buttons_short_press", {
+                        button: name,
+                      })}
+                      value={button.shortPress}
+                      options={backButtonActionOptions}
+                      disabled={backButtonActionsDisabled}
+                      focusId={focus.short}
+                      focusNavigationOverrides={navigation[focus.short]}
+                      onValueChange={(shortPress) =>
+                        updateBackButton(id, { shortPress })
+                      }
+                    />
+                    <DropdownSelect
+                      className="screenshot-settings__visibility"
+                      label={t("ally_back_buttons_long_press", {
+                        button: name,
+                      })}
+                      value={button.longPress}
+                      options={backButtonActionOptions}
+                      disabled={backButtonActionsDisabled}
+                      focusId={focus.long}
+                      focusNavigationOverrides={navigation[focus.long]}
+                      onValueChange={(longPress) =>
+                        updateBackButton(id, { longPress })
+                      }
+                    />
+                  </div>
+                );
+              })}
+              <span className="screenshot-settings__hint">
+                {t(
+                  canTellAllyBackButtonsApart(preferences.backButtons)
+                    ? "ally_back_buttons_hint"
+                    : "ally_back_buttons_same_signal_hint"
+                )}
+              </span>
+            </>
+          ) : null}
           {renderCheckbox(
             ids.captureSound,
             t("screenshots_settings_capture_sound"),

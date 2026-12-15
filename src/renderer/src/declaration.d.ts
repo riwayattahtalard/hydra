@@ -17,6 +17,7 @@ import type {
   SeedingStatus,
   UserPreferences,
   ScreenshotInputStatus,
+  AllyBackButtonsInfo,
   StartGameDownloadPayload,
   RealDebridUser,
   PremiumizeUser,
@@ -1176,6 +1177,7 @@ declare global {
       cb: (preferences: UserPreferences | null) => void
     ) => () => Electron.IpcRenderer;
     getScreenshotInputStatus: () => Promise<ScreenshotInputStatus>;
+    getAllyBackButtonsInfo: () => Promise<AllyBackButtonsInfo>;
     onScreenshotInputStatusChange: (
       cb: (status: ScreenshotInputStatus) => void
     ) => () => Electron.IpcRenderer;

@@ -11,7 +11,7 @@ describe("RetroArch configuration paths", () => {
     const candidates = retroArchConfigCandidates(executable, "darwin", home);
     assert.ok(
       candidates.includes(
-        path.join(
+        path.posix.join(
           home,
           "Library",
           "Application Support",
@@ -37,7 +37,7 @@ describe("RetroArch configuration paths", () => {
         "win32",
         "/Users/player",
         "C:/Users/player/AppData/Roaming"
-      ).includes(path.join("C:/Games/RetroArch", "retroarch.cfg"))
+      ).includes(path.win32.join("C:/Games/RetroArch", "retroarch.cfg"))
     );
     assert.ok(
       retroArchConfigCandidates(
@@ -45,7 +45,7 @@ describe("RetroArch configuration paths", () => {
         "linux",
         "/home/player"
       ).includes(
-        path.join(
+        path.posix.join(
           "/home/player/.var/app/org.libretro.RetroArch/config/retroarch",
           "retroarch.cfg"
         )

@@ -363,37 +363,41 @@ describe("RetroArch battery replacement transaction", () => {
   }
 
   for (const kind of ["selected", "old"] as const) {
-    it(`rejects a symlink in ${kind} files without modifying its referent`, async () => {
-      const fixture = await createBatteryFixture();
-      const link =
-        kind === "selected" ? fixture.sources[1] : fixture.targets[1];
-      const content =
-        kind === "selected"
-          ? fixture.chosenContents[1]
-          : fixture.oldContents[1];
-      const referent = path.join(fixture.root, "outside.rtc");
-      let commitCount = 0;
-      try {
-        await fs.writeFile(referent, content);
-        await fs.unlink(link);
-        await fs.symlink(referent, link);
-        await assert.rejects(
-          replaceRetroArchBatteryFilesSafely({
-            ...fixture.options,
-            commit: async () => {
-              commitCount += 1;
-            },
-          })
-        );
-        assert.equal(commitCount, 0);
-        assert.equal((await fs.lstat(link)).isSymbolicLink(), true);
-        assert.equal(await fs.readFile(referent, "utf8"), content);
-        await assertContents(fixture.targets, fixture.oldContents);
-        await assertContents(fixture.sources, fixture.chosenContents);
-      } finally {
-        await fs.rm(fixture.root, { recursive: true, force: true });
+    it(
+      `rejects a symlink in ${kind} files without modifying its referent`,
+      { skip: process.platform === "win32" /* symlinks need admin rights */ },
+      async () => {
+        const fixture = await createBatteryFixture();
+        const link =
+          kind === "selected" ? fixture.sources[1] : fixture.targets[1];
+        const content =
+          kind === "selected"
+            ? fixture.chosenContents[1]
+            : fixture.oldContents[1];
+        const referent = path.join(fixture.root, "outside.rtc");
+        let commitCount = 0;
+        try {
+          await fs.writeFile(referent, content);
+          await fs.unlink(link);
+          await fs.symlink(referent, link);
+          await assert.rejects(
+            replaceRetroArchBatteryFilesSafely({
+              ...fixture.options,
+              commit: async () => {
+                commitCount += 1;
+              },
+            })
+          );
+          assert.equal(commitCount, 0);
+          assert.equal((await fs.lstat(link)).isSymbolicLink(), true);
+          assert.equal(await fs.readFile(referent, "utf8"), content);
+          await assertContents(fixture.targets, fixture.oldContents);
+          await assertContents(fixture.sources, fixture.chosenContents);
+        } finally {
+          await fs.rm(fixture.root, { recursive: true, force: true });
+        }
       }
-    });
+    );
   }
 
   it("retains durable backups and staging when rollback also fails", async (t) => {

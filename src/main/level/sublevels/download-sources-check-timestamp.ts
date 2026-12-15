@@ -11,6 +11,13 @@ export const getDownloadSourcesCheckBaseline = async (): Promise<
       valueEncoding: "utf8",
     });
 
+    // abstract-level 2+ resolves a missing key to undefined instead of
+    // throwing NotFoundError (first launch, or a cleared database).
+    if (typeof timestamp !== "string") {
+      logger.debug("Download sources check baseline not found, returning null");
+      return null;
+    }
+
     // Value was wrapped in quotes for some reason, remove them if they exist
     const baseline = new Date(timestamp.replaceAll('"', ""));
 

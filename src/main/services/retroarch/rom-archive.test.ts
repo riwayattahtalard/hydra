@@ -136,7 +136,14 @@ for (const format of ["zip", "7z"]) {
         await rm(input, { recursive: true });
         const entries = await listArchiveEntries(binaryPath, archivePath);
         const rom = selectArchivedRom(entries);
-        assert.deepEqual(rom, { name, size: content.length, platform: "nes" });
+        // 7-Zip lists entries with the host separator.
+        const listedName =
+          process.platform === "win32" ? name.replaceAll("/", "\\") : name;
+        assert.deepEqual(rom, {
+          name: listedName,
+          size: content.length,
+          platform: "nes",
+        });
         const bytes = await readArchiveEntry(
           binaryPath,
           archivePath,

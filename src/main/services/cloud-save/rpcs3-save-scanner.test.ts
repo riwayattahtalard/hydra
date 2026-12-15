@@ -250,43 +250,49 @@ describe("RPCS3 Cloud Save scanner", () => {
     }
   });
 
-  it("keeps invalid and symlinked state roots partial", async () => {
-    const configRoot = await fs.mkdtemp(path.join(os.tmpdir(), "hydra-rpcs3-"));
-    const context = {
-      game,
-      environmentId: "environment",
-      variantId: "variant",
-    };
-    try {
-      const statesRoot = path.join(configRoot, "savestates");
-      await fs.writeFile(statesRoot, "not a directory");
-      assert.equal(
-        (await scanRpcs3Savestates(context, configRoot)).coverage[0].outcome,
-        "partial"
+  it(
+    "keeps invalid and symlinked state roots partial",
+    { skip: process.platform === "win32" /* symlinks need admin rights */ },
+    async () => {
+      const configRoot = await fs.mkdtemp(
+        path.join(os.tmpdir(), "hydra-rpcs3-")
       );
+      const context = {
+        game,
+        environmentId: "environment",
+        variantId: "variant",
+      };
+      try {
+        const statesRoot = path.join(configRoot, "savestates");
+        await fs.writeFile(statesRoot, "not a directory");
+        assert.equal(
+          (await scanRpcs3Savestates(context, configRoot)).coverage[0].outcome,
+          "partial"
+        );
 
-      await fs.unlink(statesRoot);
-      await fs.mkdir(path.join(configRoot, "outside"));
-      await fs.symlink(path.join(configRoot, "outside"), statesRoot);
-      assert.equal(
-        (await scanRpcs3Savestates(context, configRoot)).coverage[0].outcome,
-        "partial"
-      );
+        await fs.unlink(statesRoot);
+        await fs.mkdir(path.join(configRoot, "outside"));
+        await fs.symlink(path.join(configRoot, "outside"), statesRoot);
+        assert.equal(
+          (await scanRpcs3Savestates(context, configRoot)).coverage[0].outcome,
+          "partial"
+        );
 
-      await fs.unlink(statesRoot);
-      await fs.mkdir(statesRoot);
-      await fs.symlink(
-        path.join(configRoot, "outside"),
-        path.join(statesRoot, "BLUS30443")
-      );
-      assert.equal(
-        (await scanRpcs3Savestates(context, configRoot)).coverage[0].outcome,
-        "partial"
-      );
-    } finally {
-      await fs.rm(configRoot, { recursive: true, force: true });
+        await fs.unlink(statesRoot);
+        await fs.mkdir(statesRoot);
+        await fs.symlink(
+          path.join(configRoot, "outside"),
+          path.join(statesRoot, "BLUS30443")
+        );
+        assert.equal(
+          (await scanRpcs3Savestates(context, configRoot)).coverage[0].outcome,
+          "partial"
+        );
+      } finally {
+        await fs.rm(configRoot, { recursive: true, force: true });
+      }
     }
-  });
+  );
 
   it("scans Minecraft savedata while its savestate folder is absent", async () => {
     const configRoot = await fs.mkdtemp(path.join(os.tmpdir(), "hydra-rpcs3-"));

@@ -32,6 +32,10 @@ pub struct ScreenshotInputConfig {
     pub gamepad_buttons: Vec<String>,
     /// ROG Ally M1/M2 back buttons as a one-press trigger (Windows only).
     pub back_buttons_enabled: Option<bool>,
+    /// Windows scan code M1 was remapped to in Armoury Crate; unset means it
+    /// still sends the ASUS report.
+    pub back_button_m1_scan_code: Option<u32>,
+    pub back_button_m2_scan_code: Option<u32>,
 }
 
 #[napi(object)]
@@ -159,6 +163,7 @@ pub struct StartOptions {
     pub keyboard: bool,
     pub gamepad: bool,
     pub back_buttons: bool,
+    pub back_button_keys: binding::ally_back_buttons::KeyMap,
 }
 
 struct ParsedConfig {
@@ -166,6 +171,12 @@ struct ParsedConfig {
     options: StartOptions,
     keyboard_error: Option<&'static str>,
     gamepad_error: Option<&'static str>,
+}
+
+fn to_scan_code(value: Option<u32>) -> Option<u16> {
+    value
+        .and_then(|code| u16::try_from(code).ok())
+        .filter(|code| *code != 0)
 }
 
 fn parse_config(config: &ScreenshotInputConfig) -> ParsedConfig {
@@ -188,6 +199,10 @@ fn parse_config(config: &ScreenshotInputConfig) -> ParsedConfig {
             keyboard,
             gamepad,
             back_buttons: config.back_buttons_enabled.unwrap_or(false),
+            back_button_keys: binding::ally_back_buttons::KeyMap {
+                m1: to_scan_code(config.back_button_m1_scan_code),
+                m2: to_scan_code(config.back_button_m2_scan_code),
+            },
         },
         keyboard_error: hotkey.is_none().then_some("unsupported-key"),
         gamepad_error: (config.gamepad_enabled && gamepad_mask == 0).then_some("invalid-combo"),
@@ -283,6 +298,19 @@ pub fn stop_screenshot_input() {
     }
 }
 
+/// True when the ROG Ally M1/M2 back buttons can be read on this machine.
+#[napi]
+pub fn has_ally_back_buttons() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        windows::has_ally_back_buttons()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+}
+
 #[napi]
 pub fn probe_screenshot_input(config: ScreenshotInputConfig) -> ScreenshotInputNativeStatus {
     let parsed = parse_config(&config);
@@ -302,6 +330,8 @@ mod tests {
             gamepad_enabled: true,
             gamepad_buttons: buttons.iter().map(|value| value.to_string()).collect(),
             back_buttons_enabled: None,
+            back_button_m1_scan_code: None,
+            back_button_m2_scan_code: None,
         }
     }
 

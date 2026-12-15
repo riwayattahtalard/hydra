@@ -54,6 +54,8 @@ export interface ScreenshotInputNativeConfig {
   gamepadEnabled: boolean;
   gamepadButtons: string[];
   backButtonsEnabled?: boolean;
+  backButtonM1ScanCode?: number;
+  backButtonM2ScanCode?: number;
 }
 
 export interface ScreenshotInputNativeEvent {
@@ -163,6 +165,7 @@ type HydraNativeModule = {
   probeScreenshotInput: (
     config: ScreenshotInputNativeConfig
   ) => ScreenshotInputNativeStatus;
+  hasAllyBackButtons?: () => boolean;
   getWindowsForegroundWindow?: () => NativeForegroundWindowResponse | null;
   getLinuxWindowClientPid?: (windowId: string) => number | null;
   getKdeFocusedProcessId?: () => number | null;
@@ -550,6 +553,16 @@ export class NativeAddon {
 
   public static probeScreenshotInput(config: ScreenshotInputNativeConfig) {
     return this.load().probeScreenshotInput(config);
+  }
+
+  public static hasAllyBackButtons() {
+    if (process.platform !== "win32") return false;
+    try {
+      return this.load().hasAllyBackButtons?.() ?? false;
+    } catch (error) {
+      logger.error("Failed to detect the ROG Ally back buttons", error);
+      return false;
+    }
   }
 
   public static getWindowsForegroundWindow() {
