@@ -553,10 +553,16 @@ export const scanRecompLauncherDirectories = async (
     const override =
       resolveManifestProgram(manifest) ??
       getRecompilationExecutableOverride(matched.slug);
+    // `assetName` is the downloaded archive for Hydra installs, not the
+    // program, so the marker's executable is only reused when it still exists.
+    const markerExecutable =
+      folderMarker?.executablePath && fs.existsSync(folderMarker.executablePath)
+        ? path.relative(folderPath, folderMarker.executablePath)
+        : null;
     const executablePath = await findRecompilationExecutable(
       folderPath,
       matched.name,
-      folderMarker?.assetName ?? override ?? null
+      markerExecutable ?? override ?? null
     ).catch(() => null);
     if (!executablePath) return;
 
@@ -589,9 +595,7 @@ export const scanRecompLauncherDirectories = async (
       .catch(() => null);
     if (!entries) continue;
 
-    // Also inspect `baseDir` directly in case the user picked a single game folder.
-    await inspectCandidateFolder(baseDir, path.basename(baseDir));
-
+    const resultsBefore = results.length;
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       const lowerName = entry.name.toLowerCase();
@@ -604,6 +608,13 @@ export const scanRecompLauncherDirectories = async (
 
       const folderPath = path.join(baseDir, entry.name);
       await inspectCandidateFolder(folderPath, entry.name);
+    }
+
+    // `baseDir` itself is only a game folder when the user picked one; a
+    // library like C:\Games would otherwise match through its subfolders
+    // and claim the slug before the real game folder.
+    if (results.length === resultsBefore) {
+      await inspectCandidateFolder(baseDir, path.basename(baseDir));
     }
   }
 

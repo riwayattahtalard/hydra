@@ -97,6 +97,7 @@ export class GamepadService {
   private lastGamepadActivityTime = 0;
   private hasPendingActiveGamepadChange = false;
   private inputEnabled = true;
+  private resyncOnNextPoll = false;
 
   private readonly gamepads: GamepadRegistry = new Map();
   private readonly gamepadStates = new Map<number, GamepadRawState>();
@@ -147,6 +148,39 @@ export class GamepadService {
     globalThis.window.addEventListener(
       "gamepaddisconnected",
       this.handleGamepadDisconnection
+    );
+
+    globalThis.window.addEventListener("focus", this.handleWindowRefocus);
+    globalThis.document?.addEventListener(
+      "visibilitychange",
+      this.handleWindowRefocus
+    );
+  }
+
+  // Chromium freezes gamepad data while the window is in the background (a
+  // game is running), so the first poll after coming back only records the
+  // current state; otherwise a button pressed in-game fires in Hydra.
+  private readonly handleWindowRefocus = () => {
+    this.resyncOnNextPoll = true;
+  };
+
+  /**
+   * The ROG Ally / Ally X expose, next to their XInput pad, an ASUS HID
+   * device (vendor 0b05) with a non-standard mapping. Read with the standard
+   * mapping its resting axes look like a held stick, so it is ignored while
+   * a real standard pad is connected.
+   */
+  private isShadowGamepad(
+    gamepad: globalThis.Gamepad,
+    all: readonly (globalThis.Gamepad | null)[]
+  ) {
+    if (gamepad.mapping === "standard") return false;
+    if (!/0b05|asus|rog\s*(xbox)?\s*ally/i.test(gamepad.id)) return false;
+    return all.some(
+      (other) =>
+        other !== null &&
+        other.index !== gamepad.index &&
+        other.mapping === "standard"
     );
   }
 
@@ -238,14 +272,31 @@ export class GamepadService {
   };
 
   private pollGamepads() {
-    const gamepads = globalThis.navigator.getGamepads();
+    const gamepads = Array.from(globalThis.navigator.getGamepads());
+    const silent = this.resyncOnNextPoll;
+    this.resyncOnNextPoll = false;
+    const wasInputEnabled = this.inputEnabled;
+    if (silent) this.inputEnabled = false;
 
     for (const gamepad of gamepads) {
       if (!gamepad) continue;
+      if (this.isShadowGamepad(gamepad, gamepads)) {
+        if (this.gamepads.delete(gamepad.index)) {
+          this.gamepadStates.delete(gamepad.index);
+          this.clearTimersForGamepad(gamepad.index);
+          if (this.activeGamepadIndex === gamepad.index) {
+            this.activeGamepadIndex = null;
+          }
+          this.notifyStateChange();
+        }
+        continue;
+      }
 
       this.gamepads.set(gamepad.index, gamepad);
       this.updateGamepadState(gamepad.index, gamepad);
     }
+
+    if (silent) this.inputEnabled = wasInputEnabled;
 
     this.animationFrameId = globalThis.requestAnimationFrame(() =>
       this.pollGamepads()
@@ -1333,6 +1384,11 @@ export class GamepadService {
     globalThis.window.removeEventListener(
       "gamepaddisconnected",
       this.handleGamepadDisconnection
+    );
+    globalThis.window.removeEventListener("focus", this.handleWindowRefocus);
+    globalThis.document?.removeEventListener(
+      "visibilitychange",
+      this.handleWindowRefocus
     );
     this.gamepads.clear();
     this.gamepadStates.clear();
