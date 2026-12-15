@@ -746,10 +746,68 @@ fn normalize_windows_scan_code(scan_code: u16) -> u16 {
     }
 }
 
+/// ROG Ally back buttons (M1/M2). They do not reach XInput: the Ally reports
+/// them on its ASUS vendor HID collection (usage page 0xFF31, usage 0x76) as
+/// report `5A A5` on press and `5A 00` on release. Armoury Crate's default
+/// mapping sends the same code for M1 and M2, so they are one trigger.
+pub mod ally_back_buttons {
+    pub const USAGE_PAGE: u16 = 0xFF31;
+    pub const USAGE: u16 = 0x76;
+    const REPORT_ID: u8 = 0x5A;
+    const PRESSED: u8 = 0xA5;
+    const RELEASED: u8 = 0x00;
+
+    /// `Some(true)` when the report is a back-button press, `Some(false)` on
+    /// release, `None` for any other report on that collection.
+    pub fn report_state(report: &[u8]) -> Option<bool> {
+        match report {
+            [REPORT_ID, PRESSED, ..] => Some(true),
+            [REPORT_ID, RELEASED, ..] => Some(false),
+            _ => None,
+        }
+    }
+
+    /// Fires once per press: held reports and repeats never re-trigger.
+    #[derive(Default)]
+    pub struct PressMatcher {
+        held: bool,
+    }
+
+    impl PressMatcher {
+        pub fn update(&mut self, report: &[u8]) -> bool {
+            match report_state(report) {
+                Some(true) if !self.held => {
+                    self.held = true;
+                    true
+                }
+                Some(false) => {
+                    self.held = false;
+                    false
+                }
+                _ => false,
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::evdev_codes::*;
     use super::*;
+
+    #[test]
+    fn ally_back_buttons_fire_once_per_press() {
+        let mut matcher = ally_back_buttons::PressMatcher::default();
+        let press = [0x5A, 0xA5, 0, 0, 0, 0];
+        let release = [0x5A, 0x00, 0, 0, 0, 0];
+        assert!(matcher.update(&press));
+        assert!(!matcher.update(&press));
+        assert!(!matcher.update(&release));
+        assert!(matcher.update(&press));
+        assert!(!matcher.update(&[0x5A, 0xA6, 0, 0]));
+        assert!(!matcher.update(&[0x01, 0xA5]));
+        assert_eq!(ally_back_buttons::report_state(&[0x5A]), None);
+    }
 
     fn f10() -> HotkeyBinding {
         HotkeyBinding {

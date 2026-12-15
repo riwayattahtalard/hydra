@@ -286,6 +286,8 @@ export interface UserPreferences {
   screenshotHotkey?: ScreenshotHotkeyBinding;
   screenshotGamepadEnabled?: boolean;
   screenshotGamepadCombo?: ScreenshotGamepadButton[];
+  /** ROG Ally M1/M2 back buttons take a screenshot in one press. */
+  screenshotBackButtonsEnabled?: boolean;
   screenshotCaptureSoundEnabled?: boolean;
   screenshotToastEnabled?: boolean;
   screenshotDefaultVisibility?: ProfileVisibility;

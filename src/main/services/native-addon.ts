@@ -53,6 +53,7 @@ export interface ScreenshotInputNativeConfig {
   shift: boolean;
   gamepadEnabled: boolean;
   gamepadButtons: string[];
+  backButtonsEnabled?: boolean;
 }
 
 export interface ScreenshotInputNativeEvent {

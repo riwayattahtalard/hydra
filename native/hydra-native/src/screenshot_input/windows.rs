@@ -1,6 +1,7 @@
 use super::binding::{
-    gamepad, is_windows_modifier_scan_code, windows_scan_code, windows_virtual_key_scan_code,
-    Backend, ComboMatcher, HotkeyMatcher, Modifiers, TriggerSource, WindowsShiftTracker,
+    ally_back_buttons, gamepad, is_windows_modifier_scan_code, windows_scan_code,
+    windows_virtual_key_scan_code, Backend, ComboMatcher, HotkeyMatcher, Modifiers, TriggerSource,
+    WindowsShiftTracker,
 };
 use super::{BackendResult, Context, PlatformStatus, StartOptions};
 use std::ffi::c_void;
@@ -20,7 +21,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::Input::XboxController::{XInputGetState, XINPUT_STATE};
 use windows_sys::Win32::UI::Input::{
     GetRawInputData, RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER,
-    RIDEV_INPUTSINK, RIDEV_REMOVE, RID_INPUT, RIM_TYPEKEYBOARD,
+    RIDEV_INPUTSINK, RIDEV_REMOVE, RID_INPUT, RIM_TYPEHID, RIM_TYPEKEYBOARD,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, PeekMessageW,
@@ -70,6 +71,7 @@ struct RawInputThread {
 pub struct Runtime {
     keyboard: Option<RawInputThread>,
     gamepad: Option<JoinHandle<()>>,
+    back_buttons: Option<RawInputThread>,
 }
 
 impl Runtime {
@@ -81,6 +83,10 @@ impl Runtime {
         if let Some(gamepad) = self.gamepad {
             gamepad.thread().unpark();
             let _ = gamepad.join();
+        }
+        if let Some(back_buttons) = self.back_buttons {
+            back_buttons.control.cancel();
+            let _ = back_buttons.handle.join();
         }
     }
 }
@@ -106,6 +112,7 @@ pub fn start(context: Arc<Context>, options: StartOptions) -> (Runtime, Platform
     let mut runtime = Runtime {
         keyboard: None,
         gamepad: None,
+        back_buttons: None,
     };
 
     if options.keyboard {
@@ -144,7 +151,180 @@ pub fn start(context: Arc<Context>, options: StartOptions) -> (Runtime, Platform
         }
     }
 
+    if options.back_buttons {
+        runtime.back_buttons = start_back_buttons(&context);
+    }
+
     (runtime, status)
+}
+
+/// Listens to the ROG Ally M1/M2 back buttons. Best effort: on a machine
+/// without the ASUS collection the registration simply receives nothing.
+fn start_back_buttons(context: &Arc<Context>) -> Option<RawInputThread> {
+    let (ready, receiver) = mpsc::sync_channel(1);
+    let control = Arc::new(RawInputControl::default());
+    let thread_control = control.clone();
+    let thread_context = context.clone();
+    let handle = thread::Builder::new()
+        .name("hydra-screenshot-ally-back-buttons".into())
+        .spawn(move || run_back_buttons(&thread_context, &thread_control, ready))
+        .ok()?;
+    match receiver.recv_timeout(READY_TIMEOUT) {
+        Ok(Ok(())) => Some(RawInputThread { handle, control }),
+        Ok(Err(_)) => {
+            let _ = handle.join();
+            None
+        }
+        Err(_) => {
+            control.cancel();
+            Some(RawInputThread { handle, control })
+        }
+    }
+}
+
+fn register_back_buttons(window: HWND, remove: bool) -> bool {
+    let device = RAWINPUTDEVICE {
+        usUsagePage: ally_back_buttons::USAGE_PAGE,
+        usUsage: ally_back_buttons::USAGE,
+        dwFlags: if remove {
+            RIDEV_REMOVE
+        } else {
+            RIDEV_INPUTSINK
+        },
+        hwndTarget: if remove { null_mut() } else { window },
+    };
+    unsafe { RegisterRawInputDevices(&device, 1, size_of::<RAWINPUTDEVICE>() as u32) != 0 }
+}
+
+fn run_back_buttons(
+    context: &Context,
+    control: &RawInputControl,
+    ready: mpsc::SyncSender<Result<(), &'static str>>,
+) {
+    let mut message: MSG = unsafe { zeroed() };
+    unsafe { PeekMessageW(&mut message, null_mut(), 0, 0, PM_NOREMOVE) };
+    if !control.publish_thread(context) {
+        let _ = ready.send(Err("raw-input-cancelled"));
+        return;
+    }
+
+    let class_name = wide("HydraScreenshotAllyBackButtons");
+    let instance = unsafe { GetModuleHandleW(null()) };
+    let class = WNDCLASSW {
+        lpfnWndProc: Some(DefWindowProcW),
+        hInstance: instance,
+        lpszClassName: class_name.as_ptr(),
+        ..unsafe { zeroed() }
+    };
+    if unsafe { RegisterClassW(&class) } == 0
+        && unsafe { GetLastError() } != ERROR_CLASS_ALREADY_EXISTS
+    {
+        let _ = ready.send(Err("raw-input-failed"));
+        return;
+    }
+    let window = unsafe {
+        CreateWindowExW(
+            0,
+            class_name.as_ptr(),
+            class_name.as_ptr(),
+            0,
+            0,
+            0,
+            0,
+            0,
+            HWND_MESSAGE,
+            null_mut(),
+            instance,
+            null(),
+        )
+    };
+    if window.is_null() || !register_back_buttons(window, false) {
+        unsafe {
+            if !window.is_null() {
+                DestroyWindow(window);
+            }
+            UnregisterClassW(class_name.as_ptr(), instance);
+        }
+        let _ = ready.send(Err("raw-input-failed"));
+        return;
+    }
+    let _ = ready.send(Ok(()));
+
+    let mut matcher = ally_back_buttons::PressMatcher::default();
+    let mut buffer: Vec<u8> = Vec::new();
+    loop {
+        match unsafe { GetMessageW(&mut message, null_mut(), 0, 0) } {
+            0 | -1 => break,
+            _ => {}
+        }
+        if message.message == WM_INPUT
+            && read_hid_reports(message.lParam, &mut buffer, |report| matcher.update(report))
+        {
+            context.emit(TriggerSource::Gamepad, Backend::WindowsRawInput);
+        }
+        unsafe { DispatchMessageW(&message) };
+    }
+
+    register_back_buttons(window, true);
+    unsafe {
+        DestroyWindow(window);
+        UnregisterClassW(class_name.as_ptr(), instance);
+    }
+}
+
+/// Reads the HID reports of one WM_INPUT message; true when `on_report`
+/// returned true for any of them.
+fn read_hid_reports(
+    lparam: LPARAM,
+    buffer: &mut Vec<u8>,
+    mut on_report: impl FnMut(&[u8]) -> bool,
+) -> bool {
+    let header_size = size_of::<RAWINPUTHEADER>() as u32;
+    let mut size = 0u32;
+    let probed = unsafe {
+        GetRawInputData(
+            lparam as HRAWINPUT,
+            RID_INPUT,
+            null_mut(),
+            &mut size,
+            header_size,
+        )
+    };
+    if probed != 0 || size == 0 {
+        return false;
+    }
+    buffer.resize(size as usize, 0);
+    let read = unsafe {
+        GetRawInputData(
+            lparam as HRAWINPUT,
+            RID_INPUT,
+            buffer.as_mut_ptr().cast::<c_void>(),
+            &mut size,
+            header_size,
+        )
+    };
+    let header_len = header_size as usize;
+    if read == u32::MAX || (read as usize) < header_len + 8 {
+        return false;
+    }
+    let header = unsafe { buffer.as_ptr().cast::<RAWINPUTHEADER>().read_unaligned() };
+    if header.dwType != RIM_TYPEHID {
+        return false;
+    }
+    let field = |offset: usize| {
+        u32::from_le_bytes(buffer[offset..offset + 4].try_into().unwrap_or_default()) as usize
+    };
+    let report_size = field(header_len);
+    let count = field(header_len + 4);
+    let data = &buffer[header_len + 8..read as usize];
+    if report_size == 0 {
+        return false;
+    }
+    let mut fired = false;
+    for report in data.chunks_exact(report_size).take(count) {
+        fired |= on_report(report);
+    }
+    fired
 }
 
 fn wide(value: &str) -> Vec<u16> {

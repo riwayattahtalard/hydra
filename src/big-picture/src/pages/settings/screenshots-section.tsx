@@ -66,6 +66,7 @@ export const SCREENSHOT_SETTINGS_FOCUS_IDS = {
   gamepadEnabled: "screenshot-settings-gamepad-enabled",
   gamepadAdd: "screenshot-settings-gamepad-add",
   gamepadReset: "screenshot-settings-gamepad-reset",
+  backButtons: "screenshot-settings-back-buttons",
   captureSound: "screenshot-settings-capture-sound",
   toast: "screenshot-settings-toast",
   defaultVisibility: "screenshot-settings-default-visibility",
@@ -95,6 +96,7 @@ type ScreenshotPreferenceUpdate = Pick<
   | "screenshotHotkey"
   | "screenshotGamepadEnabled"
   | "screenshotGamepadCombo"
+  | "screenshotBackButtonsEnabled"
   | "screenshotCaptureSoundEnabled"
   | "screenshotToastEnabled"
   | "screenshotDefaultVisibility"
@@ -392,6 +394,7 @@ function buildScreenshotSettingsRows(options: ScreenshotSettingsRowsOptions) {
     [ids.gamepadEnabled],
     comboRow,
     comboActionsRow,
+    [ids.backButtons],
     [ids.captureSound],
     [ids.toast],
     [ids.defaultVisibility],
@@ -795,6 +798,13 @@ export function ScreenshotSettingsSection({
             ) : null}
           </div>
 
+          {renderCheckbox(
+            ids.backButtons,
+            t("screenshots_settings_back_buttons"),
+            preferences.backButtonsEnabled,
+            (screenshotBackButtonsEnabled) =>
+              void update({ screenshotBackButtonsEnabled })
+          )}
           {renderCheckbox(
             ids.captureSound,
             t("screenshots_settings_capture_sound"),

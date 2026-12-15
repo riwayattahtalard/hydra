@@ -30,6 +30,8 @@ pub struct ScreenshotInputConfig {
     pub shift: bool,
     pub gamepad_enabled: bool,
     pub gamepad_buttons: Vec<String>,
+    /// ROG Ally M1/M2 back buttons as a one-press trigger (Windows only).
+    pub back_buttons_enabled: Option<bool>,
 }
 
 #[napi(object)]
@@ -156,6 +158,7 @@ impl Context {
 pub struct StartOptions {
     pub keyboard: bool,
     pub gamepad: bool,
+    pub back_buttons: bool,
 }
 
 struct ParsedConfig {
@@ -181,7 +184,11 @@ fn parse_config(config: &ScreenshotInputConfig) -> ParsedConfig {
             hotkey,
             gamepad_mask,
         },
-        options: StartOptions { keyboard, gamepad },
+        options: StartOptions {
+            keyboard,
+            gamepad,
+            back_buttons: config.back_buttons_enabled.unwrap_or(false),
+        },
         keyboard_error: hotkey.is_none().then_some("unsupported-key"),
         gamepad_error: (config.gamepad_enabled && gamepad_mask == 0).then_some("invalid-combo"),
     }
@@ -294,6 +301,7 @@ mod tests {
             shift: false,
             gamepad_enabled: true,
             gamepad_buttons: buttons.iter().map(|value| value.to_string()).collect(),
+            back_buttons_enabled: None,
         }
     }
 
@@ -322,6 +330,18 @@ mod tests {
         value.gamepad_enabled = false;
         let parsed = parse_config(&value);
         assert!(parsed.keyboard_error.is_none() && parsed.gamepad_error.is_none());
+    }
+
+    #[test]
+    fn back_buttons_are_opt_in() {
+        assert!(
+            !parse_config(&config("F10", &["back", "rb"]))
+                .options
+                .back_buttons
+        );
+        let mut value = config("F10", &["back", "rb"]);
+        value.back_buttons_enabled = Some(true);
+        assert!(parse_config(&value).options.back_buttons);
     }
 
     #[test]

@@ -46,6 +46,7 @@ export interface ScreenshotInputSettings {
   hotkey: ScreenshotHotkeyBinding;
   gamepadEnabled: boolean;
   gamepadCombo: ScreenshotGamepadButton[];
+  backButtonsEnabled: boolean;
 }
 
 const SCREENSHOT_INPUT_BACKENDS = new Set<ScreenshotInputBackend>([
@@ -73,6 +74,7 @@ export const getScreenshotInputSettings = (
   gamepadCombo: normalizeScreenshotGamepadCombo(
     preferences?.screenshotGamepadCombo
   ),
+  backButtonsEnabled: preferences?.screenshotBackButtonsEnabled ?? false,
 });
 
 export const toScreenshotInputNativeConfig = (
@@ -84,6 +86,7 @@ export const toScreenshotInputNativeConfig = (
   shift: settings.hotkey.shift,
   gamepadEnabled: settings.gamepadEnabled,
   gamepadButtons: [...settings.gamepadCombo],
+  backButtonsEnabled: settings.backButtonsEnabled,
 });
 
 const toBackend = (value: string): ScreenshotInputBackend =>
@@ -366,7 +369,10 @@ export class ScreenshotInputService {
       return;
     }
 
-    if (previous.gamepadEnabled !== this.settings.gamepadEnabled) {
+    if (
+      previous.gamepadEnabled !== this.settings.gamepadEnabled ||
+      previous.backButtonsEnabled !== this.settings.backButtonsEnabled
+    ) {
       this.stopListening();
       this.startListening();
       return;

@@ -25,6 +25,7 @@ export interface ResolvedScreenshotPreferences {
   hotkey: ScreenshotHotkeyBinding;
   gamepadEnabled: boolean;
   gamepadCombo: ScreenshotGamepadButton[];
+  backButtonsEnabled: boolean;
   captureSoundEnabled: boolean;
   toastEnabled: boolean;
   defaultVisibility: ProfileVisibility;
@@ -41,6 +42,7 @@ export const resolveScreenshotPreferences = (
   gamepadCombo: normalizeScreenshotGamepadCombo(
     preferences?.screenshotGamepadCombo
   ),
+  backButtonsEnabled: preferences?.screenshotBackButtonsEnabled ?? false,
   captureSoundEnabled: preferences?.screenshotCaptureSoundEnabled ?? true,
   toastEnabled: preferences?.screenshotToastEnabled ?? true,
   defaultVisibility: preferences?.screenshotDefaultVisibility ?? "PUBLIC",

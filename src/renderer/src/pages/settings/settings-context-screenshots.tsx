@@ -227,6 +227,21 @@ export function SettingsContextScreenshots() {
         />
 
         <CheckboxField
+          label={t("screenshots_back_buttons_enable")}
+          checked={form.backButtonsEnabled}
+          disabled={isCaptureDisabled}
+          onChange={() =>
+            savePreferences(
+              { backButtonsEnabled: !form.backButtonsEnabled },
+              { screenshotBackButtonsEnabled: !form.backButtonsEnabled }
+            )
+          }
+        />
+        <small className="settings-screenshots__hint">
+          {t("screenshots_back_buttons_hint")}
+        </small>
+
+        <CheckboxField
           label={t("screenshots_capture_sound")}
           checked={form.captureSoundEnabled}
           disabled={isCaptureDisabled}

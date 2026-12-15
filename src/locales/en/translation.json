@@ -2203,6 +2203,8 @@
     "screenshots_gamepad_combo": "Gamepad combination",
     "screenshots_gamepad_combo_hint": "Hold these buttons together to take a screenshot",
     "screenshots_gamepad_enable": "Use a gamepad combination",
+    "screenshots_back_buttons_enable": "Use the M1/M2 back buttons (ROG Ally)",
+    "screenshots_back_buttons_hint": "One press on M1 or M2 takes a screenshot, even in game. Armoury Crate sends the same signal for both buttons.",
     "screenshots_gamepad_reset": "Reset to default",
     "screenshots_hotkey": "Keyboard shortcut",
     "screenshots_hotkey_recording": "Press a key",
