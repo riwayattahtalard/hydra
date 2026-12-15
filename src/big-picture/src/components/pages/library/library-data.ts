@@ -1,6 +1,7 @@
 import type { LibraryGame } from "@types";
 import {
   getDisplayedPlayTimeInMilliseconds,
+  isNativePcExtendedGame,
   isRecompilationGame,
 } from "@shared";
 
@@ -132,7 +133,9 @@ export function filterLibraryByTab(
   selectedTab: LibraryFilterTab
 ) {
   if (selectedTab === "moderns") {
-    return library.filter((game) => game.shop !== "launchbox");
+    return library.filter(
+      (game) => game.shop !== "launchbox" || isNativePcExtendedGame(game)
+    );
   }
 
   if (selectedTab === "recompilations") {
@@ -141,7 +144,10 @@ export function filterLibraryByTab(
 
   if (selectedTab === "classics") {
     return library.filter(
-      (game) => game.shop === "launchbox" && !isRecompilationGame(game)
+      (game) =>
+        game.shop === "launchbox" &&
+        !isNativePcExtendedGame(game) &&
+        !isRecompilationGame(game)
     );
   }
 
@@ -167,10 +173,15 @@ export function getLibraryFilterCounts(
 ): LibraryFilterCounts {
   return {
     all: library.length,
-    moderns: library.filter((game) => game.shop !== "launchbox").length,
+    moderns: library.filter(
+      (game) => game.shop !== "launchbox" || isNativePcExtendedGame(game)
+    ).length,
     recompilations: library.filter(isRecompilationGame).length,
     classics: library.filter(
-      (game) => game.shop === "launchbox" && !isRecompilationGame(game)
+      (game) =>
+        game.shop === "launchbox" &&
+        !isNativePcExtendedGame(game) &&
+        !isRecompilationGame(game)
     ).length,
     favorites: library.filter((game) => game.favorite).length,
     completed: library.filter(isCompletedGame).length,

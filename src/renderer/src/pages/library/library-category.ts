@@ -1,4 +1,7 @@
-import { isRecompilationGame } from "../../../../shared/recompilations.js";
+import {
+  isNativePcExtendedGame,
+  isRecompilationGame,
+} from "../../../../shared/recompilations.js";
 
 export type LibraryCategory = "all" | "pc" | "recompilations" | "classics";
 
@@ -106,7 +109,7 @@ export const isSteamLibraryGame = (game: LibraryCategoryGame) =>
   game.hasActiveSteamImport === true;
 
 export const isClassicsGame = (game: LibraryCategoryGame) =>
-  game.shop === "launchbox";
+  game.shop === "launchbox" && !isNativePcExtendedGame(game);
 
 export const isRecompilationLibraryGame = (
   game: LibraryCategoryGame

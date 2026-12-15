@@ -215,7 +215,11 @@ export const adoptRecompilation = async (
   const logoImageUrl =
     input.logoImageUrl ?? extendedDetails?.game.logoImageUrl ?? null;
   const platform =
-    input.platform ?? extendedDetails?.game.platform ?? "PC Recompilation";
+    extendedDetails?.origin === "pc"
+      ? "PC"
+      : (input.platform ??
+        extendedDetails?.game.platform ??
+        "PC Recompilation");
   const gameTitle = extendedDetails?.game.title ?? portName;
 
   const marker: InstallMarker = {
@@ -288,24 +292,24 @@ export const updateRecompilationLaunchConfig = async (rawInput: unknown) => {
   if (!marker) return { ok: false, reason: "not_installed" };
 
   let nextExec = marker.executablePath;
+  let manualExecutable = marker.manualExecutable;
   if (executablePath !== undefined) {
     if (executablePath === null) {
       nextExec = null;
+      manualExecutable = false;
     } else {
       const resolved = path.resolve(executablePath);
-      const relative = path.relative(savedDir, resolved);
-      if (relative.startsWith("..") || path.isAbsolute(relative)) {
-        return { ok: false, reason: "executable_outside_folder" };
-      }
       const stat = await fs.promises.stat(resolved).catch(() => null);
       if (!stat?.isFile()) return { ok: false, reason: "no_executable" };
       nextExec = resolved;
+      manualExecutable = true;
     }
   }
 
   const nextMarker: InstallMarker = {
     ...marker,
     executablePath: nextExec,
+    manualExecutable,
     ...(launchArgs !== undefined
       ? {
           launchArgs: launchArgs.filter(
@@ -321,6 +325,17 @@ export const updateRecompilationLaunchConfig = async (rawInput: unknown) => {
     JSON.stringify(nextMarker, null, 2),
     "utf-8"
   );
+
+  const gameKey = levelKeys.game(SHOP, ref.objectId);
+  const existingGame = await gamesSublevel.get(gameKey).catch(() => undefined);
+  if (existingGame) {
+    await gamesSublevel.put(gameKey, {
+      ...existingGame,
+      executablePath: nextExec,
+      executablePathUpdatedAt: new Date(),
+    });
+    WindowManager.sendToAppWindows("on-library-batch-complete");
+  }
   return { ok: true };
 };
 
@@ -436,6 +451,38 @@ export const getDefaultRecompLauncherDirs = async (): Promise<string[]> => {
   ];
 };
 
+const collectFolderExecutableHints = async (
+  folderPath: string
+): Promise<string[]> => {
+  const hints: string[] = [];
+  const entries = await fs.promises
+    .readdir(folderPath, { withFileTypes: true })
+    .catch(() => [] as fs.Dirent[]);
+
+  for (const entry of entries) {
+    if (entry.isFile() && /\.(exe|appimage|app)$/i.test(entry.name)) {
+      hints.push(entry.name);
+      continue;
+    }
+    if (
+      entry.isDirectory() &&
+      !SKIPPED_RECOMP_SCAN_FOLDERS.has(entry.name.toLowerCase())
+    ) {
+      hints.push(entry.name);
+      const subEntries = await fs.promises
+        .readdir(path.join(folderPath, entry.name), { withFileTypes: true })
+        .catch(() => [] as fs.Dirent[]);
+      for (const sub of subEntries) {
+        if (sub.isFile() && /\.(exe|appimage|app)$/i.test(sub.name)) {
+          hints.push(sub.name);
+        }
+      }
+    }
+  }
+
+  return hints;
+};
+
 const readFolderMetadataHints = async (
   folderPath: string
 ): Promise<RecompFolderMetadataHints> => {
@@ -461,7 +508,8 @@ const readFolderMetadataHints = async (
     }
   }
 
-  return { ids, names };
+  const executables = await collectFolderExecutableHints(folderPath);
+  return { ids, names, executables };
 };
 
 export const scanRecompLauncherDirectories = async (

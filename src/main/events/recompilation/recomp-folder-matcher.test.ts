@@ -80,4 +80,37 @@ describe("matchRecompCatalogEntry", () => {
     );
     assert.equal(matched?.slug, "shipwright");
   });
+
+  it("prefers matching port slug from nested executable hints when multiple ports share gameTitle", () => {
+    const multiIndex = buildRecompMatchIndex([
+      makeItem({
+        id: "heylisten",
+        slug: "heylisten",
+        name: "HeyListen",
+        gameTitle: "The Legend of Zelda: Ocarina of Time",
+        downloads: 160000,
+      }),
+      makeItem({
+        id: "longshot",
+        slug: "longshot",
+        name: "Longshot",
+        gameTitle: "The Legend of Zelda: Ocarina of Time",
+        downloads: 120000,
+      }),
+    ]);
+
+    const matched = matchRecompCatalogEntry(
+      "The Legend of Zelda Ocarina of Time",
+      {
+        ids: [],
+        names: [],
+        executables: [
+          "_LongshotLauncher",
+          "LongshotLauncher-v2.0.0-windows-x64.exe",
+        ],
+      },
+      multiIndex
+    );
+    assert.equal(matched?.slug, "longshot");
+  });
 });

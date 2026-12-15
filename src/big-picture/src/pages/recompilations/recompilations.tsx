@@ -151,6 +151,27 @@ export default function BigPictureRecompilations() {
     [items]
   );
 
+  const originItemIds = useMemo(
+    () =>
+      origins.length === 0
+        ? []
+        : [
+            "bp-recomp-origin-all",
+            ...visibleOrigins.map((origin) => `bp-recomp-origin-${origin.id}`),
+            ...(origins.length > INITIAL_ORIGINS_COUNT
+              ? ["bp-recomp-origin-toggle"]
+              : []),
+          ],
+    [origins.length, visibleOrigins]
+  );
+
+  const originsGridOverrides = useGridNavigationOverrides({
+    itemIds: originItemIds,
+    sidebarItemId: BIG_PICTURE_SIDEBAR_ITEM_IDS.recompilations,
+    aboveRegionIds: ["bp-recompilations-controls"],
+    belowItemIds: cardItemIds.length > 0 ? [cardItemIds[0]] : [],
+  });
+
   const gridOverrides = useGridNavigationOverrides({
     itemIds: cardItemIds,
     sidebarItemId: BIG_PICTURE_SIDEBAR_ITEM_IDS.recompilations,
@@ -283,7 +304,7 @@ export default function BigPictureRecompilations() {
             </header>
 
             {origins.length > 0 && (
-              <HorizontalFocusGroup
+              <GridFocusGroup
                 regionId="bp-recompilations-origins"
                 className="bp-recompilations-page__origins"
               >
@@ -295,7 +316,10 @@ export default function BigPictureRecompilations() {
                       setOffset(0);
                     },
                   }}
-                  navigationOverrides={sidebarLeftOverride}
+                  navigationOverrides={
+                    originsGridOverrides["bp-recomp-origin-all"] ??
+                    sidebarLeftOverride
+                  }
                   asChild
                 >
                   <button
@@ -313,33 +337,37 @@ export default function BigPictureRecompilations() {
                   </button>
                 </FocusItem>
 
-                {visibleOrigins.map((origin) => (
-                  <FocusItem
-                    key={origin.id}
-                    id={`bp-recomp-origin-${origin.id}`}
-                    actions={{
-                      primary: () => {
-                        setSelectedOrigin(origin.id);
-                        setOffset(0);
-                      },
-                    }}
-                    asChild
-                  >
-                    <button
-                      type="button"
-                      className={cn("bp-recompilations-page__chip", {
-                        "bp-recompilations-page__chip--active":
-                          selectedOrigin === origin.id,
-                      })}
-                      onClick={() => {
-                        setSelectedOrigin(origin.id);
-                        setOffset(0);
+                {visibleOrigins.map((origin) => {
+                  const chipId = `bp-recomp-origin-${origin.id}`;
+                  return (
+                    <FocusItem
+                      key={origin.id}
+                      id={chipId}
+                      actions={{
+                        primary: () => {
+                          setSelectedOrigin(origin.id);
+                          setOffset(0);
+                        },
                       }}
+                      navigationOverrides={originsGridOverrides[chipId]}
+                      asChild
                     >
-                      {origin.name} ({origin.count})
-                    </button>
-                  </FocusItem>
-                ))}
+                      <button
+                        type="button"
+                        className={cn("bp-recompilations-page__chip", {
+                          "bp-recompilations-page__chip--active":
+                            selectedOrigin === origin.id,
+                        })}
+                        onClick={() => {
+                          setSelectedOrigin(origin.id);
+                          setOffset(0);
+                        }}
+                      >
+                        {origin.name} ({origin.count})
+                      </button>
+                    </FocusItem>
+                  );
+                })}
 
                 {origins.length > INITIAL_ORIGINS_COUNT && (
                   <FocusItem
@@ -347,6 +375,9 @@ export default function BigPictureRecompilations() {
                     actions={{
                       primary: () => setShowAllOrigins((prev) => !prev),
                     }}
+                    navigationOverrides={
+                      originsGridOverrides["bp-recomp-origin-toggle"]
+                    }
                     asChild
                   >
                     <button
@@ -360,7 +391,7 @@ export default function BigPictureRecompilations() {
                     </button>
                   </FocusItem>
                 )}
-              </HorizontalFocusGroup>
+              </GridFocusGroup>
             )}
 
             {isLoading ? (

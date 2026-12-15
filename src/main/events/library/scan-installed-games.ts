@@ -114,8 +114,22 @@ const SKIPPED_SCAN_SUBFOLDERS = new Set([
 
 const RECOMP_DIR_MARKERS = new Set([
   ".hydra-recomp.json",
+  ".hydra-recompilation.json",
   "recomplauncher.json",
 ]);
+
+const isUnderExcludedFolder = (
+  targetPath: string,
+  excludedFolders: Set<string>
+): boolean => {
+  const normalized = normalizePath(targetPath);
+  for (const dir of excludedFolders) {
+    if (normalized === dir || normalized.startsWith(`${dir}${path.sep}`)) {
+      return true;
+    }
+  }
+  return false;
+};
 
 const listGameFiles = async (
   root: string,
@@ -126,7 +140,7 @@ const listGameFiles = async (
 
   const walk = async (current: string) => {
     if (signal.cancelled) return;
-    if (excludedFolders.has(normalizePath(current))) return;
+    if (isUnderExcludedFolder(current, excludedFolders)) return;
 
     const entries = await fs.promises
       .readdir(current, { withFileTypes: true })
@@ -156,7 +170,7 @@ const listGameFiles = async (
           lowerName.startsWith(".") ||
           SKIPPED_SCAN_SUBFOLDERS.has(lowerName) ||
           isRedistributableDirectory(entry.name) ||
-          excludedFolders.has(normalizePath(entryPath))
+          isUnderExcludedFolder(entryPath, excludedFolders)
         ) {
           continue;
         }
@@ -1196,10 +1210,11 @@ const scanAndAdoptRecompilations = async (
     if (signal.cancelled) break;
     if (!recomp.executablePath) continue;
 
-    // Exclude detected recomp folders & executables from PC GameExecutables matching
-    // so ports like mkw.exe never collide with unrelated Steam titles (e.g. Medieval Kingdom Wars).
+    // Exclude detected recomp folders, their subtrees, and executables from PC GameExecutables matching
+    // so ports like mkw.exe or _LongshotLauncher never create duplicate or unrelated entries.
     const normalizedExec = normalizePath(recomp.executablePath);
     excludedFolders.add(normalizePath(recomp.folderPath));
+    excludedFolders.add(normalizePath(path.dirname(recomp.executablePath)));
     if (claimedPaths.has(normalizedExec)) continue;
 
     const key = levelKeys.game("launchbox", recomp.objectId);

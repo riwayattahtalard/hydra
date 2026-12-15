@@ -5,8 +5,10 @@ import { useTranslation } from "react-i18next";
 import { isPs4GameFolder, platformToSystem } from "@renderer/helpers";
 import { useIsNonSteamExecutable } from "@renderer/hooks/use-non-steam-executable";
 import {
+  EXTENDED_RECOMP_OBJECT_PREFIX,
   getGameExecutableFilters,
   getRetroArchRomExtensions,
+  isExtendedRecompilationObjectId,
   platformToRetroArchPlatform,
 } from "@shared";
 import type { FileFilter } from "../../../common";
@@ -525,6 +527,19 @@ export function useGameSettingsModalState({
         game.objectId,
         path
       );
+      if (
+        game.shop === "launchbox" &&
+        isExtendedRecompilationObjectId(game.objectId)
+      ) {
+        const slug = game.objectId.slice(EXTENDED_RECOMP_OBJECT_PREFIX.length);
+        await globalThis.window.electron
+          .updateRecompilationLaunchConfig({
+            objectId: game.objectId,
+            slug,
+            executablePath: path,
+          })
+          .catch(() => {});
+      }
       await updateGame();
     },
     [game, showErrorToast, t, updateGame]

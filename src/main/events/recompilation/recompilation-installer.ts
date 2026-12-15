@@ -134,13 +134,17 @@ const refreshDeclaredEntry = async (
   installDirectory: string,
   executablePath: string
 ) => {
+  const marker = await readInstallMarker(installDirectory);
+  if (marker?.manualExecutable && fs.existsSync(executablePath)) {
+    return executablePath;
+  }
+
   const declared = await findDeclaredRecompilationEntry(
     installDirectory,
     getRecompilationExecutableOverride(slug)
   ).catch(() => null);
   if (!declared || declared === executablePath) return executablePath;
 
-  const marker = await readInstallMarker(installDirectory);
   if (marker) {
     await fs.promises.writeFile(
       path.join(installDirectory, INSTALL_MARKER_FILE),
@@ -611,8 +615,13 @@ const launchRecompilation = async (
     state.installPath,
     state.executablePath
   );
+  const marker = await readInstallMarker(state.installPath);
   const relative = path.relative(state.installPath, executablePath);
-  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+  const isInsideInstallDir =
+    !relative.startsWith("..") && !path.isAbsolute(relative);
+  const isValidManualExe =
+    Boolean(marker?.manualExecutable) && fs.existsSync(executablePath);
+  if (!isInsideInstallDir && !isValidManualExe) {
     return { ok: false, reason: "no_executable" };
   }
 
@@ -664,7 +673,6 @@ const launchRecompilation = async (
     logger.error("Failed to apply a saved trophy reset", error)
   );
 
-  const marker = await readInstallMarker(state.installPath);
   const manifest = await readRecompLauncherManifest(state.installPath);
   const extraArgs =
     marker?.launchArgs && marker.launchArgs.length > 0

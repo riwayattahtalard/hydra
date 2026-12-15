@@ -15,6 +15,10 @@ import {
 } from "@main/services/cloud-save";
 import type { EmulatorSystem, GameShop, RetroArchPlatform } from "@types";
 import {
+  EXTENDED_RECOMP_OBJECT_PREFIX,
+  isExtendedRecompilationObjectId,
+} from "@shared";
+import {
   findSelectedExecutableDisc,
   findSelectedRecompilationDisc,
 } from "./classics-executable-disc";
@@ -221,6 +225,18 @@ export const openClassicsGame = async (
     return;
   }
 
+  if (isExtendedRecompilationObjectId(objectId)) {
+    const slug = objectId.slice(EXTENDED_RECOMP_OBJECT_PREFIX.length);
+    const { getRecompilationInstallState } = await import(
+      "@main/events/recompilation/recompilation-installer"
+    );
+    const state = await getRecompilationInstallState({ objectId, slug });
+    if (state?.installed) {
+      await launchRecompilationDisc(objectId, slug);
+      return;
+    }
+  }
+
   const executableDisc = findSelectedExecutableDisc(
     game.discs,
     discPath,
@@ -231,6 +247,16 @@ export const openClassicsGame = async (
       shop,
       objectId,
       executablePath: executableDisc.path,
+      launchOptions: game.launchOptions ?? null,
+    });
+    return;
+  }
+
+  if (game.executablePath && existsSync(game.executablePath)) {
+    await launchGame({
+      shop,
+      objectId,
+      executablePath: game.executablePath,
       launchOptions: game.launchOptions ?? null,
     });
     return;

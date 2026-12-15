@@ -109,10 +109,20 @@ export interface RecompilationGameCandidate {
   discs?: Array<{ recompilationSlug?: string | null }> | null;
 }
 
+export const isNativePcExtendedGame = (
+  game: RecompilationGameCandidate | null | undefined
+): boolean =>
+  Boolean(
+    game &&
+      game.shop === "launchbox" &&
+      game.platform?.trim().toLowerCase() === "pc"
+  );
+
 export const isRecompilationGame = (
   game: RecompilationGameCandidate | null | undefined
 ): boolean => {
   if (!game || game.shop !== "launchbox") return false;
+  if (isNativePcExtendedGame(game)) return false;
   if (game.objectId && isExtendedRecompilationObjectId(game.objectId)) {
     return true;
   }

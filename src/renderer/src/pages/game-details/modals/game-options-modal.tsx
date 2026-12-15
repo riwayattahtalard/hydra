@@ -9,12 +9,14 @@ import {
 import { useTranslation } from "react-i18next";
 import { Modal, SteamUninstallModal } from "@renderer/components";
 import {
+  EXTENDED_RECOMP_OBJECT_PREFIX,
   formatBytes,
   GAMEMODE_SITE_URL,
   getCloudSaveAccessAction,
   getGameExecutableFilters,
   getGameCatalogueIdentity,
   getRemoveFilesTarget,
+  isExtendedRecompilationObjectId,
   isSameRemoveFilesTarget,
   applyLibraryGroupAction,
   isLibraryGameDownloading,
@@ -579,15 +581,35 @@ export function GameOptionsModal({
     if (path) {
       const gameUsingPath =
         await globalThis.window.electron.verifyExecutablePathInUse(path);
-      if (gameUsingPath) {
+      if (
+        gameUsingPath &&
+        (gameUsingPath.shop !== game.shop ||
+          gameUsingPath.objectId !== game.objectId)
+      ) {
         showErrorToast(
           t("executable_path_in_use", { game: gameUsingPath.title })
         );
         return;
       }
-      globalThis.window.electron
-        .updateExecutablePath(game.shop, game.objectId, path)
-        .then(updateGame);
+      await globalThis.window.electron.updateExecutablePath(
+        game.shop,
+        game.objectId,
+        path
+      );
+      if (
+        game.shop === "launchbox" &&
+        isExtendedRecompilationObjectId(game.objectId)
+      ) {
+        const slug = game.objectId.slice(EXTENDED_RECOMP_OBJECT_PREFIX.length);
+        await globalThis.window.electron
+          .updateRecompilationLaunchConfig({
+            objectId: game.objectId,
+            slug,
+            executablePath: path,
+          })
+          .catch(() => {});
+      }
+      await updateGame();
     }
   };
 

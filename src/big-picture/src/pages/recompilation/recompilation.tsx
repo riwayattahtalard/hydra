@@ -150,6 +150,29 @@ export default function BigPictureRecompilationDetail() {
     }
   };
 
+  const handlePickExecutable = async () => {
+    if (!state?.installPath) return;
+    const picked = await globalThis.window.electron.showOpenDialog({
+      defaultPath: state.installPath,
+      properties: ["openFile"],
+    });
+    const filePath = picked.filePaths?.[0];
+    if (!filePath) return;
+
+    const result = await install.updateLaunchConfig({
+      executablePath: filePath,
+    });
+    if (result.ok) {
+      showSuccessToast(
+        t("executable_updated", {
+          defaultValue: "Exécutable mis à jour",
+        })
+      );
+    } else {
+      showErrorToast(t("install_no_executable"));
+    }
+  };
+
   const applyRomPath = async (romPath: string) => {
     const result = await rom.choose("file", romPath);
     if (result.ok) {
@@ -399,6 +422,17 @@ export default function BigPictureRecompilationDetail() {
                   >
                     <FolderOpenIcon size={18} />
                     {t("open_folder")}
+                  </Button>
+                  <Button
+                    variant="rounded"
+                    focusId="bp-recomp-action-pick-exe"
+                    disabled={install.isBusy}
+                    onClick={() => void handlePickExecutable()}
+                  >
+                    <FolderOpenIcon size={18} />
+                    {t("choose_executable", {
+                      defaultValue: "Choisir .exe",
+                    })}
                   </Button>
                   <Button
                     variant="danger"

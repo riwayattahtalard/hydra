@@ -7,7 +7,12 @@ import {
 } from "@renderer/helpers";
 import type { LibraryGame, ShortcutLocation } from "@types";
 import { FileIcon } from "@phosphor-icons/react";
-import { getClassicsDiscLabel, platformToSystem } from "@shared";
+import {
+  getClassicsDiscLabel,
+  isExtendedRecompilationObjectId,
+  isNativePcExtendedGame,
+  platformToSystem,
+} from "@shared";
 import { useFileIcons } from "@renderer/hooks/use-file-icons";
 import { Disc3, FolderOpen, Monitor, Trash } from "lucide-react";
 import { useCallback, type ReactNode, useState } from "react";
@@ -691,19 +696,28 @@ export function GameLaunchSettingsTab({
   return (
     <>
       <VerticalFocusGroup className="game-launch-settings-tab">
-        {game.shop === "launchbox" ? (
-          <LaunchboxDiscsSection
-            discs={discs}
-            selectedDisc={selectedDisc}
-            dontAskDiscSelection={game.dontAskDiscSelection}
-            onSelectDisc={onSelectDisc}
-            onAddDiscFile={handleOpenDiscPicker}
-            onAddExecutableFile={handleOpenDiscExecutablePicker}
-            onRemoveSelectedDisc={onRemoveSelectedDisc}
-            onRemoveAllDiscs={onRemoveAllDiscs}
-            onUninstallPort={onUninstallPort}
-            onToggleDontAskDiscSelection={onToggleDontAskDiscSelection}
-          />
+        {game.shop === "launchbox" && !isNativePcExtendedGame(game) ? (
+          <>
+            {isExtendedRecompilationObjectId(game.objectId) && (
+              <ExecutableSection
+                executablePath={game.executablePath}
+                onOpenExecPicker={handleOpenExecPicker}
+                onClearExecutablePath={onClearExecutablePath}
+              />
+            )}
+            <LaunchboxDiscsSection
+              discs={discs}
+              selectedDisc={selectedDisc}
+              dontAskDiscSelection={game.dontAskDiscSelection}
+              onSelectDisc={onSelectDisc}
+              onAddDiscFile={handleOpenDiscPicker}
+              onAddExecutableFile={handleOpenDiscExecutablePicker}
+              onRemoveSelectedDisc={onRemoveSelectedDisc}
+              onRemoveAllDiscs={onRemoveAllDiscs}
+              onUninstallPort={onUninstallPort}
+              onToggleDontAskDiscSelection={onToggleDontAskDiscSelection}
+            />
+          </>
         ) : (
           <ExecutableSection
             executablePath={game.executablePath}

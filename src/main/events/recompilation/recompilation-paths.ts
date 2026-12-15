@@ -42,6 +42,7 @@ export interface InstallMarker {
   version: string;
   assetName: string;
   executablePath: string | null;
+  manualExecutable?: boolean;
   installedAt: string;
   name?: string;
   iconUrl?: string | null;

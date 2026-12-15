@@ -24,7 +24,10 @@ const REDIST_FILE_PATTERN =
   /^(vcredist|vc_redist|dotnetfx|dxsetup|dxwebsetup|directx|oalinst|xnafx|physx|ue[345]prereqsetup|ue3redist)/;
 
 const SHARED_INSTALLER_PATTERN =
-  /^(uplayinstaller|pbsvc|pbsetup|setup_battleye|beservice|social-club-setup|easyanticheat|dauservicesetup)/;
+  /^(uplayinstaller|pbsvc|pbsetup|setup_battleye|beservice|social-club-setup|easyanticheat|dauservicesetup|rockstar-games-launcher|epicgameslauncher|epicinstaller|steamsetup|battlenet-setup|ubisoftconnectinstaller|gog_galaxy_)/;
+
+const GENERIC_INSTALLER_PATTERN =
+  /(-installer|-setup|^setup-|^install[-_]|unins\d+|uninstall)\.exe$/i;
 
 const SHARED_RUNTIME_FILES = new Set([
   "unitycrashhandler32.exe",
@@ -55,6 +58,7 @@ export const isThirdPartyInstallerPath = (relativePath: string) => {
   return (
     REDIST_FILE_PATTERN.test(basename) ||
     SHARED_INSTALLER_PATTERN.test(basename) ||
+    GENERIC_INSTALLER_PATTERN.test(basename) ||
     segments.some((segment) => REDIST_DIRECTORIES.has(segment))
   );
 };

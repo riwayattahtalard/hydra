@@ -26,6 +26,7 @@ export interface RecompFolderMatchIndex {
 export interface RecompFolderMetadataHints {
   ids: string[];
   names: string[];
+  executables?: string[];
 }
 
 export const normalizeRecompMatchKey = (value: string) =>
@@ -106,6 +107,27 @@ export const matchRecompCatalogEntry = (
     if (!trimmed) continue;
     const hit = index.byExactId.get(trimmed);
     if (hit) return hit;
+  }
+
+  const executableKeys = (hints.executables ?? [])
+    .map((entry) => normalizeRecompMatchKey(entry.replace(/\.exe$/i, "")))
+    .filter((key) => key.length >= 4);
+
+  if (executableKeys.length > 0) {
+    let bestSlugMatch: ExtendedRecompCatalogItem | null = null;
+    for (const [slugKey, item] of index.byExactId) {
+      const normalizedSlug = normalizeRecompMatchKey(slugKey);
+      if (
+        normalizedSlug.length >= 4 &&
+        executableKeys.some(
+          (exeKey) =>
+            exeKey === normalizedSlug || exeKey.includes(normalizedSlug)
+        )
+      ) {
+        bestSlugMatch = pickBetterCatalogItem(bestSlugMatch ?? undefined, item);
+      }
+    }
+    if (bestSlugMatch) return bestSlugMatch;
   }
 
   const nameCandidates = [...hints.names, folderName];

@@ -6,7 +6,7 @@ const verifyExecutablePathInUse = async (
   executablePath: string
 ) => {
   for await (const game of gamesSublevel.values()) {
-    if (game.executablePath === executablePath) {
+    if (!game.isDeleted && game.executablePath === executablePath) {
       return game;
     }
   }
