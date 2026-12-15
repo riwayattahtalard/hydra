@@ -40,3 +40,24 @@ jobs:
 
       - name: Format check
         run: yarn format-check
+
+  test-windows:
+    # Most Hydra Dev-OS users are on Windows handhelds: run the suite there too,
+    # so path and file-system differences are caught before they ship.
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.21.0
+          cache: "yarn"
+
+      - name: Install dependencies
+        run: yarn --frozen-lockfile --ignore-scripts
+
+      - name: Test
+        run: yarn test

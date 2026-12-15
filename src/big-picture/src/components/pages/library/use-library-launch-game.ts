@@ -25,6 +25,11 @@ const CLASSICS_LAUNCH_ERROR_TOASTS: Record<
     title: "Emulator not configured",
     message: "Configure the emulator for this platform in Settings.",
   },
+  EMULATOR_REQUIRES_ELEVATION: {
+    title: "Emulator needs admin rights",
+    message:
+      'Its executable is set to run as administrator. Turn off "Run this program as an administrator" in its Properties > Compatibility, then try again.',
+  },
   BIOS_NOT_CONFIGURED: {
     title: "BIOS not configured",
     message: "Add the BIOS files for this platform in Settings.",

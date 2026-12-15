@@ -1188,6 +1188,12 @@ export class WindowManager {
 
     if (!parentWindow || parentWindow.isDestroyed()) return;
 
+    if (!import.meta.env.MAIN_VITE_AUTH_URL) {
+      logger.error(
+        "Sign-in is unavailable: MAIN_VITE_AUTH_URL was empty when this build was made"
+      );
+      return;
+    }
     const authUrl = `${import.meta.env.MAIN_VITE_AUTH_URL}${page}?${searchParams.toString()}`;
 
     if (process.platform === "linux") {

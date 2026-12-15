@@ -166,6 +166,12 @@ const CLASSICS_LAUNCH_NOTICES: Partial<
     kind: "error",
     opensSettings: true,
   },
+  EMULATOR_REQUIRES_ELEVATION: {
+    title: "Emulator needs admin rights",
+    message:
+      'Its executable is set to run as administrator. Turn off "Run this program as an administrator" in its Properties > Compatibility, then try again.',
+    kind: "error",
+  },
   BIOS_NOT_CONFIGURED: {
     title: "BIOS not configured",
     message: "Add the BIOS files for this platform before launching.",

@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   ArrowClockwiseIcon,
   CaretRightIcon,
   MoonIcon,
   PowerIcon,
   SignOutIcon,
+  XCircleIcon,
 } from "@phosphor-icons/react";
 import type { SystemPowerAction } from "@types";
 import { FocusItem, Modal, VerticalFocusGroup } from "../../components/common";
@@ -14,33 +16,9 @@ import { useBigPictureToast } from "../../hooks";
 import "./power-menu.scss";
 
 const POWER_OPTIONS = [
-  {
-    action: "suspend",
-    label: "Suspend",
-    subtitle: "Put the system to sleep",
-    title: "Suspend the system?",
-    description:
-      "The system will sleep. Downloads will pause until it wakes up.",
-    icon: MoonIcon,
-  },
-  {
-    action: "restart",
-    label: "Restart",
-    subtitle: "Restart your device",
-    title: "Restart the system?",
-    description:
-      "The system will restart. Save your game and any open work before continuing.",
-    icon: ArrowClockwiseIcon,
-  },
-  {
-    action: "power-off",
-    label: "Power Off",
-    subtitle: "Shut down your device",
-    title: "Power off the system?",
-    description:
-      "The system will shut down. Save your game and any open work before continuing.",
-    icon: PowerIcon,
-  },
+  { action: "suspend", key: "suspend", icon: MoonIcon },
+  { action: "restart", key: "restart", icon: ArrowClockwiseIcon },
+  { action: "power-off", key: "power_off", icon: PowerIcon },
 ] as const;
 
 interface PowerMenuProps {
@@ -57,8 +35,10 @@ export function PowerMenu({
   const [selectedAction, setSelectedAction] =
     useState<SystemPowerAction | null>(null);
   const [loading, setLoading] = useState(false);
+  const [confirmQuit, setConfirmQuit] = useState(false);
   const pendingRef = useRef(false);
   const { showErrorToast } = useBigPictureToast();
+  const { t } = useTranslation("big_picture_power");
   const selectedOption = POWER_OPTIONS.find(
     (option) => option.action === selectedAction
   );
@@ -81,9 +61,8 @@ export function PowerMenu({
       onClose();
     } catch {
       setSelectedAction(null);
-      showErrorToast("Could not change the system power state", {
-        message:
-          "The system may have blocked the request or require additional permissions.",
+      showErrorToast(t("error_title"), {
+        message: t("error_message"),
       });
     } finally {
       pendingRef.current = false;
@@ -96,11 +75,11 @@ export function PowerMenu({
       <Modal
         visible={visible}
         onClose={() => {
-          if (selectedAction || pendingRef.current) return;
+          if (selectedAction || confirmQuit || pendingRef.current) return;
           onClose();
         }}
-        title="Power"
-        description="Choose what to do with Hydra or your system."
+        title={t("title")}
+        description={t("description")}
         initialFocusId="big-picture-power-exit"
         className="power-menu"
         backdropClassName="power-menu-backdrop"
@@ -113,20 +92,28 @@ export function PowerMenu({
         >
           <PowerMenuOption
             focusId="big-picture-power-exit"
-            label="Exit Big Picture"
-            subtitle="Return to desktop mode"
+            label={t("exit_label")}
+            subtitle={t("exit_subtitle")}
             icon={SignOutIcon}
             onClick={() => {
               onClose();
               onExitBigPicture();
             }}
           />
+          <PowerMenuOption
+            focusId="big-picture-power-quit"
+            label={t("quit_label")}
+            subtitle={t("quit_subtitle")}
+            icon={XCircleIcon}
+            disabled={!IS_DESKTOP}
+            onClick={() => setConfirmQuit(true)}
+          />
           {POWER_OPTIONS.map((option) => (
             <PowerMenuOption
               key={option.action}
               focusId={`big-picture-power-${option.action}`}
-              label={option.label}
-              subtitle={option.subtitle}
+              label={t(`${option.key}_label`)}
+              subtitle={t(`${option.key}_subtitle`)}
               icon={option.icon}
               danger={option.action === "power-off"}
               disabled={!canControlSystem}
@@ -135,12 +122,26 @@ export function PowerMenu({
           ))}
         </VerticalFocusGroup>
       </Modal>
+      {confirmQuit && (
+        <ConfirmationModal
+          visible={visible}
+          title={t("quit_title")}
+          description={t("quit_description")}
+          confirmLabel={t("quit_label")}
+          onClose={() => setConfirmQuit(false)}
+          onConfirm={() => {
+            void globalThis.window.electron.quitHydra();
+          }}
+          danger
+          backdropClassName="power-menu-confirmation-backdrop"
+        />
+      )}
       {selectedOption && (
         <ConfirmationModal
           visible={visible}
-          title={selectedOption.title}
-          description={selectedOption.description}
-          confirmLabel={selectedOption.label}
+          title={t(`${selectedOption.key}_title`)}
+          description={t(`${selectedOption.key}_description`)}
+          confirmLabel={t(`${selectedOption.key}_label`)}
           onClose={closeConfirmation}
           onConfirm={confirmAction}
           loading={loading}

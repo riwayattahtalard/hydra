@@ -21,6 +21,7 @@ import "./open-checkout";
 import "./open-external";
 import "./open-folder";
 import "./open-main-window";
+import "./quit-hydra";
 import "./reset-common-redist-preflight";
 import "./save-temp-file";
 import "./show-item-in-folder";

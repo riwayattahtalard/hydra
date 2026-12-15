@@ -48,7 +48,19 @@ const matchesExtension = (name: string, extensions: string[]): boolean => {
 };
 
 const isDirectoryMarker = (name: string, markers: string[]): boolean =>
-  markers.length > 0 && markers.includes(name);
+  markers.some((marker) => marker.toLowerCase() === name.toLowerCase());
+
+/**
+ * A PS3 game in its installed (HDD/PSN) layout: PARAM.SFO next to USRDIR,
+ * with no PS3_GAME folder around it (issue #3217).
+ */
+const isPs3InstalledGameDirectory = (entries: Dirent[]): boolean =>
+  entries.some(
+    (entry) => entry.isFile() && entry.name.toUpperCase() === "PARAM.SFO"
+  ) &&
+  entries.some(
+    (entry) => entry.isDirectory() && entry.name.toUpperCase() === "USRDIR"
+  );
 
 const extOf = (name: string): string => {
   const dot = name.lastIndexOf(".");
@@ -501,6 +513,15 @@ const collectCandidates = async (
         candidates,
         queue
       );
+      continue;
+    }
+
+    if (binary.system === "ps3" && isPs3InstalledGameDirectory(entries)) {
+      candidates.push({
+        fullPath: dir,
+        name: path.basename(dir),
+        isMarkerDir: true,
+      });
       continue;
     }
 

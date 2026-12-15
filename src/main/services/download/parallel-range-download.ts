@@ -1,4 +1,9 @@
 import { runDownloadQueue } from "./download-work-queue.js";
+import {
+  isRetryableDownloadError,
+  isRetryableHttpStatus,
+  parseRetryAfterMs,
+} from "./js-http-downloader-helpers.js";
 import fs from "node:fs";
 import {
   markSavedRange,
@@ -14,6 +19,54 @@ const PARALLEL_RANGE_FAILURE_LIMIT = 2;
 const MAX_PARALLEL_CONNECTIONS = 16;
 const RANGE_CHECKPOINT_INTERVAL_MS = 1000;
 const STRONG_LAST_MODIFIED_AGE_MS = 60_000;
+
+/**
+ * A range that hits a transient error (503, reset connection, short body)
+ * retries on its own while the other connections keep downloading; only
+ * after these attempts does the error stop every connection.
+ */
+export const RANGE_LOCAL_RETRY_LIMIT = 3;
+const RANGE_LOCAL_RETRY_BASE_MS = 2_000;
+const RANGE_LOCAL_RETRY_MAX_MS = 30_000;
+
+export function getRangeLocalRetryDelayMs(
+  error: unknown,
+  attempt: number,
+  nowMs = Date.now()
+): number | null {
+  if (attempt >= RANGE_LOCAL_RETRY_LIMIT) return null;
+  if (error instanceof ParallelRangeUnsupportedError) return null;
+  if (error instanceof ParallelRangeHttpStatusError) {
+    if (!isRetryableHttpStatus(error.statusCode)) return null;
+    const retryAfter = parseRetryAfterMs(error.retryAfter, nowMs);
+    if (retryAfter !== null) {
+      return Math.min(RANGE_LOCAL_RETRY_MAX_MS, Math.max(0, retryAfter));
+    }
+  } else if (!isRetryableDownloadError(error)) {
+    return null;
+  }
+  return Math.min(
+    RANGE_LOCAL_RETRY_MAX_MS,
+    RANGE_LOCAL_RETRY_BASE_MS * 2 ** attempt
+  );
+}
+
+const waitForRetry = (delayMs: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, delayMs);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
 
 export const PARALLEL_RANGE_SIZE = 8 * 1024 * 1024;
 export const PARALLEL_RANGE_COUNT = 4;
@@ -336,10 +389,34 @@ export async function downloadParallelRanges({
       throw error;
     }
   };
+  /** The parts of `range` not saved yet, after a failed attempt. */
+  const unsavedParts = (range: ByteRange): ByteRange[] =>
+    missingRanges(state)
+      .map(([start, end]) => ({
+        start: Math.max(start, range.start),
+        end: Math.min(end - 1, range.end),
+      }))
+      .filter((part) => part.start <= part.end);
+  const runRangeWithRetry = async (range: ByteRange): Promise<void> => {
+    let pending = [range];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        for (const part of pending) await runRange(part);
+        return;
+      } catch (error) {
+        if (signal.aborted) throw error;
+        const delay = getRangeLocalRetryDelayMs(error, attempt);
+        if (delay === null) throw error;
+        await waitForRetry(delay, signal);
+        pending = unsavedParts(range);
+        if (pending.length === 0) return;
+      }
+    }
+  };
   const worker = () =>
     runDownloadQueue(() => {
       const job = jobs[nextJob++];
-      return job ? runRange(job) : undefined;
+      return job ? runRangeWithRetry(job) : undefined;
     }, signal);
   let workers: Promise<void>[] = [];
   try {

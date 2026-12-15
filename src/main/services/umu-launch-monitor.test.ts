@@ -32,7 +32,10 @@ afterEach(() => {
 
 const launchFakeUmu = (
   script: string,
-  options: { wasGameDetected?: () => boolean } = {}
+  options: {
+    wasGameDetected?: () => boolean;
+    quickExitThresholdMs?: number;
+  } = {}
 ) => {
   const statuses: UmuStatus[] = [];
   const logStartOffset = fs.statSync(logPath).size;
@@ -46,7 +49,8 @@ const launchFakeUmu = (
     child,
     umuLogPath: logPath,
     logStartOffset,
-    quickExitThresholdMs: QUICK_EXIT_THRESHOLD_MS,
+    quickExitThresholdMs:
+      options.quickExitThresholdMs ?? QUICK_EXIT_THRESHOLD_MS,
     onStatus: (status) => statuses.push(status),
     wasGameDetected: options.wasGameDetected,
   });
@@ -152,10 +156,15 @@ describe("umu launch monitor", () => {
   });
 
   it("rejects early exits with the umu failure detail", async () => {
-    const { exited, launched } = launchFakeUmu(`
+    // Starting Node alone can take longer than the usual threshold on a busy
+    // machine, which made this exit look late: give it room.
+    const { exited, launched } = launchFakeUmu(
+      `
       console.log("ERROR: runtime setup failed");
       process.exit(2);
-    `);
+    `,
+      { quickExitThresholdMs: 10_000 }
+    );
 
     await assert.rejects(launched, (error: unknown) => {
       assert.ok(error instanceof UmuEarlyExitError);

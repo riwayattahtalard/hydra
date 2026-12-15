@@ -223,6 +223,8 @@ export const handleClassicsLaunchError = (
   if (code === "EMULATOR_NOT_CONFIGURED") {
     showErrorToast(t("emulator_not_configured_toast"));
     navigate(emulationPath);
+  } else if (code === "EMULATOR_REQUIRES_ELEVATION") {
+    showErrorToast(t("emulator_requires_elevation_toast"));
   } else if (code === "BIOS_NOT_CONFIGURED") {
     showErrorToast(t("bios_not_configured_toast"));
     navigate(emulationPath);
@@ -444,6 +446,7 @@ export const getSkuRegionFlag = (region: SkuRegion): string =>
 
 const CLASSICS_LAUNCH_ERROR_CODES = [
   "EMULATOR_NOT_CONFIGURED",
+  "EMULATOR_REQUIRES_ELEVATION",
   "BIOS_NOT_CONFIGURED",
   "PLATFORM_UNKNOWN",
   "NO_DISC",

@@ -124,6 +124,17 @@ const translateLaunchError = (
     );
   }
 
+  if (code === "EMULATOR_REQUIRES_ELEVATION") {
+    return Object.assign(
+      codedLaunchError(
+        "EMULATOR_REQUIRES_ELEVATION",
+        `EMULATOR_REQUIRES_ELEVATION: The ${system} emulator is set to run as administrator`,
+        { objectId, system }
+      ),
+      { system }
+    );
+  }
+
   if (code === "BIOS_NOT_CONFIGURED") {
     return Object.assign(
       codedLaunchError(
