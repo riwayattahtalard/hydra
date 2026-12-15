@@ -465,7 +465,7 @@ export default function LibraryPage() {
       <section className="library-page">
         <VerticalFocusGroup
           regionId={LIBRARY_PAGE_REGION_ID}
-          style={{ flex: 1 }}
+          className="library-page__focus-group"
         >
           <LibraryHero
             onPrimaryAction={handleHeroPrimaryAction}
@@ -508,7 +508,6 @@ export default function LibraryPage() {
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={contentTransitionKey}
-                layout={shouldAnimateContentChange}
                 className="library-page__content-transition"
                 initial={
                   shouldAnimateContentChange ? { opacity: 0, y: 10 } : false

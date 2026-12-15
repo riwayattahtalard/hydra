@@ -152,6 +152,7 @@ export function useMeasuredRowNavigation({
     };
 
     scheduleCompute();
+    const settledTimer = globalThis.setTimeout(scheduleCompute, 260);
     globalThis.addEventListener("resize", scheduleCompute);
 
     const containerElement = globalThis.document.querySelector(
@@ -173,6 +174,7 @@ export function useMeasuredRowNavigation({
 
     return () => {
       globalThis.cancelAnimationFrame(animationFrameId);
+      globalThis.clearTimeout(settledTimer);
       globalThis.removeEventListener("resize", scheduleCompute);
       resizeObserver?.disconnect();
     };

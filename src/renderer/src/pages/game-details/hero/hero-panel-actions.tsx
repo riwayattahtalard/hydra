@@ -310,10 +310,7 @@ export function HeroPanelActions() {
 
     const discs = game.discs ?? [];
 
-    if (
-      discs.length === 0 ||
-      (discs.length === 1 && game.selectedDiscPath !== null)
-    ) {
+    if (discs.length <= 1) {
       await launchClassicsWithErrorHandling();
       return;
     }

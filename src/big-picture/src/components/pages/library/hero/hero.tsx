@@ -118,10 +118,11 @@ export function LibraryHero({
   useEffect(() => {
     setLogoLoadFailed(false);
   }, [preferredAssets.logoSrc]);
-  const dominantColor = useDominantColor(preferredAssets.heroSrc || null);
-  const { backgroundLayers, getLayerEventHandlers } = useHeroBackgroundLayers(
-    preferredAssets.heroSrc || null
-  );
+  const heroImageUrl =
+    preferredAssets.heroSrc || preferredAssets.coverSrc || null;
+  const dominantColor = useDominantColor(heroImageUrl);
+  const { backgroundLayers, getLayerEventHandlers } =
+    useHeroBackgroundLayers(heroImageUrl);
 
   useEffect(() => {
     if (lastPlayedGames.length <= 1) {
@@ -188,6 +189,10 @@ export function LibraryHero({
     right: { type: "block" },
     down: { type: "item", itemId: LIBRARY_FILTERS_SEARCH_INPUT_ID },
   };
+
+  if (!featuredGame) {
+    return null;
+  }
 
   return (
     <section ref={heroRef} className="hero">

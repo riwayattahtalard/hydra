@@ -1,4 +1,10 @@
-import type { RecompilationOs, RecompilationReleaseAsset } from "@types";
+import os from "node:os";
+import path from "node:path";
+import type {
+  RecompLauncherManifest,
+  RecompilationOs,
+  RecompilationReleaseAsset,
+} from "@types";
 
 export const RECOMP_MEDIA_BASE_URL = "https://recompstore.com";
 
@@ -251,4 +257,97 @@ export const extractMarkdownDownloadAssets = (
   }
 
   return assets;
+};
+
+const isWindowsProgramEntry = (entry: string) =>
+  /\.(exe|cmd|bat)$/i.test(entry.trim());
+
+export const listManifestPrograms = (
+  manifest: RecompLauncherManifest | null
+): string[] => {
+  const program = manifest?.start?.program;
+  if (!program) return [];
+  if (typeof program === "string") return [program];
+  if (Array.isArray(program)) {
+    return program.filter(
+      (entry): entry is string => typeof entry === "string"
+    );
+  }
+  return Object.values(program).filter(
+    (entry): entry is string => typeof entry === "string"
+  );
+};
+
+export const doesExecutableMatchManifestProgram = (
+  executablePath: string,
+  manifest: RecompLauncherManifest | null
+): boolean => {
+  const programs = listManifestPrograms(manifest);
+  if (programs.length === 0) return true;
+  const targetBase = path.basename(executablePath).toLowerCase();
+  return programs.some(
+    (entry) => path.basename(entry.trim()).toLowerCase() === targetBase
+  );
+};
+
+export const resolveManifestProgram = (
+  manifest: RecompLauncherManifest | null,
+  platform: NodeJS.Platform = process.platform
+): string | null => {
+  const program = manifest?.start?.program;
+  if (!program) return null;
+  if (typeof program === "string") return program;
+
+  if (Array.isArray(program)) {
+    const candidates = program
+      .filter((entry): entry is string => typeof entry === "string")
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    if (candidates.length === 0) return null;
+
+    if (platform === "win32") {
+      return candidates.find(isWindowsProgramEntry) ?? candidates[0];
+    }
+    return (
+      candidates.find((entry) => !isWindowsProgramEntry(entry)) ?? candidates[0]
+    );
+  }
+
+  const key =
+    platform === "win32"
+      ? "windows"
+      : platform === "darwin"
+        ? "macos"
+        : "linux";
+  return program[key] ?? program[platform] ?? null;
+};
+
+export const expandManifestPlaceholder = (
+  value: string,
+  installDirectory: string,
+  platform: NodeJS.Platform = process.platform
+) => {
+  if (!/\{(config|local|install|data|cwd)\}/.test(value)) return value;
+
+  const home = os.homedir();
+  const configDir =
+    platform === "win32"
+      ? (process.env.APPDATA ?? path.join(home, "AppData", "Roaming"))
+      : platform === "darwin"
+        ? path.join(home, "Library", "Application Support")
+        : process.env.XDG_CONFIG_HOME || path.join(home, ".config");
+  const localDir =
+    platform === "win32"
+      ? (process.env.LOCALAPPDATA ?? path.join(home, "AppData", "Local"))
+      : platform === "darwin"
+        ? path.join(home, "Library", "Application Support")
+        : process.env.XDG_DATA_HOME || path.join(home, ".local", "share");
+
+  const replaced = value
+    .replace(/\{config\}/g, configDir)
+    .replace(/\{local\}/g, localDir)
+    .replace(/\{(install|data|cwd)\}/g, installDirectory);
+  return replaced.includes("/") || replaced.includes("\\")
+    ? path.normalize(replaced)
+    : replaced;
 };

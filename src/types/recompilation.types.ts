@@ -329,12 +329,12 @@ export interface RecompLauncherLibraryScanItem {
 
 export interface RecompLauncherManifest {
   start?: {
-    program?: string | Record<string, string>;
+    program?: string | string[] | Record<string, string>;
     args?: string[];
     env?: Record<string, string>;
   };
   prepare?: {
-    program?: string | Record<string, string>;
+    program?: string | string[] | Record<string, string>;
     args?: string[];
   };
 }

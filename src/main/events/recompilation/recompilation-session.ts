@@ -51,7 +51,8 @@ const PORT_PROCESS_POLL_INTERVAL_MS = 2_000;
 
 interface RecompilationSession {
   ref: RecompilationRef;
-  child: ChildProcess;
+  child: ChildProcess | null;
+  executablePath?: string;
   startedAt: number;
   heartbeat: ReturnType<typeof setInterval> | null;
   portProcessWatch: ReturnType<typeof setInterval> | null;
@@ -269,20 +270,32 @@ const isInsideDirectory = (filePath: string, directory: string) => {
 };
 
 /** Processes running from the port's install folder, such as its game. */
-const listPortProcessIds = async (slug: string) => {
+const listPortProcessIds = async (slug: string, executablePath?: string) => {
   const installDirectory = await getRecompilationInstallDirectory(slug).catch(
     () => null
   );
-  if (!installDirectory) return [];
+  const normalizedTargetExe = executablePath
+    ? path.resolve(executablePath).toLowerCase()
+    : null;
+  if (!installDirectory && !normalizedTargetExe) return [];
   const processes = await NativeAddon.listProcesses().catch(() => []);
   return processes
-    .filter(({ exe }) => exe && isInsideDirectory(exe, installDirectory))
+    .filter(({ exe }) => {
+      if (!exe) return false;
+      if (installDirectory && isInsideDirectory(exe, installDirectory)) {
+        return true;
+      }
+      return (
+        normalizedTargetExe !== null &&
+        path.resolve(exe).toLowerCase() === normalizedTargetExe
+      );
+    })
     .map(({ pid }) => pid);
 };
 
 /**
- * Some launchers start the game and exit (bbport with --play), so the session
- * ends only once nothing runs from the port's folder.
+ * Some launchers start the game and exit (bbport with --play) or launch via
+ * `shell.openPath`, so the session ends only once nothing runs from the port.
  */
 const followPortProcesses = async (
   session: RecompilationSession,
@@ -290,22 +303,28 @@ const followPortProcesses = async (
 ) => {
   const isCurrent = () => sessions.get(portKeyOf(session.ref)) === session;
   if (!isCurrent()) return;
-  if ((await listPortProcessIds(session.ref.slug)).length === 0) {
+  if (
+    (await listPortProcessIds(session.ref.slug, session.executablePath))
+      .length === 0
+  ) {
     finish();
     return;
   }
   if (!isCurrent() || session.portProcessWatch) return;
   session.portProcessWatch = setInterval(() => {
-    void listPortProcessIds(session.ref.slug).then((pids) => {
-      if (pids.length === 0 && isCurrent()) finish();
-    });
+    void listPortProcessIds(session.ref.slug, session.executablePath).then(
+      (pids) => {
+        if (pids.length === 0 && isCurrent()) finish();
+      }
+    );
   }, PORT_PROCESS_POLL_INTERVAL_MS);
   session.portProcessWatch.unref?.();
 };
 
 export const startRecompilationSession = async (
   ref: RecompilationRef,
-  child: ChildProcess
+  child: ChildProcess | null,
+  executablePath?: string
 ) => {
   const portKey = portKeyOf(ref);
   const baseKey = baseKeyOf(ref);
@@ -313,6 +332,7 @@ export const startRecompilationSession = async (
   const session: RecompilationSession = {
     ref,
     child,
+    executablePath,
     startedAt: performance.now(),
     heartbeat: null,
     portProcessWatch: null,
@@ -340,10 +360,15 @@ export const startRecompilationSession = async (
   const finishAfterPortProcesses = () => {
     void followPortProcesses(session, finish);
   };
-  child.once("exit", finishAfterPortProcesses);
-  child.once("error", finish);
-  if (child.exitCode !== null || child.signalCode !== null) {
-    finishAfterPortProcesses();
+  if (child) {
+    child.once("exit", finishAfterPortProcesses);
+    child.once("error", finish);
+    if (child.exitCode !== null || child.signalCode !== null) {
+      finishAfterPortProcesses();
+    }
+  } else {
+    const timer = setTimeout(finishAfterPortProcesses, 3_000);
+    timer.unref?.();
   }
 
   await session.baseGameReady;
@@ -395,8 +420,8 @@ const killPortProcessTree = (pid: number) => {
 };
 
 /** After the launcher exited, the game left running has no parent to kill. */
-const closePortProcesses = async (slug: string) => {
-  for (const pid of await listPortProcessIds(slug)) {
+const closePortProcesses = async (slug: string, executablePath?: string) => {
+  for (const pid of await listPortProcessIds(slug, executablePath)) {
     if (process.platform === "win32") {
       killPortProcessTree(pid);
     } else {
@@ -413,8 +438,12 @@ export const closeRecompilation = (ref: RecompilationRef) => {
   const session = sessions.get(portKeyOf(ref));
   if (!session) return false;
 
-  if (session.child.exitCode !== null || session.child.signalCode !== null) {
-    void closePortProcesses(ref.slug);
+  if (
+    !session.child ||
+    session.child.exitCode !== null ||
+    session.child.signalCode !== null
+  ) {
+    void closePortProcesses(ref.slug, session.executablePath);
     return true;
   }
 

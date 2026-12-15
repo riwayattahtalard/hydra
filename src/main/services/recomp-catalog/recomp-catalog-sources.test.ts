@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  doesExecutableMatchManifestProgram,
+  expandManifestPlaceholder,
   extractMarkdownDownloadAssets,
   mergeRawCatalogPayloads,
   resolveCatalogMediaUrl,
+  resolveManifestProgram,
   resolveRepoSource,
 } from "./recomp-catalog-sources.js";
 
@@ -104,4 +107,39 @@ test("extractMarkdownDownloadAssets parses direct launcher links when Forgejo as
   assert.equal(assets[0].isInstallTarget, true);
   assert.equal(assets[1].os, "linux");
   assert.equal(assets[1].isInstallTarget, true);
+});
+
+test("resolveManifestProgram selects OS binary from array manifest like Longshot and AstroHybrid", () => {
+  const longshotManifest = {
+    start: {
+      program: ["Longshot.exe", "Longshot"],
+      args: ["--profile", "{config}/Longshot"],
+    },
+  };
+  assert.equal(
+    resolveManifestProgram(longshotManifest, "win32"),
+    "Longshot.exe"
+  );
+  assert.equal(resolveManifestProgram(longshotManifest, "linux"), "Longshot");
+  assert.equal(
+    doesExecutableMatchManifestProgram(
+      "C:/Games/Zelda/Longshot.exe",
+      longshotManifest
+    ),
+    true
+  );
+  assert.equal(
+    doesExecutableMatchManifestProgram(
+      "C:/Games/Zelda/_LongshotLauncher/LongshotLauncher-v2.0.0-windows-x64.exe",
+      longshotManifest
+    ),
+    false
+  );
+  const expanded = expandManifestPlaceholder(
+    "{config}/Longshot",
+    "C:/Games/Zelda",
+    "linux"
+  );
+  assert.equal(expanded.includes("{config}"), false);
+  assert.equal(expanded.endsWith("/Longshot"), true);
 });

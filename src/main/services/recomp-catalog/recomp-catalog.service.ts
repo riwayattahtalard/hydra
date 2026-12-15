@@ -862,20 +862,11 @@ export const readRecompLauncherManifest = async (
   );
 };
 
-export const resolveManifestProgram = (
-  manifest: RecompLauncherManifest | null
-): string | null => {
-  const program = manifest?.start?.program;
-  if (!program) return null;
-  if (typeof program === "string") return program;
-
-  const key =
-    process.platform === "win32"
-      ? "windows"
-      : process.platform === "darwin"
-        ? "macos"
-        : "linux";
-  return program[key] ?? program[process.platform] ?? null;
-};
+export {
+  doesExecutableMatchManifestProgram,
+  expandManifestPlaceholder,
+  listManifestPrograms,
+  resolveManifestProgram,
+} from "./recomp-catalog-sources";
 
 export const recompCatalogService = new RecompCatalogService();

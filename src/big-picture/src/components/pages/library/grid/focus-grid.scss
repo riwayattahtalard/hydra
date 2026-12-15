@@ -1,6 +1,6 @@
 .library-focus-grid {
   width: 100%;
-  padding: 0 calc(var(--spacing-unit) * 16);
+  padding: 0 clamp(20px, 3.2vw, 64px);
 }
 
 .library-focus-grid__grid {

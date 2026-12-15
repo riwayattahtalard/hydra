@@ -232,8 +232,19 @@ export const openClassicsGame = async (
     );
     const state = await getRecompilationInstallState({ objectId, slug });
     if (state?.installed) {
-      await launchRecompilationDisc(objectId, slug);
-      return;
+      try {
+        await launchRecompilationDisc(objectId, slug);
+        return;
+      } catch (error) {
+        const code = (error as { code?: string })?.code;
+        if (
+          code !== "RECOMPILATION_LAUNCH_FAILED" ||
+          !game.executablePath ||
+          !existsSync(game.executablePath)
+        ) {
+          throw error;
+        }
+      }
     }
   }
 

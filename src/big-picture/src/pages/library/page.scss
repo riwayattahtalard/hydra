@@ -2,16 +2,25 @@
   margin-top: calc(-1 * var(--big-picture-header-height));
   width: 100%;
   min-width: 0;
-  /* Matches `.home-page`: negative margin eats header inset; extend height so the column fills `#root` (no stripe at bottom). */
   height: calc(100% + var(--big-picture-header-height));
-  min-height: calc(100% + var(--big-picture-header-height));
+  min-height: 0;
+  flex: 1 1 auto;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--background);
   display: flex;
   flex-direction: column;
   gap: calc(var(--spacing-unit) * 6);
-  padding-bottom: calc(var(--spacing-unit) * 8);
+  padding-bottom: calc(var(--spacing-unit) * 10);
+}
+
+.library-page__focus-group {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex: 0 0 auto;
+  gap: calc(var(--spacing-unit) * 5);
 }
 
 .library-page__content-transition {

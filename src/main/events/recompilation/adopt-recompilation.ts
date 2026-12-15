@@ -23,6 +23,7 @@ import {
   recompilationInstallsSublevel,
 } from "@main/level";
 import {
+  doesExecutableMatchManifestProgram,
   logger,
   readRecompLauncherManifest,
   recompCatalogService,
@@ -222,6 +223,11 @@ export const adoptRecompilation = async (
         "PC Recompilation");
   const gameTitle = extendedDetails?.game.title ?? portName;
 
+  const exeMatchesManifest = doesExecutableMatchManifestProgram(
+    executablePath,
+    manifest
+  );
+
   const marker: InstallMarker = {
     slug: ref.slug,
     objectId: ref.objectId,
@@ -234,7 +240,9 @@ export const adoptRecompilation = async (
     adopted: true,
     launchArgs: Array.isArray(input.launchArgs)
       ? input.launchArgs.filter((arg) => typeof arg === "string")
-      : manifest?.start?.args,
+      : exeMatchesManifest
+        ? manifest?.start?.args
+        : undefined,
     gameTitle,
     heroImageUrl,
     logoImageUrl,

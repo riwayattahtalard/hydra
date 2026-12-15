@@ -19,6 +19,8 @@ import type {
   RecompilationReleases,
 } from "@types";
 import {
+  doesExecutableMatchManifestProgram,
+  expandManifestPlaceholder,
   HydraApi,
   logger,
   readRecompLauncherManifest,
@@ -552,8 +554,17 @@ export const openRecompilationFolder = async (
   return error ? { ok: false, reason: error } : { ok: true };
 };
 
-// Set by Hydra's own AppImage; a port's AppRun would resolve its files inside Hydra instead of its own folder.
-const HYDRA_APPIMAGE_ENV = ["APPDIR", "APPIMAGE", "ARGV0", "OWD"];
+// Set by Hydra's own Electron / AppImage runtime; a port or launcher should not inherit them.
+const HYDRA_APPIMAGE_ENV = [
+  "APPDIR",
+  "APPIMAGE",
+  "ARGV0",
+  "OWD",
+  "ELECTRON_RUN_AS_NODE",
+  "ELECTRON_NO_ATTACH_CONSOLE",
+  "NODE_OPTIONS",
+  "CHROME_CRASHPAD_PIPE_NAME",
+];
 
 const getPortEnv = (launchEnv: Record<string, string>) => {
   const env = { ...process.env, ...launchEnv };
@@ -572,7 +583,8 @@ const spawnPort = (
     const child = spawn(executablePath, launch.args, {
       cwd: path.dirname(executablePath),
       env: getPortEnv(launch.env),
-      detached: true,
+      detached: process.platform !== "win32",
+      windowsHide: false,
       stdio: "ignore",
       shell: false,
     });
@@ -673,18 +685,59 @@ const launchRecompilation = async (
     logger.error("Failed to apply a saved trophy reset", error)
   );
 
-  const manifest = await readRecompLauncherManifest(state.installPath);
-  const extraArgs =
-    marker?.launchArgs && marker.launchArgs.length > 0
-      ? marker.launchArgs
-      : (manifest?.start?.args ?? []);
+  const { installPath } = state;
+  const manifest = await readRecompLauncherManifest(installPath);
+  const exeMatchesManifest = doesExecutableMatchManifestProgram(
+    executablePath,
+    manifest
+  );
+  const manifestArgs = exeMatchesManifest ? (manifest?.start?.args ?? []) : [];
+  const markerLaunchArgs = marker?.launchArgs ?? [];
+  const inheritedMismatchedArgs =
+    !exeMatchesManifest &&
+    markerLaunchArgs.length > 0 &&
+    JSON.stringify(markerLaunchArgs) ===
+      JSON.stringify(manifest?.start?.args ?? []);
+  const rawExtraArgs =
+    markerLaunchArgs.length > 0 && !inheritedMismatchedArgs
+      ? markerLaunchArgs
+      : manifestArgs;
+  const extraArgs = rawExtraArgs.map((arg) =>
+    expandManifestPlaceholder(arg, installPath)
+  );
+  const manifestEnv = exeMatchesManifest
+    ? Object.fromEntries(
+        Object.entries(manifest?.start?.env ?? {}).map(([key, value]) => [
+          key,
+          expandManifestPlaceholder(value, installPath),
+        ])
+      )
+    : {};
   const finalLaunch = {
     args: [...launch.args, ...extraArgs],
     env: {
-      ...(manifest?.start?.env ?? {}),
+      ...manifestEnv,
       ...launch.env,
     },
   };
+
+  if (
+    process.platform === "win32" &&
+    finalLaunch.args.length === 0 &&
+    Object.keys(finalLaunch.env).length === 0 &&
+    !consoleHider
+  ) {
+    const shellError = await shell.openPath(executablePath);
+    if (!shellError) {
+      void markRecompilationRomLaunched(state.installPath);
+      void startRecompilationSession(ref, null, executablePath);
+      return { ok: true };
+    }
+    logger.warn(
+      "shell.openPath failed for recompilation, falling back to spawn",
+      { executablePath, shellError }
+    );
+  }
 
   const spawned = await spawnPort(executablePath, finalLaunch);
   if (spawned.ok && spawned.child.pid) {
@@ -693,13 +746,21 @@ const launchRecompilation = async (
     consoleHider?.kill();
   }
   if (!spawned.ok) {
+    if (process.platform === "win32") {
+      const shellError = await shell.openPath(executablePath);
+      if (!shellError) {
+        void markRecompilationRomLaunched(state.installPath);
+        void startRecompilationSession(ref, null, executablePath);
+        return { ok: true };
+      }
+    }
     logger.error("Failed to launch recompilation", spawned.error);
     clearRecompilationCloudSaveGuard(ref);
     return { ok: false, reason: "launch_failed" };
   }
 
   void markRecompilationRomLaunched(state.installPath);
-  void startRecompilationSession(ref, spawned.child);
+  void startRecompilationSession(ref, spawned.child, executablePath);
   return { ok: true };
 };
 
