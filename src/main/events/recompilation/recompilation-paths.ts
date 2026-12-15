@@ -7,17 +7,21 @@ import { getDownloadsPath } from "@main/events/helpers/get-downloads-path";
 import { recompilationInstallsSublevel } from "@main/level";
 
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,99}$/i;
+const PACK_GAME_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const OBJECT_ID_PATTERN = /^(?:\d{1,20}|ext_[a-z0-9][a-z0-9._-]{0,99})$/i;
 
 export const parseRecompilationRef = (
   ref: unknown
 ): RecompilationRef | null => {
   if (!ref || typeof ref !== "object") return null;
-  const { objectId, slug } = ref as Record<string, unknown>;
+  const { objectId, slug, packGameId } = ref as Record<string, unknown>;
   if (typeof objectId !== "string" || !OBJECT_ID_PATTERN.test(objectId)) {
     return null;
   }
   if (typeof slug !== "string" || !SLUG_PATTERN.test(slug)) return null;
+  if (typeof packGameId === "string" && PACK_GAME_ID_PATTERN.test(packGameId)) {
+    return { objectId, slug, packGameId };
+  }
   return { objectId, slug };
 };
 

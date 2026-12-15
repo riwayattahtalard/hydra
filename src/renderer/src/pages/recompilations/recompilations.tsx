@@ -8,11 +8,14 @@ import {
   SearchIcon,
   SyncIcon,
 } from "@primer/octicons-react";
-import { Gamepad2 } from "lucide-react";
+import { Gamepad2, Sparkles, Trophy, Users } from "lucide-react";
 
 import type {
   ExtendedRecompCatalogItem,
+  ExtendedRecompCatalogQuery,
   ExtendedRecompOrigin,
+  RecompCatalogCount,
+  RecompFeatureId,
   RecompilationOs,
   RecompilationUpdateInfo,
   RecompLauncherLibraryScanItem,
@@ -29,6 +32,8 @@ import { buildRecompilationPath } from "../recompilation/recompilations-api";
 import "./recompilations.scss";
 
 const PAGE_SIZE = 60;
+
+type RecompSort = NonNullable<ExtendedRecompCatalogQuery["sortBy"]>;
 const INITIAL_ORIGINS_COUNT = 12;
 
 const CONSOLE_COLORS: Record<string, string> = {
@@ -101,9 +106,18 @@ export default function Recompilations() {
   const [selectedOs, setSelectedOs] = useState<RecompilationOs | "all">("all");
   const [handheldOnly, setHandheldOnly] = useState(false);
   const [installedOnly, setInstalledOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<"popular" | "stars" | "recent" | "name">(
-    "popular"
-  );
+  const [sortBy, setSortBy] = useState<RecompSort>("popular");
+  const [selectedGenre, setSelectedGenre] = useState("all");
+  const [selectedFeature, setSelectedFeature] = useState<
+    RecompFeatureId | "all"
+  >("all");
+  const [achievementsOnly, setAchievementsOnly] = useState(false);
+  const [multiplayerOnly, setMultiplayerOnly] = useState(false);
+  const [updatesOnly, setUpdatesOnly] = useState(false);
+  const [hideUpcoming, setHideUpcoming] = useState(false);
+  const [genres, setGenres] = useState<RecompCatalogCount[]>([]);
+  const [features, setFeatures] = useState<RecompCatalogCount[]>([]);
+  const [newCount, setNewCount] = useState(0);
   const [offset, setOffset] = useState(0);
 
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
@@ -147,6 +161,12 @@ export default function Recompilations() {
             os: selectedOs,
             handheldOnly,
             installedOnly,
+            genre: selectedGenre,
+            feature: selectedFeature === "all" ? null : selectedFeature,
+            achievementsOnly,
+            multiplayerOnly,
+            updatesOnly,
+            hideUpcoming,
             sortBy,
             limit: PAGE_SIZE,
             offset,
@@ -155,6 +175,9 @@ export default function Recompilations() {
         );
         setItems(response.items);
         setOrigins(response.origins);
+        setGenres(response.genres);
+        setFeatures(response.features);
+        setNewCount(response.newCount);
         setAllCount(response.allCount);
         setTotal(response.total);
         setIsOffline(response.offline);
@@ -170,6 +193,12 @@ export default function Recompilations() {
       selectedOs,
       handheldOnly,
       installedOnly,
+      selectedGenre,
+      selectedFeature,
+      achievementsOnly,
+      multiplayerOnly,
+      updatesOnly,
+      hideUpcoming,
       sortBy,
       offset,
       showErrorToast,
@@ -294,7 +323,6 @@ export default function Recompilations() {
               <SyncIcon size={16} />
               {t("updates_available_count", {
                 count: availableUpdates.length,
-                defaultValue: `Mises à jour (${availableUpdates.length})`,
               })}
             </Button>
           )}
@@ -353,15 +381,14 @@ export default function Recompilations() {
           className="recompilations-catalog__select"
           value={sortBy}
           onChange={(event) => {
-            setSortBy(
-              event.target.value as "popular" | "stars" | "recent" | "name"
-            );
+            setSortBy(event.target.value as RecompSort);
             setOffset(0);
           }}
         >
           <option value="popular">{t("sort_popular")}</option>
           <option value="stars">{t("sort_stars")}</option>
           <option value="recent">{t("sort_recent")}</option>
+          <option value="added">{t("sort_added")}</option>
           <option value="name">{t("sort_name")}</option>
         </select>
 
@@ -392,6 +419,100 @@ export default function Recompilations() {
           <CheckCircleFillIcon size={14} />
           {t("filter_installed")}
         </button>
+      </div>
+
+      <div className="recompilations-catalog__controls">
+        <select
+          className="recompilations-catalog__select"
+          value={selectedGenre}
+          onChange={(event) => {
+            setSelectedGenre(event.target.value);
+            setOffset(0);
+          }}
+        >
+          <option value="all">{t("filter_genre_all")}</option>
+          {genres.map((genre) => (
+            <option key={genre.id} value={genre.id}>
+              {t(`genre_${genre.id}`, { defaultValue: genre.id })} (
+              {numberFormatter.format(genre.count)})
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="recompilations-catalog__select"
+          value={selectedFeature}
+          onChange={(event) => {
+            setSelectedFeature(event.target.value as RecompFeatureId | "all");
+            setOffset(0);
+          }}
+        >
+          <option value="all">{t("filter_feature_all")}</option>
+          {features.map((feature) => (
+            <option key={feature.id} value={feature.id}>
+              {t(`feature_${feature.id}`)} (
+              {numberFormatter.format(feature.count)})
+            </option>
+          ))}
+        </select>
+
+        {newCount > 0 && (
+          <button
+            type="button"
+            className={cn("recompilations-catalog__chip", {
+              "recompilations-catalog__chip--active": sortBy === "added",
+            })}
+            onClick={() => {
+              setSortBy((prev) => (prev === "added" ? "popular" : "added"));
+              setOffset(0);
+            }}
+          >
+            <Sparkles size={14} />
+            {t("filter_new")}
+            <span className="recompilations-catalog__chip-count">
+              {numberFormatter.format(newCount)}
+            </span>
+          </button>
+        )}
+
+        {(
+          [
+            [
+              achievementsOnly,
+              setAchievementsOnly,
+              "filter_achievements",
+              <Trophy key="i" size={14} />,
+            ],
+            [
+              multiplayerOnly,
+              setMultiplayerOnly,
+              "filter_multiplayer",
+              <Users key="i" size={14} />,
+            ],
+            [
+              updatesOnly,
+              setUpdatesOnly,
+              "filter_updates",
+              <SyncIcon key="i" size={14} />,
+            ],
+            [hideUpcoming, setHideUpcoming, "filter_hide_upcoming", null],
+          ] as const
+        ).map(([active, setActive, label, icon]) => (
+          <button
+            key={label}
+            type="button"
+            className={cn("recompilations-catalog__chip", {
+              "recompilations-catalog__chip--active": active,
+            })}
+            onClick={() => {
+              setActive((prev) => !prev);
+              setOffset(0);
+            }}
+          >
+            {icon}
+            {t(label)}
+          </button>
+        ))}
       </div>
 
       {origins.length > 0 && (

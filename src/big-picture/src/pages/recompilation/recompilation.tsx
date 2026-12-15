@@ -93,8 +93,8 @@ export default function BigPictureRecompilationDetail() {
     };
   }, [decodedObjectId, decodedSlug]);
 
-  const handlePlay = async () => {
-    const played = await install.play();
+  const handlePlay = async (packGameId?: string) => {
+    const played = await install.play(packGameId);
     if (played === "already_running") {
       showErrorToast(t("already_running"));
     } else if (!played) {
@@ -163,11 +163,7 @@ export default function BigPictureRecompilationDetail() {
       executablePath: filePath,
     });
     if (result.ok) {
-      showSuccessToast(
-        t("executable_updated", {
-          defaultValue: "Exécutable mis à jour",
-        })
-      );
+      showSuccessToast(t("executable_updated"));
     } else {
       showErrorToast(t("install_no_executable"));
     }
@@ -177,14 +173,10 @@ export default function BigPictureRecompilationDetail() {
     const result = await rom.choose("file", romPath);
     if (result.ok) {
       setSuggestedRom(null);
-      showSuccessToast(
-        t("rom_saved", { defaultValue: "ROM associée avec succès" })
-      );
+      showSuccessToast(t("rom_saved"));
       await install.refresh();
     } else {
-      showErrorToast(
-        t("rom_invalid", { defaultValue: "Fichier ROM invalide pour ce port" })
-      );
+      showErrorToast(t("rom_invalid"));
     }
   };
 
@@ -296,8 +288,7 @@ export default function BigPictureRecompilationDetail() {
                   </span>
                 ) : (
                   <span className="bp-recomp-detail__rom-pill">
-                    {details.romRequirement ||
-                      t("rom_required", { defaultValue: "ROM requise" })}
+                    {details.romRequirement || t("rom_required")}
                   </span>
                 )}
               </div>
@@ -383,9 +374,7 @@ export default function BigPictureRecompilationDetail() {
                     onClick={() => void applyRomPath(suggestedRom.path)}
                   >
                     <SparkleIcon size={18} />
-                    {t("use_detected_rom", {
-                      defaultValue: "Utiliser ROM détectée",
-                    })}
+                    {t("use_detected_rom")}
                   </Button>
                 )}
 
@@ -397,9 +386,7 @@ export default function BigPictureRecompilationDetail() {
                   onClick={() => void handlePickRom()}
                 >
                   <FolderOpenIcon size={18} />
-                  {rom.state.romPath
-                    ? t("change_rom", { defaultValue: "Changer ROM" })
-                    : t("choose_rom", { defaultValue: "Choisir ROM" })}
+                  {rom.state.romPath ? t("change_rom") : t("choose_rom")}
                 </Button>
               )}
 
@@ -430,9 +417,7 @@ export default function BigPictureRecompilationDetail() {
                     onClick={() => void handlePickExecutable()}
                   >
                     <FolderOpenIcon size={18} />
-                    {t("choose_executable", {
-                      defaultValue: "Choisir .exe",
-                    })}
+                    {t("choose_executable")}
                   </Button>
                   <Button
                     variant="danger"
@@ -460,6 +445,47 @@ export default function BigPictureRecompilationDetail() {
                 </Button>
               )}
             </HorizontalFocusGroup>
+
+            {details.status && (
+              <div
+                className={`bp-recomp-detail__project-status bp-recomp-detail__project-status--${details.status}`}
+              >
+                <strong>{t(`status_${details.status}`)}</strong>
+                {details.statusNote && <span>{details.statusNote}</span>}
+              </div>
+            )}
+
+            {(details.packGames?.length ?? 0) > 1 && (
+              <div className="bp-recomp-detail__pack">
+                <h3>
+                  {t("pack_games_title", {
+                    count: details.packGames?.length ?? 0,
+                  })}
+                </h3>
+                <HorizontalFocusGroup
+                  regionId="bp-recompilation-pack"
+                  className="bp-recomp-detail__pack-games"
+                >
+                  {(details.packGames ?? []).map((game) => (
+                    <Button
+                      key={game.id}
+                      variant="rounded"
+                      focusId={`bp-recomp-pack-${game.id}`}
+                      disabled={
+                        !isInstalled ||
+                        install.isRunning ||
+                        install.isBusy ||
+                        install.isLaunching
+                      }
+                      onClick={() => void handlePlay(game.id)}
+                    >
+                      <PlayIcon size={16} weight="fill" />
+                      {game.name}
+                    </Button>
+                  ))}
+                </HorizontalFocusGroup>
+              </div>
+            )}
 
             <div className="bp-recomp-detail__stats">
               <span>

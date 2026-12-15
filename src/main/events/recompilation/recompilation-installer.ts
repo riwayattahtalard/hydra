@@ -702,7 +702,15 @@ const launchRecompilation = async (
     markerLaunchArgs.length > 0 && !inheritedMismatchedArgs
       ? markerLaunchArgs
       : manifestArgs;
-  const extraArgs = rawExtraArgs.map((arg) =>
+  const packGame = ref.packGameId
+    ? (Array.isArray(manifest?.games) ? manifest.games : []).find(
+        (game) => game?.id === ref.packGameId
+      )
+    : undefined;
+  const packGameArgs = Array.isArray(packGame?.args)
+    ? packGame.args.filter((arg): arg is string => typeof arg === "string")
+    : [];
+  const extraArgs = [...rawExtraArgs, ...packGameArgs].map((arg) =>
     expandManifestPlaceholder(arg, installPath)
   );
   const manifestEnv = exeMatchesManifest

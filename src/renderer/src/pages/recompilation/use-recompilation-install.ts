@@ -24,7 +24,9 @@ export interface RecompilationInstall {
     launchArgs?: string[];
   }) => Promise<RecompilationActionResult>;
   uninstall: () => Promise<boolean>;
-  play: () => Promise<
+  play: (
+    packGameId?: string
+  ) => Promise<
     boolean | "already_running" | "pkg_job_running" | "rom_update_required"
   >;
   close: () => Promise<boolean>;
@@ -143,22 +145,29 @@ export function useRecompilationInstall(
     return result.ok;
   }, [objectId, slug, refresh]);
 
-  const play = useCallback(async () => {
-    setIsLaunching(true);
-    prepareErrorShown.current = false;
-    const result = await window.electron
-      .playRecompilation({ objectId, slug })
-      .finally(() => setIsLaunching(false));
-    if (result.reason === "already_running") return "already_running";
-    if (result.reason === "pkg_job_running") return "pkg_job_running";
-    if (result.reason === "rom_update_required") return "rom_update_required";
-    return (
-      result.ok ||
-      result.reason === "cloud_save_conflict" ||
-      (result.reason === "rom_prepare_failed" && prepareErrorShown.current) ||
-      result.reason === "running"
-    );
-  }, [objectId, slug]);
+  const play = useCallback(
+    async (packGameId?: string) => {
+      setIsLaunching(true);
+      prepareErrorShown.current = false;
+      const result = await window.electron
+        .playRecompilation({
+          objectId,
+          slug,
+          ...(packGameId ? { packGameId } : {}),
+        })
+        .finally(() => setIsLaunching(false));
+      if (result.reason === "already_running") return "already_running";
+      if (result.reason === "pkg_job_running") return "pkg_job_running";
+      if (result.reason === "rom_update_required") return "rom_update_required";
+      return (
+        result.ok ||
+        result.reason === "cloud_save_conflict" ||
+        (result.reason === "rom_prepare_failed" && prepareErrorShown.current) ||
+        result.reason === "running"
+      );
+    },
+    [objectId, slug]
+  );
 
   const close = useCallback(async () => {
     const result = await window.electron.closeRecompilation({

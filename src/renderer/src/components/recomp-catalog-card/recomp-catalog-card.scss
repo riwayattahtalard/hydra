@@ -99,6 +99,56 @@
       border-color: rgba(52, 242, 232, 0.9);
       color: #06131e;
     }
+
+    &--new {
+      background-color: rgba(124, 92, 255, 0.92);
+      border-color: rgba(124, 92, 255, 0.9);
+      color: #fff;
+    }
+
+    &--update {
+      background-color: rgba(255, 176, 32, 0.95);
+      border-color: rgba(255, 176, 32, 0.9);
+      color: #1d1300;
+    }
+
+    &--status-soon {
+      background-color: rgba(64, 140, 255, 0.92);
+      color: #fff;
+    }
+
+    &--status-archived,
+    &--status-ended {
+      background-color: rgba(120, 128, 140, 0.92);
+      color: #fff;
+    }
+
+    &--status-paused {
+      background-color: rgba(214, 140, 40, 0.92);
+      color: #fff;
+    }
+
+    &--status-complete {
+      background-color: rgba(46, 170, 90, 0.92);
+      color: #fff;
+    }
+  }
+
+  &__badge-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  &__pack {
+    align-self: flex-start;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background-color: rgba(124, 92, 255, 0.16);
+    color: #b9a8ff;
   }
 
   &__body {

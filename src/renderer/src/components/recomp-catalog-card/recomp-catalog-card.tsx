@@ -8,6 +8,7 @@ import { Gamepad2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { ExtendedRecompCatalogItem, RecompilationOs } from "@types";
+import { isRecentlyAddedRecomp } from "@shared";
 import { useFormat } from "@renderer/hooks";
 import "./recomp-catalog-card.scss";
 
@@ -47,12 +48,32 @@ export function RecompCatalogCard({
               {item.originName}
             </span>
           )}
-          {item.installed && (
-            <span className="recomp-showcase-card__badge recomp-showcase-card__badge--installed">
-              <CheckCircleFillIcon size={12} />
-              {item.adopted ? t("badge_imported") : t("badge_installed")}
-            </span>
-          )}
+          <span className="recomp-showcase-card__badge-group">
+            {item.status && (
+              <span
+                className={`recomp-showcase-card__badge recomp-showcase-card__badge--status-${item.status}`}
+                title={item.statusNote ?? undefined}
+              >
+                {t(`status_${item.status}`)}
+              </span>
+            )}
+            {!item.status && isRecentlyAddedRecomp(item.addedAt) && (
+              <span className="recomp-showcase-card__badge recomp-showcase-card__badge--new">
+                {t("badge_new")}
+              </span>
+            )}
+            {item.updateAvailable && (
+              <span className="recomp-showcase-card__badge recomp-showcase-card__badge--update">
+                {t("badge_update")}
+              </span>
+            )}
+            {item.installed && (
+              <span className="recomp-showcase-card__badge recomp-showcase-card__badge--installed">
+                <CheckCircleFillIcon size={12} />
+                {item.adopted ? t("badge_imported") : t("badge_installed")}
+              </span>
+            )}
+          </span>
         </div>
       </div>
 
@@ -73,6 +94,12 @@ export function RecompCatalogCard({
 
         {item.blurb && (
           <p className="recomp-showcase-card__blurb">{item.blurb}</p>
+        )}
+
+        {item.games.length > 1 && (
+          <span className="recomp-showcase-card__pack">
+            {t("pack_games_count", { count: item.games.length })}
+          </span>
         )}
 
         {item.tags.length > 0 && (

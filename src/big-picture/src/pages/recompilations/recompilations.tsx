@@ -4,7 +4,10 @@ import {
   CpuIcon,
   DownloadSimpleIcon,
   GameControllerIcon,
+  SparkleIcon,
   StarIcon,
+  TrophyIcon,
+  UsersThreeIcon,
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -14,9 +17,12 @@ import cn from "classnames";
 import type {
   ExtendedRecompCatalogItem,
   ExtendedRecompOrigin,
+  RecompCatalogCount,
+  RecompFeatureId,
   RecompilationOs,
   RecompilationUpdateInfo,
 } from "@types";
+import { isRecentlyAddedRecomp } from "@shared";
 import { IS_DESKTOP } from "../../constants";
 import { useHeaderTitle } from "../../hooks";
 import { BIG_PICTURE_SIDEBAR_ITEM_IDS } from "../../layout";
@@ -35,18 +41,19 @@ import "./page.scss";
 const PAGE_SIZE = 60;
 const INITIAL_ORIGINS_COUNT = 12;
 
-const OS_CYCLE: Array<{ id: RecompilationOs | "all"; label: string }> = [
-  { id: "all", label: "Tous OS" },
+const OS_CYCLE: Array<{ id: RecompilationOs | "all"; label: string | null }> = [
+  { id: "all", label: null },
   { id: "windows", label: "Windows" },
   { id: "linux", label: "Linux" },
   { id: "macos", label: "macOS" },
 ];
 
 const SORT_CYCLE = [
-  { id: "popular", label: "Most Downloaded" },
-  { id: "stars", label: "Most Starred" },
-  { id: "recent", label: "Recently Updated" },
-  { id: "name", label: "Title (A-Z)" },
+  { id: "popular", labelKey: "sort_popular" },
+  { id: "stars", labelKey: "sort_stars" },
+  { id: "recent", labelKey: "sort_recent" },
+  { id: "added", labelKey: "sort_added" },
+  { id: "name", labelKey: "sort_name" },
 ] as const;
 
 export default function BigPictureRecompilations() {
@@ -79,6 +86,16 @@ export default function BigPictureRecompilations() {
   const [osIndex, setOsIndex] = useState(0);
   const [sortIndex, setSortIndex] = useState(0);
   const [offset, setOffset] = useState(0);
+  const [genres, setGenres] = useState<RecompCatalogCount[]>([]);
+  const [features, setFeatures] = useState<RecompCatalogCount[]>([]);
+  const [genreIndex, setGenreIndex] = useState(-1);
+  const [featureIndex, setFeatureIndex] = useState(-1);
+  const [achievementsOnly, setAchievementsOnly] = useState(false);
+  const [multiplayerOnly, setMultiplayerOnly] = useState(false);
+  const [updatesOnly, setUpdatesOnly] = useState(false);
+  const [hideUpcoming, setHideUpcoming] = useState(false);
+  const selectedGenre = genres[genreIndex]?.id ?? null;
+  const selectedFeature = features[featureIndex]?.id ?? null;
 
   const currentOs = OS_CYCLE[osIndex];
   const currentSort = SORT_CYCLE[sortIndex];
@@ -100,6 +117,12 @@ export default function BigPictureRecompilations() {
               os: currentOs.id,
               installedOnly,
               handheldOnly,
+              genre: selectedGenre,
+              feature: selectedFeature as RecompFeatureId | null,
+              achievementsOnly,
+              multiplayerOnly,
+              updatesOnly,
+              hideUpcoming,
               sortBy: currentSort.id,
               limit: PAGE_SIZE,
               offset,
@@ -109,6 +132,8 @@ export default function BigPictureRecompilations() {
         setItems(response.items);
         setOrigins(response.origins);
         setTotal(response.total);
+        if (!selectedGenre) setGenres(response.genres);
+        if (!selectedFeature) setFeatures(response.features);
       } catch {
         setItems([]);
         setTotal(0);
@@ -122,6 +147,12 @@ export default function BigPictureRecompilations() {
       currentOs.id,
       installedOnly,
       handheldOnly,
+      selectedGenre,
+      selectedFeature,
+      achievementsOnly,
+      multiplayerOnly,
+      updatesOnly,
+      hideUpcoming,
       currentSort.id,
       offset,
     ]
@@ -240,7 +271,9 @@ export default function BigPictureRecompilations() {
                     setOffset(0);
                   }}
                 >
-                  OS: {currentOs.label}
+                  {t("os_label", {
+                    value: currentOs.label ?? t("filter_os_all"),
+                  })}
                 </Button>
 
                 <Button
@@ -251,7 +284,104 @@ export default function BigPictureRecompilations() {
                     setOffset(0);
                   }}
                 >
-                  Sort: {currentSort.label}
+                  {t("sort_label", { value: t(currentSort.labelKey) })}
+                </Button>
+
+                <Button
+                  variant={selectedGenre ? "primary" : "rounded"}
+                  focusId="bp-recomp-genre-cycle"
+                  onClick={() => {
+                    setGenreIndex((prev) =>
+                      prev + 1 >= genres.length ? -1 : prev + 1
+                    );
+                    setOffset(0);
+                  }}
+                >
+                  {t("filter_genre")}:{" "}
+                  {selectedGenre
+                    ? t(`genre_${selectedGenre}`, {
+                        defaultValue: selectedGenre,
+                      })
+                    : t("filter_all")}
+                </Button>
+
+                <Button
+                  variant={selectedFeature ? "primary" : "rounded"}
+                  focusId="bp-recomp-feature-cycle"
+                  onClick={() => {
+                    setFeatureIndex((prev) =>
+                      prev + 1 >= features.length ? -1 : prev + 1
+                    );
+                    setOffset(0);
+                  }}
+                >
+                  {t("filter_feature")}:{" "}
+                  {selectedFeature
+                    ? t(`feature_${selectedFeature}`)
+                    : t("filter_all")}
+                </Button>
+
+                {(
+                  [
+                    [
+                      "bp-recomp-filter-achievements",
+                      achievementsOnly,
+                      setAchievementsOnly,
+                      "filter_achievements",
+                      <TrophyIcon key="i" size={16} />,
+                    ],
+                    [
+                      "bp-recomp-filter-multiplayer",
+                      multiplayerOnly,
+                      setMultiplayerOnly,
+                      "filter_multiplayer",
+                      <UsersThreeIcon key="i" size={16} />,
+                    ],
+                    [
+                      "bp-recomp-filter-updates",
+                      updatesOnly,
+                      setUpdatesOnly,
+                      "filter_updates",
+                      <ArrowsClockwiseIcon key="i" size={16} />,
+                    ],
+                    [
+                      "bp-recomp-filter-upcoming",
+                      hideUpcoming,
+                      setHideUpcoming,
+                      "filter_hide_upcoming",
+                      null,
+                    ],
+                  ] as const
+                ).map(([focusId, active, setActive, label, icon]) => (
+                  <Button
+                    key={focusId}
+                    variant={active ? "primary" : "rounded"}
+                    focusId={focusId}
+                    onClick={() => {
+                      setActive((prev) => !prev);
+                      setOffset(0);
+                    }}
+                  >
+                    {icon}
+                    {t(label)}
+                  </Button>
+                ))}
+
+                <Button
+                  variant={currentSort.id === "added" ? "primary" : "rounded"}
+                  focusId="bp-recomp-new"
+                  onClick={() => {
+                    const addedIndex = SORT_CYCLE.findIndex(
+                      (sort) => sort.id === "added"
+                    );
+                    setSortIndex((prev) =>
+                      prev === addedIndex ? 0 : addedIndex
+                    );
+                    setOffset(0);
+                  }}
+                >
+                  <SparkleIcon size={16} />
+                  {t("filter_new")}
                 </Button>
 
                 <Button
@@ -261,7 +391,7 @@ export default function BigPictureRecompilations() {
                   disabled={isLoading}
                   onClick={() => void loadRecomps(true)}
                 >
-                  {t("catalog_refresh", { defaultValue: "Actualiser" })}
+                  {t("catalog_refresh")}
                 </Button>
 
                 <Button
@@ -297,7 +427,9 @@ export default function BigPictureRecompilations() {
                       );
                     }}
                   >
-                    Updates ({availableUpdates.length})
+                    {t("updates_available_count", {
+                      count: availableUpdates.length,
+                    })}
                   </Button>
                 )}
               </HorizontalFocusGroup>
@@ -386,8 +518,10 @@ export default function BigPictureRecompilations() {
                       onClick={() => setShowAllOrigins((prev) => !prev)}
                     >
                       {showAllOrigins
-                        ? t("filter_origins_less", { defaultValue: "Réduire" })
-                        : `+ ${origins.length - INITIAL_ORIGINS_COUNT} consoles`}
+                        ? t("filter_origins_less")
+                        : t("more_consoles_short", {
+                            count: origins.length - INITIAL_ORIGINS_COUNT,
+                          })}
                     </button>
                   </FocusItem>
                 )}
@@ -437,6 +571,24 @@ export default function BigPictureRecompilations() {
                                 {item.originName}
                               </span>
                             )}
+                            {item.status && (
+                              <span
+                                className={`bp-recomp-card__badge bp-recomp-card__badge--status-${item.status}`}
+                              >
+                                {t(`status_${item.status}`)}
+                              </span>
+                            )}
+                            {!item.status &&
+                              isRecentlyAddedRecomp(item.addedAt) && (
+                                <span className="bp-recomp-card__badge bp-recomp-card__badge--new">
+                                  {t("badge_new")}
+                                </span>
+                              )}
+                            {item.updateAvailable && (
+                              <span className="bp-recomp-card__badge bp-recomp-card__badge--update">
+                                {t("badge_update")}
+                              </span>
+                            )}
                             {item.installed && (
                               <span className="bp-recomp-card__badge bp-recomp-card__badge--installed">
                                 {t("badge_installed")}
@@ -447,7 +599,13 @@ export default function BigPictureRecompilations() {
 
                         <div className="bp-recomp-card__body">
                           <h3>{item.name}</h3>
-                          <p>{item.gameTitle}</p>
+                          <p>
+                            {item.games.length > 1
+                              ? t("pack_games_count", {
+                                  count: item.games.length,
+                                })
+                              : item.gameTitle}
+                          </p>
                           <div className="bp-recomp-card__meta">
                             <span>v{item.version}</span>
                             <span>

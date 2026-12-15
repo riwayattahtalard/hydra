@@ -73,6 +73,9 @@ export interface RecompilationDetails extends RecompilationSummary {
   heroImageUrl?: string | null;
   logoImageUrl?: string | null;
   readmeMarkdown?: string | null;
+  status?: RecompCatalogStatus | null;
+  statusNote?: string | null;
+  packGames?: RecompPackGame[];
   game: {
     shop: "launchbox";
     objectId: string;
@@ -125,6 +128,8 @@ export interface RecompilationReleases {
 export interface RecompilationRef {
   objectId: string;
   slug: string;
+  /** For a recomp carrying several games: the one to play. */
+  packGameId?: string;
 }
 
 export type RecompilationInstallPhase =
@@ -240,6 +245,38 @@ export interface ExtendedRecompOrigin {
   count: number;
 }
 
+/** Where a recomp's project stands, from the catalog. */
+export type RecompCatalogStatus =
+  | "soon"
+  | "archived"
+  | "complete"
+  | "ended"
+  | "paused";
+
+/** Catalog features grouped into stable filters (the raw ones are free text). */
+export type RecompFeatureId =
+  | "widescreen"
+  | "highResolution"
+  | "highFramerate"
+  | "keyboardMouse"
+  | "controller"
+  | "mods"
+  | "hdTextures"
+  | "saveStates"
+  | "achievements";
+
+/** One game of a recomp that carries several (a series in one install). */
+export interface RecompPackGame {
+  id: string;
+  name: string;
+  coverUrl: string | null;
+}
+
+export interface RecompCatalogCount {
+  id: string;
+  count: number;
+}
+
 export interface ExtendedRecompCatalogItem {
   id: string;
   objectId: string;
@@ -277,7 +314,17 @@ export interface ExtendedRecompCatalogItem {
   } | null;
   titleId: string | null;
   achievementsFolder: string | null;
+  genre: string | null;
+  /** When the recomp joined the catalog (YYYY-MM-DD), "" when unknown. */
+  addedAt: string;
+  /** "local", "online"…; null for single-player only. */
+  multiplayer: string | null;
+  status: RecompCatalogStatus | null;
+  statusNote: string | null;
+  featureIds: RecompFeatureId[];
+  games: RecompPackGame[];
   installed?: boolean;
+  updateAvailable?: boolean;
   installedVersion?: string | null;
   adopted?: boolean;
 }
@@ -288,7 +335,14 @@ export interface ExtendedRecompCatalogQuery {
   os?: RecompilationOs | "all";
   handheldOnly?: boolean;
   installedOnly?: boolean;
-  sortBy?: "popular" | "stars" | "recent" | "name";
+  genre?: string | null;
+  feature?: RecompFeatureId | null;
+  achievementsOnly?: boolean;
+  multiplayerOnly?: boolean;
+  updatesOnly?: boolean;
+  /** Leave out games that are not out yet. */
+  hideUpcoming?: boolean;
+  sortBy?: "popular" | "stars" | "recent" | "added" | "name";
   limit?: number;
   offset?: number;
 }
@@ -298,6 +352,10 @@ export interface ExtendedRecompCatalogResponse {
   total: number;
   allCount: number;
   origins: ExtendedRecompOrigin[];
+  genres: RecompCatalogCount[];
+  features: RecompCatalogCount[];
+  /** Recomps added to the catalog in the last 30 days. */
+  newCount: number;
   updatedAt: string | null;
   offline: boolean;
 }
@@ -328,6 +386,8 @@ export interface RecompLauncherLibraryScanItem {
 }
 
 export interface RecompLauncherManifest {
+  /** A recomp carrying several games: each adds its `args` when played. */
+  games?: { id?: string; name?: string; args?: string[] }[];
   start?: {
     program?: string | string[] | Record<string, string>;
     args?: string[];

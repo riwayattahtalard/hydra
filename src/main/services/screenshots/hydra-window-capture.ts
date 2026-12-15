@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { shell } from "electron";
 
 import { logger } from "../logger";
 import { getFocusedHydraWindow } from "./hydra-window-focus";
@@ -63,5 +64,27 @@ export const captureHydraWindow = async (): Promise<string | null> => {
       gameTitle: HYDRA_SCREENSHOT_FOLDER_TITLE,
     });
     return null;
+  }
+};
+
+/** Opens the folder holding the Hydra window captures, creating it if needed. */
+export const openHydraScreenshotsFolder = async () => {
+  for (const root of await getScreenshotFolderCandidates()) {
+    const folder = path.dirname(
+      resolveManualScreenshotPath(
+        root,
+        HYDRA_SCREENSHOT_FOLDER_TITLE,
+        new Date()
+      )
+    );
+    try {
+      await fs.promises.mkdir(folder, { recursive: true });
+    } catch {
+      continue;
+    }
+    const error = await shell.openPath(folder);
+    if (error)
+      logger.error("Failed to open the Hydra screenshots folder", error);
+    return;
   }
 };

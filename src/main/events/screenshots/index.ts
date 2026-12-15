@@ -3,6 +3,7 @@ import "./get-screenshots-folder-path";
 import "./upload-local-screenshot";
 import "./delete-local-screenshot";
 import "./open-screenshots-folder";
+import "./open-hydra-screenshots-folder";
 import "./update-local-screenshot-draft";
 import "./get-local-screenshots-for-game";
 import "./delete-local-screenshots-for-game";

@@ -35,6 +35,7 @@ import {
 } from "./recompilations-api";
 import { useRecompilationInstall } from "./use-recompilation-install";
 import { useRecompilationRom } from "./use-recompilation-rom";
+import { RecompilationPackSection } from "./recompilation-pack-section";
 import "./recompilation-page.scss";
 
 type RecompilationTab = "about" | "releases";
@@ -285,6 +286,7 @@ export default function RecompilationPage() {
           >
             {activeTab === "about" && (
               <>
+                <RecompilationPackSection details={details} install={install} />
                 <RecompilationReadmeSection details={details} readme={readme} />
                 {!isExtended && (
                   <GameReviews

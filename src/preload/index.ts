@@ -1805,6 +1805,8 @@ contextBridge.exposeInMainWorld("electron", {
   deleteLocalScreenshot: (clientId: string) =>
     ipcRenderer.invoke("deleteLocalScreenshot", clientId),
   openScreenshotsFolder: () => ipcRenderer.invoke("openScreenshotsFolder"),
+  openHydraScreenshotsFolder: () =>
+    ipcRenderer.invoke("openHydraScreenshotsFolder"),
   onLocalScreenshotsChange: (cb: (screenshots: LocalScreenshot[]) => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
@@ -2556,6 +2558,7 @@ contextBridge.exposeInMainWorld("electron", {
 
   /* Big Picture */
   openBigPictureWindow: () => ipcRenderer.invoke("openBigPictureWindow"),
+  quitHydra: () => ipcRenderer.invoke("quitHydra"),
   executeSystemPowerAction: (action: SystemPowerAction) =>
     ipcRenderer.invoke("executeSystemPowerAction", action),
 

@@ -1368,6 +1368,7 @@ declare global {
     ) => Promise<LocalScreenshot | null>;
     deleteLocalScreenshot: (clientId: string) => Promise<void>;
     openScreenshotsFolder: () => Promise<void>;
+    openHydraScreenshotsFolder: () => Promise<void>;
     onLocalScreenshotsChange: (
       cb: (screenshots: LocalScreenshot[]) => void
     ) => () => Electron.IpcRenderer;
@@ -1745,6 +1746,7 @@ declare global {
 
     /* Big Picture Window */
     openBigPictureWindow: () => Promise<void>;
+    quitHydra: () => Promise<void>;
     executeSystemPowerAction: (action: SystemPowerAction) => Promise<void>;
 
     /* Friends Window */

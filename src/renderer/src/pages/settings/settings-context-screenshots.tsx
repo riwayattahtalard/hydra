@@ -332,6 +332,23 @@ export function SettingsContextScreenshots() {
             <FileDirectoryIcon size={14} />
             {t("open_screenshots_directory")}
           </Button>
+          <Button
+            className="settings-screenshots__open-folder"
+            theme="outline"
+            onClick={() =>
+              void window.electron
+                .openHydraScreenshotsFolder()
+                .catch((error: unknown) =>
+                  logger.error(
+                    "Failed to open the Hydra screenshots folder",
+                    error
+                  )
+                )
+            }
+          >
+            <FileDirectoryIcon size={14} />
+            {t("open_hydra_screenshots_directory")}
+          </Button>
         </div>
       </div>
     </div>

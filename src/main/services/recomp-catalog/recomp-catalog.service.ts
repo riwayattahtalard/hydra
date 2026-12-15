@@ -2,12 +2,21 @@ import axios from "axios";
 import fs from "node:fs";
 import path from "node:path";
 
-import { matchAssetPattern, toExtendedRecompilationObjectId } from "@shared";
+import {
+  getRecompFeatureIds,
+  hasRecompUpdate,
+  isRecentlyAddedRecomp,
+  matchAssetPattern,
+  RECOMP_STATUSES,
+  toExtendedRecompilationObjectId,
+} from "@shared";
 import type {
   ExtendedRecompCatalogItem,
   ExtendedRecompCatalogQuery,
   ExtendedRecompCatalogResponse,
   ExtendedRecompOrigin,
+  RecompCatalogCount,
+  RecompCatalogStatus,
   RecompilationDetails,
   RecompilationOs,
   RecompilationReadme,
@@ -78,6 +87,14 @@ interface RawCatalogApp {
   handheld?: { ok?: boolean; devices?: string[]; n?: number } | null;
   title_id?: string;
   achievements_folder?: string;
+  genre?: string;
+  added?: string;
+  multiplayer?: string;
+  soon?: boolean;
+  archived?: boolean;
+  status?: string;
+  status_note?: string;
+  games?: { id?: string; name?: string; cover?: string }[];
   about?: {
     summary?: string;
     platforms?: string[];
@@ -214,6 +231,23 @@ const parseCatalogPayload = (
         : null,
       titleId: app.title_id ?? null,
       achievementsFolder: app.achievements_folder ?? null,
+      genre: app.genre && app.genre !== "other" ? app.genre : null,
+      addedAt: app.added ?? "",
+      multiplayer: app.multiplayer || null,
+      status: resolveStatus(app),
+      statusNote: app.status_note || null,
+      featureIds: getRecompFeatureIds(
+        Array.isArray(app.features) ? app.features : []
+      ),
+      games: (Array.isArray(app.games) ? app.games : [])
+        .filter((game): game is { id: string; name: string; cover?: string } =>
+          Boolean(game?.id && game?.name)
+        )
+        .map((game) => ({
+          id: game.id,
+          name: game.name,
+          coverUrl: resolveCatalogMediaUrl(game.cover),
+        })),
     };
 
     items.push(item);
@@ -229,6 +263,17 @@ const parseCatalogPayload = (
     offline,
   };
 };
+
+function resolveStatus(app: RawCatalogApp): RecompCatalogStatus | null {
+  if (app.soon) return "soon";
+  if (app.archived) return "archived";
+  return RECOMP_STATUSES.find((status) => status === app.status) ?? null;
+}
+
+const toCounts = (counts: Map<string, number>): RecompCatalogCount[] =>
+  [...counts.entries()]
+    .map(([id, count]) => ({ id, count }))
+    .sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
 
 const inferAssetOs = (fileName: string): RecompilationOs | null => {
   const lower = fileName.toLowerCase();
@@ -439,11 +484,29 @@ class RecompCatalogService {
     const os = query.os && query.os !== "all" ? query.os : null;
     const handheldOnly = Boolean(query.handheldOnly);
     const installedOnly = Boolean(query.installedOnly);
+    const genre = query.genre && query.genre !== "all" ? query.genre : null;
+    const feature = query.feature ?? null;
+    const hasUpdate = (item: ExtendedRecompCatalogItem) => {
+      const install = installedMap.get(item.slug);
+      return Boolean(install && hasRecompUpdate(install.version, item.version));
+    };
 
     const baseFiltered = catalog.items.filter((item) => {
       if (os && !item.systems.includes(os)) return false;
       if (handheldOnly && !item.handheld?.ok) return false;
       if (installedOnly && !installedMap.has(item.slug)) return false;
+      if (genre && item.genre !== genre) return false;
+      if (feature && !item.featureIds.includes(feature)) return false;
+      if (
+        query.achievementsOnly &&
+        !item.achievementsFolder &&
+        !item.featureIds.includes("achievements")
+      ) {
+        return false;
+      }
+      if (query.multiplayerOnly && !item.multiplayer) return false;
+      if (query.updatesOnly && !hasUpdate(item)) return false;
+      if (query.hideUpcoming && item.status === "soon") return false;
       if (search) {
         const haystack = [
           item.name,
@@ -461,9 +524,19 @@ class RecompCatalogService {
     });
 
     const originCounts = new Map<string, number>();
+    const genreCounts = new Map<string, number>();
+    const featureCounts = new Map<string, number>();
+    let newCount = 0;
     for (const item of baseFiltered) {
       const key = item.origin || "other";
       originCounts.set(key, (originCounts.get(key) ?? 0) + 1);
+      if (item.genre) {
+        genreCounts.set(item.genre, (genreCounts.get(item.genre) ?? 0) + 1);
+      }
+      for (const id of item.featureIds) {
+        featureCounts.set(id, (featureCounts.get(id) ?? 0) + 1);
+      }
+      if (isRecentlyAddedRecomp(item.addedAt)) newCount += 1;
     }
 
     const originsWithCounts: ExtendedRecompOrigin[] = catalog.origins
@@ -493,6 +566,9 @@ class RecompCatalogService {
       if (sortBy === "recent") {
         return b.releasedAt.localeCompare(a.releasedAt);
       }
+      if (sortBy === "added") {
+        return b.addedAt.localeCompare(a.addedAt) || b.downloads - a.downloads;
+      }
       if (sortBy === "name") return a.name.localeCompare(b.name);
       return b.downloads - a.downloads;
     });
@@ -508,6 +584,7 @@ class RecompCatalogService {
         installed: Boolean(install),
         installedVersion: install?.version ?? null,
         adopted: install?.adopted ?? false,
+        updateAvailable: hasUpdate(item),
       };
     });
 
@@ -516,6 +593,9 @@ class RecompCatalogService {
       total,
       allCount: baseFiltered.length,
       origins: originsWithCounts,
+      genres: toCounts(genreCounts),
+      features: toCounts(featureCounts),
+      newCount,
       updatedAt: catalog.updatedAt,
       offline: catalog.offline,
     };
@@ -548,6 +628,9 @@ class RecompCatalogService {
       sizeLabel: item.sizeLabel,
       titleId: item.titleId,
       achievementsFolder: item.achievementsFolder,
+      status: item.status,
+      statusNote: item.statusNote,
+      packGames: item.games,
       coverImageUrl: item.coverUrl,
       heroImageUrl: item.heroUrl,
       logoImageUrl: item.logoUrl,

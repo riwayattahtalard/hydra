@@ -38,6 +38,13 @@ const makeItem = (
   handheld: null,
   titleId: null,
   achievementsFolder: null,
+  genre: null,
+  addedAt: "",
+  multiplayer: null,
+  status: null,
+  statusNote: null,
+  featureIds: [],
+  games: [],
   ...overrides,
 });
 

@@ -773,7 +773,7 @@ export default function Catalogue() {
               }}
             >
               <CpuIcon size={14} />
-              Recompilations :
+              {t("recompilation:recompilations_matches")}
             </span>
             {recompMatches.map((item) => (
               <Button
@@ -799,7 +799,7 @@ export default function Catalogue() {
                 )
               }
             >
-              Voir tout dans Recompilations
+              {t("recompilation:see_all_recompilations")}
             </Button>
           </div>
         )}
