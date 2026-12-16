@@ -285,7 +285,10 @@ impl RecompCatalogPage {
                     &hydra_recomp::default_cache_dir(),
                     force,
                 )
-                .map(|catalog| (catalog, read_installed()))
+                .map(|catalog| {
+                    super::recomp_adopt::adopt_launcher_library(&catalog);
+                    (catalog, read_installed())
+                })
             },
             move |result, cx| {
                 let _ = page.update(cx, |page, cx| {

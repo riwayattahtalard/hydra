@@ -11,6 +11,7 @@ pub(crate) mod notifications_data;
 pub mod profile;
 pub mod recompilation;
 // Dev-OS fork: the RecompLauncher catalog
+pub mod recomp_adopt;
 pub mod recomp_catalog;
 pub mod settings;
 pub mod shop;

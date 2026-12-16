@@ -344,7 +344,8 @@ pub fn read_marker(dir: &Path) -> Option<Marker> {
     serde_json::from_str(&fs::read_to_string(dir.join(INSTALL_MARKER_FILE)).ok()?).ok()
 }
 
-fn write_marker(dir: &Path, marker: &Marker) -> std::io::Result<()> {
+/// Dev-OS fork: public so RecompLauncher installs can be adopted.
+pub fn write_marker(dir: &Path, marker: &Marker) -> std::io::Result<()> {
     fs::write(
         dir.join(INSTALL_MARKER_FILE),
         serde_json::to_string_pretty(marker).unwrap_or_default(),

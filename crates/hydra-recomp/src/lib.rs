@@ -11,6 +11,7 @@
 
 pub mod fetch;
 pub mod filters;
+pub mod launcher_library;
 pub mod model;
 pub mod query;
 

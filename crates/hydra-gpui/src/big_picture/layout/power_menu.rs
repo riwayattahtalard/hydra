@@ -286,6 +286,16 @@ impl BigPicture {
             false,
             exit,
         ))
+        // Dev-OS fork: quit Hydra from the couch (upstream issue #3236)
+        .chain(std::iter::once((
+            "big-picture-power-quit",
+            "Quit Hydra",
+            "Close Hydra completely",
+            "x-circle",
+            false,
+            false,
+            Handler::new(|_, cx| cx.defer(crate::services::main_window::quit)),
+        )))
         .chain(POWER_OPTIONS.iter().map(|option| {
             let this = this.clone();
             let action = option.action;

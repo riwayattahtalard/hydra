@@ -295,3 +295,24 @@ fn release_prefers_the_catalog_tag_over_a_newer_beta() {
     );
     assert!(!has_update(Some(&file.version), &catalog.items[0].version));
 }
+
+#[test]
+fn launcher_library_lists_installs_and_dirs() {
+    use crate::launcher_library::parse;
+    let library = parse(
+        r#"{
+        "settings": { "library_dir": "C:\\Recomp Library", "library_dirs": ["D:\\More", "relative"] },
+        "installed": {
+            "mkw-recomp": { "name": "MKW Recomp", "path": "C:\\Recomp Library\\mkw-recomp", "exe": "mkw.exe", "version": "0.1.25" },
+            "broken": { "name": "No path" }
+        }
+    }"#,
+    );
+    assert_eq!(library.library_dirs.len(), 2);
+    assert_eq!(library.installs.len(), 1);
+    let install = &library.installs[0];
+    assert_eq!(install.id, "mkw-recomp");
+    assert_eq!(install.executable.as_deref(), Some("mkw.exe"));
+    assert_eq!(install.version.as_deref(), Some("0.1.25"));
+    assert_eq!(parse("not json"), Default::default());
+}
