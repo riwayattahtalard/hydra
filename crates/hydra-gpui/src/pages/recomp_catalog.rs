@@ -32,7 +32,7 @@ fn fr() -> bool {
 }
 
 /// The page's strings: (English, French).
-fn t(key: &str) -> &'static str {
+pub(crate) fn t(key: &str) -> &'static str {
     let (en, fr_text) = match key {
         "title" => ("Recompilations", "Recompilations"),
         "subtitle" => (
@@ -103,7 +103,7 @@ fn t(key: &str) -> &'static str {
     if fr() { fr_text } else { en }
 }
 
-fn feature_key(id: RecompFeatureId) -> String {
+pub(crate) fn feature_key(id: RecompFeatureId) -> String {
     let name = serde_json::to_value(id)
         .ok()
         .and_then(|v| v.as_str().map(str::to_string))
@@ -129,7 +129,7 @@ const SORTS: [(SortBy, &str); 5] = [
     (SortBy::Name, "sort_name"),
 ];
 
-const FEATURES: [RecompFeatureId; 9] = [
+pub(crate) const FEATURES: [RecompFeatureId; 9] = [
     RecompFeatureId::Widescreen,
     RecompFeatureId::HighResolution,
     RecompFeatureId::HighFramerate,
@@ -504,7 +504,7 @@ fn badge(label: &str, color: u32) -> AnyElement {
 }
 
 /// The next value in a cycle, `None` being "all".
-fn cycle<T: Clone + PartialEq>(current: &Option<T>, values: &[T]) -> Option<T> {
+pub(crate) fn cycle<T: Clone + PartialEq>(current: &Option<T>, values: &[T]) -> Option<T> {
     match current {
         None => values.first().cloned(),
         Some(value) => {

@@ -507,6 +507,23 @@ pub fn render(_window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement 
             s.query.origin.clone(),
         )
     });
+    // the desktop page's other filters (same order and labels)
+    let (genre, feature, updates_only, achievements_only, multiplayer_only, hide_upcoming) =
+        with_state(|s| {
+            (
+                s.query.genre.clone(),
+                s.query.feature,
+                s.query.updates_only,
+                s.query.achievements_only,
+                s.query.multiplayer_only,
+                s.query.hide_upcoming,
+            )
+        });
+    let genres: Vec<String> = found
+        .as_ref()
+        .map(|f| f.genres.iter().map(|c| c.id.clone()).collect())
+        .unwrap_or_default();
+    use crate::pages::recomp_catalog as desk;
     let scroll = with_state(|s| s.scroll.clone());
     let now = chrono::Utc::now();
 
@@ -594,6 +611,64 @@ pub fn render(_window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement 
                     handheld_only,
                     Handler::new(|_, cx| {
                         change(cx, |s| s.query.handheld_only = !s.query.handheld_only)
+                    }),
+                ))
+                .child(pill(
+                    "recomp-bp-genre".into(),
+                    genre
+                        .clone()
+                        .unwrap_or_else(|| desk::t("genre_all").to_string()),
+                    genre.is_some(),
+                    Handler::new(move |_, cx| {
+                        let genres = genres.clone();
+                        change(cx, |s| s.query.genre = desk::cycle(&s.query.genre, &genres))
+                    }),
+                ))
+                .child(pill(
+                    "recomp-bp-feature".into(),
+                    feature.map_or_else(
+                        || desk::t("feature_all").to_string(),
+                        |f| desk::t(&desk::feature_key(f)).to_string(),
+                    ),
+                    feature.is_some(),
+                    Handler::new(|_, cx| {
+                        change(cx, |s| {
+                            s.query.feature = desk::cycle(&s.query.feature, &desk::FEATURES)
+                        })
+                    }),
+                ))
+                .child(pill(
+                    "recomp-bp-updates".into(),
+                    desk::t("updates").into(),
+                    updates_only,
+                    Handler::new(|_, cx| {
+                        change(cx, |s| s.query.updates_only = !s.query.updates_only)
+                    }),
+                ))
+                .child(pill(
+                    "recomp-bp-achievements".into(),
+                    desk::t("achievements").into(),
+                    achievements_only,
+                    Handler::new(|_, cx| {
+                        change(cx, |s| {
+                            s.query.achievements_only = !s.query.achievements_only
+                        })
+                    }),
+                ))
+                .child(pill(
+                    "recomp-bp-multiplayer".into(),
+                    desk::t("multiplayer").into(),
+                    multiplayer_only,
+                    Handler::new(|_, cx| {
+                        change(cx, |s| s.query.multiplayer_only = !s.query.multiplayer_only)
+                    }),
+                ))
+                .child(pill(
+                    "recomp-bp-hide-soon".into(),
+                    desk::t("hide_soon").into(),
+                    hide_upcoming,
+                    Handler::new(|_, cx| {
+                        change(cx, |s| s.query.hide_upcoming = !s.query.hide_upcoming)
                     }),
                 ))
                 .into_any_element()

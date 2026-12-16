@@ -25,6 +25,7 @@ pub fn adopt_launcher_library(catalog: &Catalog) -> usize {
         }
     }
     undo_generic_matches(&db, &library);
+    undo_weak_adoptions(&db, catalog, &library);
     added += scan_folders(&db, catalog, &library);
     ensure_library_entries(&db, catalog);
     if added > 0 {
@@ -153,7 +154,11 @@ fn adopt_folder(
         .unwrap_or_default();
     let mut hints = folder_matcher::folder_hints(folder);
     let marker = recomp::read_marker(folder);
-    if let Some(m) = &marker {
+    // a marker an earlier scan wrote (4.x guessed from names) proves
+    // nothing in a shared folder: a PC game there was taken for a port
+    if let Some(m) = &marker
+        && (trust_names || m.asset_name != "recomplauncher")
+    {
         hints.ids.insert(0, m.slug.clone());
     }
     let (item, strength) = index.find(&folder_name, &hints).ok_or("no catalog match")?;
@@ -328,4 +333,72 @@ pub fn refresh_library_entries() {
             ensure_library_entries(&crate::app::db(), &catalog);
         }
     });
+}
+
+/// Undoes a port adopted in a shared folder (C:\\Games) on a guess: a
+/// marker from an earlier scan, with nothing in the folder (its id files or
+/// program names) to back it, and not in RecompLauncher's list. The 4.x
+/// scan took the PC game Final Fantasy Resonance for "resonance-recomp".
+/// The game's files stay; its marker, install entry, disc and library game
+/// go.
+fn undo_weak_adoptions(db: &hydra_db::Db, catalog: &Catalog, library: &launcher_library::Library) {
+    let trusted: Vec<String> = launcher_dirs(library)
+        .iter()
+        .map(|d| d.to_string_lossy().to_lowercase())
+        .collect();
+    let index = folder_matcher::Index::new(&catalog.items);
+    let entries: Vec<(String, String)> =
+        db.entries(keys::RECOMPILATION_INSTALLS).unwrap_or_default();
+    for (slug, dir) in entries {
+        if library
+            .installs
+            .iter()
+            .any(|i| sanitize_slug(&i.id) == slug)
+        {
+            continue;
+        }
+        let folder = Path::new(&dir);
+        let Some(marker) = recomp::read_marker(folder) else {
+            continue;
+        };
+        if marker.asset_name != "recomplauncher" {
+            continue;
+        }
+        let parent = folder
+            .parent()
+            .map(|p| p.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if trusted.contains(&parent) {
+            continue;
+        }
+        let folder_name = folder
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let hints = folder_matcher::folder_hints(folder);
+        let backed = index
+            .find(&folder_name, &hints)
+            .is_some_and(|(item, strength)| {
+                item.slug == slug && strength != folder_matcher::Strength::Name
+            });
+        if backed {
+            continue;
+        }
+        let _ = std::fs::remove_file(folder.join(".hydra-recompilation.json"));
+        let _ = db.delete_in(keys::RECOMPILATION_INSTALLS, &slug);
+        if let Some(r) = recomp::Ref::parse(&marker.object_id, &slug) {
+            recomp::remove_disc(db, &r);
+        }
+        let key = keys::game("launchbox", &marker.object_id);
+        if let Some(mut game) =
+            db.get_in::<serde_json::Map<String, serde_json::Value>>(keys::GAMES, &key)
+        {
+            game.insert("isDeleted".into(), serde_json::Value::Bool(true));
+            let _ = db.put_in(keys::GAMES, &key, &game);
+        }
+        log::info!(
+            "[recomp-scan] undid the guessed adoption {slug} at {}",
+            folder.display()
+        );
+    }
 }
