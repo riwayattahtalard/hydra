@@ -193,8 +193,8 @@ impl HomeResume {
             })
             .child(div().absolute().inset_0().bg(linear_gradient(
                 90.,
-                linear_color_stop(theme::rgba8(11, 18, 32, 0.96), 0.),
-                linear_color_stop(theme::rgba8(11, 18, 32, 0.25), 1.),
+                linear_color_stop(theme::rgba8(18, 19, 22, 0.96), 0.),
+                linear_color_stop(theme::rgba8(18, 19, 22, 0.25), 1.),
             )))
             .child(
                 div()

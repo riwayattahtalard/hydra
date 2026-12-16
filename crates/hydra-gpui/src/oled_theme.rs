@@ -1,4 +1,4 @@
-//! Dev-OS fork: RecompLauncher's OLED theme. The navy grounds become true
+//! Dev-OS fork: RecompLauncher's OLED theme. The graphite grounds become true
 //! black (cheaper on the ROG Ally's OLED-like panels), behind the
 //! `oledThemeEnabled` setting, applied at startup and when it changes.
 
@@ -30,11 +30,11 @@ pub fn map(rgb: u32) -> Option<u32> {
         return None;
     }
     Some(match rgb {
-        0x0b1220 => 0x000000,
-        0x08101c => 0x000000,
-        0x0f1829 => 0x07090d,
-        0x141f33 => 0x0d1117,
-        0x1b2842 => 0x161b24,
+        0x121316 => 0x000000,
+        0x0d0e10 => 0x000000,
+        0x1b1d22 => 0x0b0b0d,
+        0x22252b => 0x131417,
+        0x262931 => 0x1c1e22,
         _ => return None,
     })
 }

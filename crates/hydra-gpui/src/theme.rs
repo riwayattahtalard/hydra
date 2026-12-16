@@ -119,34 +119,37 @@ pub fn parts(c: Rgba) -> [f32; 4] {
     [c.red, c.green, c.blue, c.alpha]
 }
 
-// Dev-OS fork: the 4.x navy and cyan palette (src/renderer/src/scss/globals.scss)
-pub const BACKGROUND: u32 = 0x0b1220;
-pub const DARK_BACKGROUND: u32 = 0x08101c;
-pub const MUTED: u32 = 0xf4f8fc;
-pub const BODY: u32 = 0xc2cde0;
-pub const TEXT_SELECTION: u32 = 0x3e62c099;
+// Dev-OS fork: Hydra Dev-OS's own graphite and amber palette
+pub const BACKGROUND: u32 = 0x121316;
+pub const DARK_BACKGROUND: u32 = 0x0d0e10;
+pub const MUTED: u32 = 0xecedef;
+pub const BODY: u32 = 0xc4c7cd;
+pub const TEXT_SELECTION: u32 = 0xf5a52466;
 pub const HIDDEN_CARET: u32 = 0x00000000;
-pub const SUBTLE: u32 = 0x8b97aa;
+pub const SUBTLE: u32 = 0x8d929b;
 pub const WARNING: u32 = 0xffc107;
-pub const BRAND_TEAL: u32 = 0x34f2e8;
+/// The amber accent (the name is kept from upstream).
+pub const BRAND_TEAL: u32 = 0xf5a524;
 pub const ERROR: u32 = 0xe11d48;
 pub const DANGER: u32 = 0x801d1e;
 pub const SUCCESS: u32 = 0x1c9749;
-pub const BRAND_BLUE: u32 = 0x3b82f6;
-/// Dev-OS fork: 4.x surfaces and the cyan accent.
-pub const SURFACE_CARD: u32 = 0x0f1829;
-pub const SURFACE_ELEVATED: u32 = 0x141f33;
-pub const SURFACE_HOVER: u32 = 0x1b2842;
-pub const ACCENT_CYAN: u32 = 0x34f2e8;
+/// The coral second accent (the name is kept from upstream).
+pub const BRAND_BLUE: u32 = 0xe0533d;
+/// Dev-OS fork: graphite surfaces and the amber accent.
+pub const SURFACE_CARD: u32 = 0x1b1d22;
+pub const SURFACE_ELEVATED: u32 = 0x22252b;
+pub const SURFACE_HOVER: u32 = 0x262931;
+pub const ACCENT_CYAN: u32 = 0xf5a524;
 
 /// rgba(52, 242, 232, a): the cyan border and glow.
 pub fn cyan(alpha: f32) -> Rgba {
-    rgba8(52, 242, 232, alpha)
+    // Dev-OS fork: the amber accent (the name is kept from the 4.x port)
+    rgba8(245, 165, 36, alpha)
 }
 
 /// rgba(4, 9, 18, a): the navy shadows.
 pub fn navy_shadow(alpha: f32) -> Rgba {
-    rgba8(4, 9, 18, alpha)
+    rgba8(0, 0, 0, alpha)
 }
 pub const DISABLED_OPACITY: f32 = 0.5;
 pub const ACTIVE_OPACITY: f32 = 0.7;

@@ -243,8 +243,8 @@ pub fn game_card(
                             // Dev-OS fork (4.x): a navy gradient
                             .background(linear_gradient(
                                 0.,
-                                linear_color_stop(theme::rgba8(8, 16, 28, 0.92), 0.38),
-                                linear_color_stop(theme::rgba8(8, 16, 28, 0.0), 1.0),
+                                linear_color_stop(theme::rgba8(13, 14, 16, 0.92), 0.38),
+                                linear_color_stop(theme::rgba8(13, 14, 16, 0.0), 1.0),
                             ))
                             .corner_radii(radii(11.)),
                     );

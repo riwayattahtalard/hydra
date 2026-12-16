@@ -281,7 +281,7 @@ impl Button {
             });
         let themed = match theme {
             ButtonTheme::Primary => {
-                // Dev-OS fork: RecompLauncher's cyan to blue call to action
+                // Dev-OS fork: the amber to coral call to action
                 base.border_color(white(0.0))
                     .bg(linear_gradient(
                         90.,
@@ -298,8 +298,8 @@ impl Button {
                             apply::hover(
                                 s.bg(linear_gradient(
                                     90.,
-                                    linear_color_stop(hex(0x6ff6ef), 0.),
-                                    linear_color_stop(hex(0x5b9bf8), 1.),
+                                    linear_color_stop(hex(0xf8bd55), 0.),
+                                    linear_color_stop(hex(0xe87461), 1.),
                                 )),
                                 own_slot.unwrap_or_default(),
                             )

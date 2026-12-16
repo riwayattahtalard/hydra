@@ -213,7 +213,7 @@ impl GamePage {
                     paint_vertical(
                         window,
                         bounds,
-                        &[(hex(0x141f33), 0.0), (hex(0x08101c), 1.0)], // Dev-OS fork: 4.x navy
+                        &[(hex(0x22252b), 0.0), (hex(0x0d0e10), 1.0)], // Dev-OS fork: 4.x navy
                         radii,
                     );
                     if let Some(hero) = hero {
@@ -313,7 +313,7 @@ impl GamePage {
                     if themed {
                         black(0.0)
                     } else {
-                        theme::rgba8(8, 16, 28, 0.5)
+                        theme::rgba8(13, 14, 16, 0.5)
                     },
                     20.0,
                 )
@@ -323,7 +323,7 @@ impl GamePage {
                             .absolute()
                             .inset_0()
                             .rounded(px(20.))
-                            .bg(theme::rgba8(8, 16, 28, 0.22))
+                            .bg(theme::rgba8(13, 14, 16, 0.22))
                             .border_1()
                             .border_color(theme::border())
                             .transitions(|t| {
@@ -1068,7 +1068,7 @@ impl GamePage {
             if crate::custom_theme::apply::has_background(crate::custom_theme::slot::HERO_PANEL) {
                 black(0.0)
             } else {
-                theme::rgba8(8, 16, 28, 0.66) // Dev-OS fork: 4.x navy
+                theme::rgba8(13, 14, 16, 0.66) // Dev-OS fork: 4.x navy
             };
         frosted(native, 10.0, frost, hero_bounds, tint, 12.0)
             .absolute()

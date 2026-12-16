@@ -110,9 +110,9 @@ pub fn primary() -> Rgba {
 /// `--secondary`
 pub fn secondary() -> Rgba {
     if crate::oled_theme::enabled() {
-        rgba8(13, 17, 23, 1.0)
+        rgba8(19, 20, 23, 1.0)
     } else {
-        rgba8(20, 31, 51, 1.0)
+        rgba8(34, 37, 43, 1.0)
     }
 }
 /// `--tertiary`
@@ -156,29 +156,29 @@ pub fn error_background() -> Rgba {
     rgba8(225, 29, 72, 0.05)
 }
 /// `--background`
-// Dev-OS fork: RecompLauncher's navy grounds (true black with the OLED theme)
+// Dev-OS fork: Dev-OS graphite grounds (true black with the OLED theme)
 pub fn background() -> Rgba {
     if crate::oled_theme::enabled() {
         rgba8(0, 0, 0, 1.0)
     } else {
-        rgba8(11, 18, 32, 1.0)
+        rgba8(18, 19, 22, 1.0)
     }
 }
 /// `--surface`
 pub fn surface() -> Rgba {
     if crate::oled_theme::enabled() {
-        rgba8(7, 9, 13, 1.0)
+        rgba8(11, 11, 13, 1.0)
     } else {
-        rgba8(15, 24, 41, 1.0)
+        rgba8(27, 29, 34, 1.0)
     }
 }
 /// `--text`
 pub fn text() -> Rgba {
-    rgba8(244, 248, 252, 1.0)
+    rgba8(236, 237, 239, 1.0)
 }
 /// `--text-secondary`
 pub fn text_secondary() -> Rgba {
-    rgba8(167, 179, 196, 1.0)
+    rgba8(160, 165, 174, 1.0)
 }
 /// `--text-error`
 pub fn text_error() -> Rgba {

@@ -698,7 +698,7 @@ impl ProfilePage {
                             .rounded_full()
                             .border_1()
                             .border_color(theme::border())
-                            .bg(theme::rgba8(8, 16, 28, 0.72))
+                            .bg(theme::rgba8(13, 14, 16, 0.72))
                             .shadow(vec![
                                 BoxShadow::new(px(0.), px(8.), theme::navy_shadow(0.6))
                                     .blur_radius(px(20.)),
