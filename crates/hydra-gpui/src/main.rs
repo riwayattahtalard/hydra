@@ -61,6 +61,8 @@ mod souvenir_capture;
 mod souvenir_sync;
 mod startup;
 mod theme;
+// Dev-OS fork
+mod oled_theme;
 mod titlebar;
 mod ui_thread;
 mod update_callout;
@@ -428,6 +430,7 @@ fn main() {
             // Dev-OS fork: View+Menu / Ctrl+Shift+Q closes the running games
             screenshots::quit_combo::start();
             big_picture::motion::sync_battery_saver();
+            oled_theme::sync();
             services::notifications::refresh_count(cx);
             // the update check (the sidebar's update card)
             services::app_update::init(cx);

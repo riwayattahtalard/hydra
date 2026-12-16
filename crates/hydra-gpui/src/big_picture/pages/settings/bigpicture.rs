@@ -22,6 +22,7 @@ const ENABLE_DIAGNOSTICS: &str = "enable-diagnostics";
 const BATTERY_SAVER: &str = "big-picture-battery-saver";
 const QUIT_COMBO: &str = "big-picture-quit-combo";
 const FPS_COUNTER: &str = "big-picture-fps-counter";
+const OLED_THEME: &str = "big-picture-oled-theme";
 const POSITION_SELECT_ID: &str = "big-picture-diagnostics-position-select";
 
 fn set(key: &'static str, value: Value, cx: &mut gpui::App) {
@@ -147,6 +148,9 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
                 if key == crate::big_picture::motion::BATTERY_SAVER_PREF {
                     crate::big_picture::motion::set_battery_saver(checked);
                 }
+                if key == crate::oled_theme::PREF {
+                    crate::oled_theme::set(checked);
+                }
                 set(key, Value::Bool(checked), cx)
             })
             .render()
@@ -195,8 +199,20 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
                 },
                 flag(crate::game_overlay::fps_counter::PREF, false),
                 QUIT_COMBO,
-                ENABLE_DIAGNOSTICS,
+                OLED_THEME,
                 crate::game_overlay::fps_counter::PREF,
+            ),
+            fork_checkbox(
+                OLED_THEME,
+                if fr {
+                    "Thème OLED (noir pur)"
+                } else {
+                    "OLED theme (true black)"
+                },
+                flag(crate::oled_theme::PREF, false),
+                FPS_COUNTER,
+                ENABLE_DIAGNOSTICS,
+                crate::oled_theme::PREF,
             ),
         ],
     );
@@ -204,7 +220,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
         ENABLE_DIAGNOSTICS,
         "settings_enable_diagnostics",
         diagnostics,
-        item(FPS_COUNTER),
+        item(OLED_THEME),
         if diagnostics {
             item(POSITION_SELECT_ID)
         } else {

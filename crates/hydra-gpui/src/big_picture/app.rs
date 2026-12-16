@@ -414,7 +414,7 @@ impl Render for BigPicture {
             .flex_col()
             .relative()
             .overflow_hidden()
-            .bg(crate::theme::hex(theme::WINDOW_BACKGROUND))
+            .bg(theme::background()) // Dev-OS fork: RecompLauncher ground
             .map(theme::root_font)
             // the default text: 14px, the body colour
             .text_size(px(14.))

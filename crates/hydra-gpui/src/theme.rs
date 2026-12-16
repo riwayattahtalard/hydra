@@ -4,7 +4,8 @@ use std::time::Instant;
 
 use gpui::{Hsla, Rgba};
 
-pub const FONT: &str = "Noto Sans";
+// Dev-OS fork: RecompLauncher's Figtree; Noto Sans covers the scripts it lacks
+pub const FONT: &str = "Figtree";
 
 /// The window root's font: [`FONT`] with the fonts Chromium's system
 /// fallback finds for what Noto Sans lacks (math letters, symbols, historic
@@ -27,15 +28,22 @@ pub fn root_font<E: gpui::Styled>(mut el: E) -> E {
 
 #[cfg(windows)]
 const FONT_FALLBACKS: &[&str] = &[
+    "Noto Sans",
     "Segoe UI Emoji",
     "Cambria Math",
     "Segoe UI Symbol",
     "Segoe UI Historic",
 ];
 #[cfg(target_os = "macos")]
-const FONT_FALLBACKS: &[&str] = &["Apple Color Emoji", "STIX Two Math", "Apple Symbols"];
+const FONT_FALLBACKS: &[&str] = &[
+    "Noto Sans",
+    "Apple Color Emoji",
+    "STIX Two Math",
+    "Apple Symbols",
+];
 #[cfg(not(any(windows, target_os = "macos")))]
 const FONT_FALLBACKS: &[&str] = &[
+    "Noto Sans",
     "Noto Color Emoji",
     "Noto Sans Math",
     "Noto Sans Symbols",
@@ -46,6 +54,10 @@ const FONT_FALLBACKS: &[&str] = &[
 /// A design token's color. The active custom theme's text color stands in
 /// for [`BODY`] (a theme's `body { color }` reaches what inherits it).
 pub fn hex(rgb: u32) -> Rgba {
+    // Dev-OS fork: the OLED theme swaps the navy grounds for true black
+    if let Some(oled) = crate::oled_theme::map(rgb) {
+        return gpui::rgb(oled);
+    }
     if rgb == BODY
         && let Some(body) = OVERRIDES.with(|o| o.borrow().body)
     {

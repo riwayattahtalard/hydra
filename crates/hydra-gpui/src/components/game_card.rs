@@ -264,7 +264,7 @@ pub fn game_card(
         // Dev-OS fork (4.x): 192px, 12px corners, card surface, navy
         // shadow, a cyan border on hover
         .h(px(192.))
-        .rounded(px(12.))
+        .rounded(px(18.))
         .bg(hex(theme::SURFACE_CARD))
         .border_1()
         .border_color(theme::border())

@@ -286,11 +286,8 @@ impl Button {
             Variant::Tertiary | Variant::Link => None,
             _ => Some(theme::primary()),
         };
-        let radius = self.radius.unwrap_or(if self.variant == Variant::Rounded {
-            theme::spacing(2.)
-        } else {
-            theme::SPACING_UNIT
-        });
+        // Dev-OS fork: RecompLauncher's pill buttons
+        let radius = self.radius.unwrap_or(999.);
         let height = match self.size {
             Size::Small => 40.,
             Size::Large => 48.,

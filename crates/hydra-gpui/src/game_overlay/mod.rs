@@ -91,9 +91,7 @@ pub fn start(cx: &mut App) {
     // Dev-OS fork: wake the overlay loop for the always-on FPS counter
     cx.spawn(async move |cx| {
         loop {
-            cx.background_executor()
-                .timer(Duration::from_secs(1))
-                .await;
+            cx.background_executor().timer(Duration::from_secs(1)).await;
             cx.update(|cx| {
                 if fps_counter::enabled() {
                     ensure_loop(cx);

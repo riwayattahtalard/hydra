@@ -360,8 +360,8 @@ pub fn card(
             use crate::custom_theme::{apply, slot, with_style};
             let of = |s: &str| {
                 // Dev-OS fork: 4.x rounds the cards at 10px
-                with_style(s, hydra_theme::State::Normal, |st| apply::corners(st, 10.))
-                    .unwrap_or(radii(10.))
+                with_style(s, hydra_theme::State::Normal, |st| apply::corners(st, 18.))
+                    .unwrap_or(radii(18.))
             };
             let (a, b) = (of(slot::LIBRARY_CARD), of(slot::LIBRARY_CARD_IMAGE));
             // a drag overlay's rounder clip (overflow: hidden at its radius)
@@ -400,7 +400,8 @@ pub fn card(
                         BoxShadow::new(px(0.), px(10. + 4. * hover), navy_shadow(0.65))
                             .blur_radius(px(24.))
                             .spread_radius(px(-4.)),
-                        BoxShadow::new(px(0.), px(0.), cyan(0.16 * hover)).blur_radius(px(18.)),
+                        BoxShadow::new(px(0.), px(0.), white(0.9 * hover))
+                            .spread_radius(px(2. * hover)),
                     ],
                 );
                 paint.paint(window, bounds, r, false);
@@ -805,7 +806,7 @@ pub fn card(
         .map(|d| crate::components::grow::scaled(d, s))
         // button.library-game-card__wrapper
         .map(|d| {
-            crate::custom_theme::apply::surface(d, crate::custom_theme::slot::LIBRARY_CARD, 10.)
+            crate::custom_theme::apply::surface(d, crate::custom_theme::slot::LIBRARY_CARD, 18.)
         })
         .child(media)
         .children(gray)
@@ -821,11 +822,12 @@ pub fn card(
             div()
                 .absolute()
                 .inset_0()
-                .rounded(px(10.))
+                .rounded(px(18.))
                 .border_1()
+                // Dev-OS fork: RecompLauncher's white ring on hover
                 .border_color(crate::theme::mix(
                     crate::theme::white(0.08),
-                    cyan(0.42),
+                    crate::theme::white(0.9),
                     ((s - 1.0) / 0.02).clamp(0.0, 1.0),
                 )),
         )

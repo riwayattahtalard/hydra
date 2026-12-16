@@ -31,13 +31,15 @@ pub fn with_alpha(c: Rgba, a: f32) -> Rgba {
 }
 
 /// `--font-space-grotesk`
-pub const FONT: &str = "Space Grotesk";
+// Dev-OS fork: RecompLauncher's Figtree
+pub const FONT: &str = "Figtree";
 
 /// The fonts behind Space Grotesk: the platform's sans-serif (Arial on
 /// Windows, Helvetica on macOS, the fontconfig default elsewhere), then the
 /// fonts for symbols and emoji.
 #[cfg(windows)]
 const FONT_FALLBACKS: &[&str] = &[
+    "Noto Sans",
     "Arial",
     "Segoe UI Emoji",
     "Cambria Math",
@@ -107,7 +109,11 @@ pub fn primary() -> Rgba {
 }
 /// `--secondary`
 pub fn secondary() -> Rgba {
-    rgba8(20, 20, 20, 1.0)
+    if crate::oled_theme::enabled() {
+        rgba8(13, 17, 23, 1.0)
+    } else {
+        rgba8(20, 31, 51, 1.0)
+    }
 }
 /// `--tertiary`
 pub fn tertiary() -> Rgba {
@@ -150,20 +156,29 @@ pub fn error_background() -> Rgba {
     rgba8(225, 29, 72, 0.05)
 }
 /// `--background`
+// Dev-OS fork: RecompLauncher's navy grounds (true black with the OLED theme)
 pub fn background() -> Rgba {
-    rgba8(8, 8, 8, 1.0)
+    if crate::oled_theme::enabled() {
+        rgba8(0, 0, 0, 1.0)
+    } else {
+        rgba8(11, 18, 32, 1.0)
+    }
 }
 /// `--surface`
 pub fn surface() -> Rgba {
-    rgba8(14, 14, 14, 1.0)
+    if crate::oled_theme::enabled() {
+        rgba8(7, 9, 13, 1.0)
+    } else {
+        rgba8(15, 24, 41, 1.0)
+    }
 }
 /// `--text`
 pub fn text() -> Rgba {
-    rgba8(206, 206, 206, 1.0)
+    rgba8(244, 248, 252, 1.0)
 }
 /// `--text-secondary`
 pub fn text_secondary() -> Rgba {
-    rgba8(131, 131, 131, 1.0)
+    rgba8(167, 179, 196, 1.0)
 }
 /// `--text-error`
 pub fn text_error() -> Rgba {

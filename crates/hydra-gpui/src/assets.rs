@@ -38,6 +38,13 @@ static INLINE: &[(&str, &str)] = &[
 ];
 
 pub static FONTS: &[&[u8]] = &[
+    // Dev-OS fork: Figtree, RecompLauncher's typeface (static instances of
+    // the OFL variable font, 400 to 800)
+    include_bytes!("../assets/fonts/Figtree-Regular.ttf"),
+    include_bytes!("../assets/fonts/Figtree-Medium.ttf"),
+    include_bytes!("../assets/fonts/Figtree-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/Figtree-Bold.ttf"),
+    include_bytes!("../assets/fonts/Figtree-ExtraBold.ttf"),
     include_bytes!("../assets/fonts/NotoSans-Regular.ttf"),
     include_bytes!("../assets/fonts/NotoSans-Medium.ttf"),
     include_bytes!("../assets/fonts/NotoSans-SemiBold.ttf"),

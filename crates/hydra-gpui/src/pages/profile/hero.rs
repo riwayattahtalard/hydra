@@ -43,7 +43,7 @@ pub(super) fn profile_button(
         .items_center()
         .justify_center()
         .gap(px(8.))
-        .rounded(px(10.)) // Dev-OS fork: 4.x radius
+        .rounded_full() // Dev-OS fork: RecompLauncher pill
         .border_1()
         .text_size(px(theme::BUTTON_SIZE))
         .text_color(hex(theme::MUTED))
@@ -695,7 +695,7 @@ impl ProfilePage {
                             .items_center()
                             .gap(px(8.))
                             // Dev-OS fork (4.x): navy glass, cyan on hover
-                            .rounded(px(10.))
+                            .rounded_full()
                             .border_1()
                             .border_color(theme::border())
                             .bg(theme::rgba8(8, 16, 28, 0.72))

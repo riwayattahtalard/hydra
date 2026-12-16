@@ -243,7 +243,8 @@ impl Button {
             .min_h(px(if small { 28. } else { 40. }))
             .px(px(if small { 10. } else { 16. }))
             .when(!small, |d| d.py(px(8.)))
-            .rounded(px(if small { 6. } else { 8. }))
+            // Dev-OS fork: RecompLauncher's pill buttons
+            .rounded_full()
             .border_1()
             .flex()
             .flex_none()
@@ -280,17 +281,34 @@ impl Button {
             });
         let themed = match theme {
             ButtonTheme::Primary => {
+                // Dev-OS fork: RecompLauncher's cyan to blue call to action
                 base.border_color(white(0.0))
-                    .bg(hex(theme::MUTED))
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(hex(theme::BRAND_TEAL), 0.),
+                        linear_color_stop(hex(theme::BRAND_BLUE), 1.),
+                    ))
+                    .shadow(vec![
+                        gpui::BoxShadow::new(px(0.), px(1.), white(0.35))
+                            .blur_radius(px(0.))
+                            .inset(),
+                    ])
                     .when(!disabled, |d| {
                         d.hover(move |s| {
-                            apply::hover(s.bg(hex(0xdadbe1)), own_slot.unwrap_or_default())
+                            apply::hover(
+                                s.bg(linear_gradient(
+                                    90.,
+                                    linear_color_stop(hex(0x6ff6ef), 0.),
+                                    linear_color_stop(hex(0x5b9bf8), 1.),
+                                )),
+                                own_slot.unwrap_or_default(),
+                            )
                         })
                     })
             }
             ButtonTheme::Outline => base
-                .border_color(theme::border())
-                .bg(white(0.0))
+                .border_color(white(0.16))
+                .bg(white(0.06))
                 .when(!disabled, |d| {
                     d.hover(move |s| apply::hover(s.bg(white(0.1)), own_slot.unwrap_or_default()))
                 }),

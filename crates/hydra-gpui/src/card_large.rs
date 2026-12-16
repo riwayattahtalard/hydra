@@ -68,7 +68,7 @@ pub fn card_large(
             if t > 0.001 && !grayscale {
                 window.paint_drop_shadows(
                     b,
-                    radii(14.),
+                    radii(22.),
                     0.0,
                     // Dev-OS fork (4.x): navy shadow and a cyan glow on hover
                     &[
@@ -82,13 +82,13 @@ pub fn card_large(
             window.paint_quad(
                 PaintQuad::new(b)
                     .background(hex(theme::BACKGROUND))
-                    .corner_radii(radii(14.)),
+                    .corner_radii(radii(22.)),
             );
             if classics {
                 // blur(18px) saturate(1.1), scale(1.2), opacity .6 (baked)
                 if let Some(backdrop) = backdrop.clone() {
                     let fit = scaled(cover_fit(b, image_aspect(&backdrop)), 1.2);
-                    let _ = window.paint_image(b, fit, radii(14.), 0.0, backdrop, 0, grayscale);
+                    let _ = window.paint_image(b, fit, radii(22.), 0.0, backdrop, 0, grayscale);
                 }
                 if let Some(hero) = hero.clone() {
                     let boxed = Bounds::centered_at(
@@ -116,13 +116,13 @@ pub fn card_large(
                 }
             } else if let Some((anim, frame)) = playing.clone() {
                 let fit = cover_fit(b, image_aspect(&anim));
-                let _ = window.paint_image(b, fit, radii(14.), 0.0, anim, frame, grayscale);
+                let _ = window.paint_image(b, fit, radii(22.), 0.0, anim, frame, grayscale);
             } else if let Some(hero) = hero.clone() {
                 let fit = cover_fit(b, image_aspect(&hero));
-                let _ = window.paint_image(b, fit, radii(14.), 0.0, hero, 0, grayscale);
+                let _ = window.paint_image(b, fit, radii(22.), 0.0, hero, 0, grayscale);
             } else if let Some(ph) = placeholder.clone() {
                 let fit = cover_fit(b, image_aspect(&ph));
-                let _ = window.paint_image(b, fit, radii(14.), 0.0, ph, 0, grayscale);
+                let _ = window.paint_image(b, fit, radii(22.), 0.0, ph, 0, grayscale);
             }
             // ::before: 172% tall, translateY(-36% -> -20%), opacity .5 -> 1.
             // The texture carries .5; a second pass adds the rest (the
@@ -132,10 +132,10 @@ pub fn card_large(
                 origin: point(b.origin.x, b.origin.y + px((-0.36 + 0.16 * sheen_t) * sh)),
                 size: size(b.size.width, px(sh)),
             };
-            let _ = window.paint_image(b, sheen_bounds, radii(14.), 0.0, sheen.clone(), 0, false);
+            let _ = window.paint_image(b, sheen_bounds, radii(22.), 0.0, sheen.clone(), 0, false);
             if sheen_t > 0.01 {
                 let _ =
-                    window.paint_image(b, sheen_bounds, radii(14.), 0.0, sheen.clone(), 0, false);
+                    window.paint_image(b, sheen_bounds, radii(22.), 0.0, sheen.clone(), 0, false);
             }
             if fade {
                 // linear-gradient(0deg, .42 0%, .26 7%, .09 14%, transparent 20%)
@@ -148,14 +148,14 @@ pub fn card_large(
                         (black(0.26), 0.93),
                         (black(0.42), 1.0),
                     ],
-                    radii(14.),
+                    radii(22.),
                 );
             }
             window.paint_quad(
                 PaintQuad::new(b)
-                    .corner_radii(radii(14.))
+                    .corner_radii(radii(22.))
                     .border_widths(gpui::Edges::all(px(1.)))
-                    .border_color(crate::theme::mix(white(0.08), crate::theme::cyan(0.42), t)),
+                    .border_color(crate::theme::mix(white(0.08), white(0.9), t)),
             );
         },
     );

@@ -438,7 +438,7 @@ fn modern_item(
         .w_full()
         .min_h(px(103.))
         // Dev-OS fork (4.x): card surface, 10px corners, cyan on hover
-        .rounded(px(10.))
+        .rounded(px(18.))
         .border_1()
         .border_color(theme::border())
         .bg(hex(theme::SURFACE_CARD))
@@ -693,7 +693,7 @@ fn classics_item(
         .map(focus::keyboard_link_plain)
         .relative()
         // Dev-OS fork (4.x): 12px corners, cyan under the pointer
-        .rounded(px(12.))
+        .rounded(px(18.))
         .border_1()
         .border_color(if pointer_over {
             theme::cyan(0.42)

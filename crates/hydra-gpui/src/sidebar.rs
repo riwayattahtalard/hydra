@@ -671,16 +671,21 @@ fn menu_item(
     div()
         .id(id)
         .relative()
-        .h(px(36.))
-        .rounded(px(4.))
-        .bg(if active { white(0.1) } else { white(0.0) })
+        // Dev-OS fork: RecompLauncher's pill rows, cyan when active
+        .h(px(40.))
+        .rounded_full()
+        .bg(if active {
+            crate::theme::cyan(0.14)
+        } else {
+            white(0.0)
+        })
         // flex before the theme: its direction, alignment and padding win
         .flex()
         .items_center()
-        .px(px(8.))
-        .gap(px(8.))
-        .map(|d| apply::surface(d, item, 4.))
-        .map(|d| apply::surface(d, button, 4.))
+        .px(px(14.))
+        .gap(px(10.))
+        .map(|d| apply::surface(d, item, 20.))
+        .map(|d| apply::surface(d, button, 20.))
         // the button sits inside the li: its `background: transparent`
         // shows the li's (Azzarath's white active row), not nothing
         .map(|d| {
@@ -698,13 +703,13 @@ fn menu_item(
                 button,
             )
         })
-        .hover(move |s| apply::hover(apply::hover(s.bg(white(0.15)), item), button))
+        .hover(move |s| apply::hover(apply::hover(s.bg(white(0.08)), item), button))
         .cursor_pointer()
         // .sidebar__menu-item-button: Tab, Enter / Space, the ring
         .map(crate::components::focus::keyboard_button)
         // the Downloads row flashes once when a download lands
         .when(flash > 0.001, |d| {
-            d.child(div().absolute().inset_0().rounded(px(4.)).bg(white(flash)))
+            d.child(div().absolute().inset_0().rounded_full().bg(white(flash)))
         })
         .child(glyph)
         .child(
@@ -715,7 +720,12 @@ fn menu_item(
                 .top(px(LABEL_VERTICAL_OFFSET))
                 .text_size(px(theme::BUTTON_SIZE))
                 .line_height(gpui::relative(LABEL_LINE_HEIGHT))
-                .text_color(hex(theme::MUTED))
+                .text_color(if active {
+                    hex(theme::BRAND_TEAL)
+                } else {
+                    hex(theme::BODY)
+                })
+                .font_weight(FontWeight::SEMIBOLD)
                 // the li's and the button's color and font, which the span
                 // inherits (all three are this one element)
                 .map(|d| apply::text(d, item))
@@ -750,7 +760,11 @@ fn menu_icon_color(active: bool) -> gpui::Rgba {
     apply::icon_color(icon)
         .or_else(|| apply::text_color(button))
         .or_else(|| apply::text_color(item))
-        .unwrap_or(hex(theme::MUTED))
+        .unwrap_or(if active {
+            hex(theme::BRAND_TEAL)
+        } else {
+            hex(theme::BODY)
+        })
 }
 
 /// .sidebar__play-button / the filter menu trigger: 16px `<button>`s, tab

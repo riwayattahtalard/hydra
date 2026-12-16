@@ -1368,7 +1368,7 @@ impl DownloadsPage {
             .items_center()
             .justify_center()
             .gap(px(8.))
-            .rounded(px(10.)) // Dev-OS fork: 4.x radius
+            .rounded_full() // Dev-OS fork: RecompLauncher pill
             .border_1()
             .border_color(if primary { white(0.0) } else { theme::border() })
             .bg(if primary {
@@ -1482,7 +1482,7 @@ impl DownloadsPage {
             .w(px(200.))
             .h(px(100.))
             .flex_none()
-            .rounded(px(10.))
+            .rounded(px(18.))
             .overflow_hidden()
             .bg(hex(theme::SURFACE_ELEVATED))
             .border_1()

@@ -5,7 +5,6 @@ pub mod achievement_export;
 pub mod achievement_setup;
 pub mod achievements;
 // Dev-OS fork
-pub mod run_as_admin;
 pub mod analytics;
 pub mod app_update;
 pub mod auth;
@@ -65,6 +64,7 @@ pub mod ps4_pkg;
 pub mod quit;
 pub mod realtime;
 pub mod rendering;
+pub mod run_as_admin;
 pub mod save_stats;
 pub mod social;
 pub mod steam_browser;

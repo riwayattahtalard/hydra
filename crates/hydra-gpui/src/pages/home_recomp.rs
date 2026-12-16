@@ -161,7 +161,7 @@ impl HomeRecomp {
             .flex_none()
             .flex()
             .flex_col()
-            .rounded(px(12.))
+            .rounded(px(18.))
             .overflow_hidden()
             .border_1()
             .border_color(theme::border())

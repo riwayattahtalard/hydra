@@ -72,6 +72,29 @@ impl SettingsPage {
                 })),
             )
             .child({
+                let oled = crate::oled_theme::enabled();
+                crate::components::checkbox::checkbox(
+                    "settings-oled-theme",
+                    oled,
+                    t(
+                        "OLED theme (true black, saves battery on handhelds)",
+                        "Thème OLED (noir pur, économise la batterie sur console portable)",
+                    ),
+                    false,
+                )
+                .on_click(cx.listener(move |_, _, window, cx| {
+                    crate::oled_theme::set(!oled);
+                    let mut patch = serde_json::Map::new();
+                    patch.insert(
+                        crate::oled_theme::PREF.into(),
+                        serde_json::Value::Bool(!oled),
+                    );
+                    crate::services::prefs::update(patch, cx);
+                    window.refresh();
+                    cx.notify();
+                }))
+            })
+            .child({
                 let admin = crate::services::run_as_admin::enabled();
                 crate::components::checkbox::checkbox(
                     "settings-run-as-admin",
