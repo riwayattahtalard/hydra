@@ -1155,7 +1155,7 @@ impl DownloadsPage {
             .border_color(theme::border())
             .backdrop_blur(px(8.))
             // Dev-OS fork (4.x): the navy card surface
-            .bg(theme::rgba8(15, 24, 41, 0.82))
+            .bg(theme::rgba8(27, 29, 34, 0.82))
             .child(
                 // .download-group__stats-column: min-width 200px (border-box),
                 // 16px before its divider

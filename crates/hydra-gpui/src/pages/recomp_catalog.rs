@@ -477,16 +477,25 @@ fn chip(
         .py(px(6.))
         .rounded(px(999.))
         .border_1()
-        .border_color(hex(if active { theme::BRAND_BLUE } else { 0x2a2a2a }))
-        .bg(hex(if active {
-            theme::BRAND_BLUE
+        // Dev-OS fork: amber pills (graphite when off)
+        .border_color(if active {
+            theme::cyan(0.55)
         } else {
-            theme::DARK_BACKGROUND
-        }))
+            theme::white(0.12)
+        })
+        .bg(if active {
+            theme::cyan(0.16)
+        } else {
+            theme::white(0.05)
+        })
         .text_size(px(theme::SMALL_SIZE))
-        .text_color(hex(theme::MUTED))
+        .text_color(if active {
+            hex(theme::BRAND_TEAL)
+        } else {
+            hex(theme::MUTED)
+        })
         .cursor_pointer()
-        .hover(|s| s.opacity(theme::ACTIVE_OPACITY))
+        .hover(|s| s.bg(theme::white(0.1)))
         .child(label.into())
 }
 

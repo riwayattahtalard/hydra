@@ -2127,7 +2127,7 @@ impl Render for SettingsPage {
                                 d.bg(gpui::linear_gradient(
                                     90.,
                                     gpui::linear_color_stop(theme::cyan(0.16), 0.),
-                                    gpui::linear_color_stop(theme::rgba8(59, 130, 246, 0.08), 1.),
+                                    gpui::linear_color_stop(theme::rgba8(224, 83, 61, 0.08), 1.),
                                 ))
                             })
                             .when(!active, |d| d.bg(white(0.0)))

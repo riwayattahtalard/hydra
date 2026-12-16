@@ -1093,7 +1093,7 @@ impl Sidebar {
                     .bg(if menu_open {
                         hex(crate::theme::SURFACE_HOVER)
                     } else {
-                        crate::theme::rgba8(15, 24, 41, 0.7)
+                        hex(crate::theme::SURFACE_CARD)
                     })
                     // layout before the theme: its padding and alignment win
                     .py(px(8.))
