@@ -421,6 +421,9 @@ fn main() {
             pages::recompilation::install(cx);
             // Dev-OS fork: the RecompLauncher catalog, ready before its page
             pages::recomp_catalog::warm();
+            // Dev-OS fork: View+Menu / Ctrl+Shift+Q closes the running games
+            screenshots::quit_combo::start();
+            big_picture::motion::sync_battery_saver();
             services::notifications::refresh_count(cx);
             // the update check (the sidebar's update card)
             services::app_update::init(cx);

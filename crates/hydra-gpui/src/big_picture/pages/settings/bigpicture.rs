@@ -18,6 +18,9 @@ const LAUNCH_TO_LIBRARY_PAGE: &str = "launch-to-library-page";
 const ENABLE_SOUNDS: &str = "enable-big-picture-sounds";
 pub const ENABLE_VIRTUAL_KEYBOARD: &str = "enable-virtual-keyboard";
 const ENABLE_DIAGNOSTICS: &str = "enable-diagnostics";
+// Dev-OS fork: the 4.x battery saver and quit shortcut
+const BATTERY_SAVER: &str = "big-picture-battery-saver";
+const QUIT_COMBO: &str = "big-picture-quit-combo";
 const POSITION_SELECT_ID: &str = "big-picture-diagnostics-position-select";
 
 fn set(key: &'static str, value: Value, cx: &mut gpui::App) {
@@ -124,22 +127,71 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             "bigPictureSoundsEnabled",
         )],
     );
+    let fr = crate::app::i18n().language().starts_with("fr");
+    let fork_checkbox = |id: &'static str,
+                         label: &'static str,
+                         checked: bool,
+                         up: &'static str,
+                         down: &'static str,
+                         key: &'static str| {
+        Checkbox::new(id, checked)
+            .label(label)
+            .block(true)
+            .navigation_overrides(
+                FocusOverrides::new()
+                    .with(FocusDirection::Up, item(up))
+                    .with(FocusDirection::Down, item(down)),
+            )
+            .on_change(move |checked, _, cx| {
+                if key == crate::big_picture::motion::BATTERY_SAVER_PREF {
+                    crate::big_picture::motion::set_battery_saver(checked);
+                }
+                set(key, Value::Bool(checked), cx)
+            })
+            .render()
+    };
     let input = group(
         "big-picture-section-region",
-        vec![checkbox(
-            ENABLE_VIRTUAL_KEYBOARD,
-            "settings_enable_virtual_keyboard",
-            keyboard,
-            item(ENABLE_SOUNDS),
-            item(ENABLE_DIAGNOSTICS),
-            "bigPictureVirtualKeyboardEnabled",
-        )],
+        vec![
+            checkbox(
+                ENABLE_VIRTUAL_KEYBOARD,
+                "settings_enable_virtual_keyboard",
+                keyboard,
+                item(ENABLE_SOUNDS),
+                item(BATTERY_SAVER),
+                "bigPictureVirtualKeyboardEnabled",
+            ),
+            fork_checkbox(
+                BATTERY_SAVER,
+                if fr {
+                    "Mode économie de batterie (coupe les animations et le flou)"
+                } else {
+                    "Battery saver (no animations or blur)"
+                },
+                flag(crate::big_picture::motion::BATTERY_SAVER_PREF, false),
+                ENABLE_VIRTUAL_KEYBOARD,
+                QUIT_COMBO,
+                crate::big_picture::motion::BATTERY_SAVER_PREF,
+            ),
+            fork_checkbox(
+                QUIT_COMBO,
+                if fr {
+                    "Raccourci universel pour quitter le jeu (Ctrl+Maj+Q / View+Menu)"
+                } else {
+                    "Universal quit-game shortcut (Ctrl+Shift+Q / View+Menu)"
+                },
+                flag(crate::screenshots::quit_combo::PREF, true),
+                BATTERY_SAVER,
+                ENABLE_DIAGNOSTICS,
+                crate::screenshots::quit_combo::PREF,
+            ),
+        ],
     );
     let mut diagnostics_items = vec![checkbox(
         ENABLE_DIAGNOSTICS,
         "settings_enable_diagnostics",
         diagnostics,
-        item(ENABLE_VIRTUAL_KEYBOARD),
+        item(QUIT_COMBO),
         if diagnostics {
             item(POSITION_SELECT_ID)
         } else {

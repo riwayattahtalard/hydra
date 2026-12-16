@@ -1067,22 +1067,42 @@ impl Sidebar {
                 div()
                     .id("profile")
                     .relative()
-                    .rounded(px(4.))
-                    .bg(if menu_open { white(0.15) } else { white(0.0) })
+                    // Dev-OS fork (4.x): a navy card with 12px corners,
+                    // cyan on hover
+                    .rounded(px(12.))
+                    .border_1()
+                    .border_color(if menu_open {
+                        crate::theme::cyan(0.42)
+                    } else {
+                        crate::theme::border()
+                    })
+                    .bg(if menu_open {
+                        hex(crate::theme::SURFACE_HOVER)
+                    } else {
+                        crate::theme::rgba8(15, 24, 41, 0.7)
+                    })
                     // layout before the theme: its padding and alignment win
-                    .p(px(8.))
+                    .py(px(8.))
+                    .px(px(10.))
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .map(|d| apply::surface(d, slot::SIDEBAR_PROFILE_BUTTON, 4.))
+                    .map(|d| apply::surface(d, slot::SIDEBAR_PROFILE_BUTTON, 12.))
                     .map(|d| apply::boxed(d, slot::SIDEBAR_PROFILE_BUTTON, apply::BoxProps::INNER))
                     .transitions(|t| {
                         crate::custom_theme::apply::eased(
-                            t.bg(millis(100).with_easing(ease)),
+                            t.bg(millis(150).with_easing(ease))
+                                .border_color(millis(150).with_easing(ease)),
                             slot::SIDEBAR_PROFILE_BUTTON,
                         )
                     })
-                    .hover(|s| apply::hover(s.bg(white(0.15)), slot::SIDEBAR_PROFILE_BUTTON))
+                    .hover(|s| {
+                        apply::hover(
+                            s.bg(hex(crate::theme::SURFACE_HOVER))
+                                .border_color(crate::theme::cyan(0.42)),
+                            slot::SIDEBAR_PROFILE_BUTTON,
+                        )
+                    })
                     .cursor_pointer()
                     // .sidebar-profile__button: Tab, Enter / Space, the ring;
                     // Tab goes on into the open dropdown

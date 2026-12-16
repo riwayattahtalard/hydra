@@ -513,7 +513,11 @@ fn write_to_available_path(
 }
 
 /// The first screenshots folder that works.
-pub(super) fn save_capture_file(game_title: &str, captured_at: i64, data: &[u8]) -> std::io::Result<PathBuf> {
+pub(super) fn save_capture_file(
+    game_title: &str,
+    captured_at: i64,
+    data: &[u8],
+) -> std::io::Result<PathBuf> {
     let mut last_error = None;
     for root in super::screenshot_folder_candidates() {
         let attempt = (|| {

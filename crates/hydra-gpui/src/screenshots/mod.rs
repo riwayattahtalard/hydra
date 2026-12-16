@@ -31,6 +31,7 @@ mod foreground;
 mod hydra_window;
 mod input;
 mod notifier;
+pub mod quit_combo;
 mod removal;
 mod souvenir;
 mod upload;

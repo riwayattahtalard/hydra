@@ -9,7 +9,6 @@ use gpui::{
 
 mod catalogue;
 // Dev-OS fork: the RecompLauncher catalog
-mod recomp_catalog;
 mod component_lab;
 mod downloads;
 mod game;
@@ -17,6 +16,7 @@ mod game_achievements;
 mod home;
 pub(in crate::big_picture) mod library;
 mod profile;
+mod recomp_catalog;
 pub(in crate::big_picture) mod screenshots;
 pub(in crate::big_picture) mod settings;
 pub(in crate::big_picture) use game::assets_record as game_assets_record;

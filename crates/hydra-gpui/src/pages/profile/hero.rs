@@ -43,7 +43,7 @@ pub(super) fn profile_button(
         .items_center()
         .justify_center()
         .gap(px(8.))
-        .rounded(px(8.))
+        .rounded(px(10.)) // Dev-OS fork: 4.x radius
         .border_1()
         .text_size(px(theme::BUTTON_SIZE))
         .text_color(hex(theme::MUTED))
@@ -694,14 +694,19 @@ impl ProfilePage {
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .rounded(px(8.))
+                            // Dev-OS fork (4.x): navy glass, cyan on hover
+                            .rounded(px(10.))
                             .border_1()
-                            .border_color(hex(theme::BODY))
-                            .bg(black(0.3))
+                            .border_color(theme::border())
+                            .bg(theme::rgba8(8, 16, 28, 0.72))
                             .shadow(vec![
-                                BoxShadow::new(px(0.), px(0.), black(0.8)).blur_radius(px(10.)),
+                                BoxShadow::new(px(0.), px(8.), theme::navy_shadow(0.6))
+                                    .blur_radius(px(20.)),
                             ])
-                            .hover(|s| s.bg(black(0.26)))
+                            .hover(|s| {
+                                s.bg(hex(theme::SURFACE_HOVER))
+                                    .border_color(theme::cyan(0.42))
+                            })
                             .cursor_pointer()
                             .text_size(px(theme::BUTTON_SIZE))
                             .text_color(hex(theme::MUTED))

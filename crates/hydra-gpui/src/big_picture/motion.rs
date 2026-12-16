@@ -31,6 +31,28 @@ pub fn clock_ms() -> f64 {
     START.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0
 }
 
+/// Dev-OS fork (4.x): the Big Picture battery saver, no animation or blur.
+pub const BATTERY_SAVER_PREF: &str = "bigPictureBatterySaver";
+
+static BATTERY_SAVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn battery_saver() -> bool {
+    BATTERY_SAVER.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_battery_saver(on: bool) {
+    BATTERY_SAVER.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Reads the setting (at startup).
+pub fn sync_battery_saver() {
+    let on = crate::services::prefs::get()
+        .get(BATTERY_SAVER_PREF)
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    set_battery_saver(on);
+}
+
 /// One animated number.
 #[derive(Clone, Copy, Debug)]
 pub struct Tween {
@@ -61,6 +83,10 @@ impl Tween {
     }
 
     fn progress(&self, now: Instant) -> Option<f32> {
+        // Dev-OS fork: the battery saver ends every tween at once
+        if battery_saver() {
+            return None;
+        }
         let start = self.start?;
         let elapsed = now.saturating_duration_since(start).as_secs_f32() * 1000.0 - self.delay_ms;
         if elapsed <= 0.0 {

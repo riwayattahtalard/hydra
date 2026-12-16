@@ -2,6 +2,7 @@
 
 // Dev-OS fork: the ROG Ally M1/M2 back buttons
 pub mod ally_back_buttons;
+pub mod quit_combo;
 mod binding;
 #[cfg(target_os = "linux")]
 mod linux;

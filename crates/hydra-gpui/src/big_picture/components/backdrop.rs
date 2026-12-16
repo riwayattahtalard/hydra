@@ -26,6 +26,8 @@ pub fn backdrop(t: f32, blur: Option<f32>) -> Div {
         .p(px(theme::spacing(3.)))
         .bg(crate::big_picture::theme::black(0.7 * t))
         .map(|d| match blur {
+            // Dev-OS fork: no blur with the battery saver
+            Some(_) if crate::big_picture::motion::battery_saver() => d,
             Some(radius) => d.backdrop_blur(px(radius)),
             None => d,
         })
