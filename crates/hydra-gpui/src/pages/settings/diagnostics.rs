@@ -1,7 +1,9 @@
 //! Dev-OS fork: the 4.x "Updates & diagnostics" tools in General settings:
 //! the logs folder and a diagnostic summary copied to the clipboard.
 
-use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, px};
+use gpui::{
+    AnyElement, Context, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
+};
 
 use super::SettingsPage;
 use crate::components::{ButtonTheme, button};
@@ -43,7 +45,37 @@ fn summary() -> String {
 }
 
 impl SettingsPage {
-    pub(super) fn diagnostics_section(&mut self, _cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn diagnostics_section(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let fps = crate::game_overlay::fps_counter::enabled();
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(
+                crate::components::checkbox::checkbox(
+                    "settings-fps-counter",
+                    fps,
+                    t(
+                        "Show an FPS counter in games (top left)",
+                        "Afficher un compteur de FPS en jeu (en haut à gauche)",
+                    ),
+                    false,
+                )
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    let mut patch = serde_json::Map::new();
+                    patch.insert(
+                        crate::game_overlay::fps_counter::PREF.into(),
+                        serde_json::Value::Bool(!fps),
+                    );
+                    crate::services::prefs::update(patch, cx);
+                    cx.notify();
+                })),
+            )
+            .child(self.diagnostics_buttons())
+            .into_any_element()
+    }
+
+    fn diagnostics_buttons(&self) -> gpui::Div {
         div()
             .flex()
             .flex_wrap()
@@ -71,6 +103,5 @@ impl SettingsPage {
                         );
                     }),
             )
-            .into_any_element()
     }
 }

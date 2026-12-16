@@ -1,4 +1,5 @@
 mod dev;
+pub mod fps_counter;
 mod layout;
 mod panel;
 #[cfg(windows)]
@@ -39,6 +40,7 @@ const MAX_RETRY_EXPONENT: u32 = 5;
 struct Content {
     card: bool,
     panel: bool,
+    fps: bool,
 }
 
 struct Shown {
@@ -62,6 +64,7 @@ struct Controller {
     panel_info: Option<panel::Info>,
     last_panel: Option<Instant>,
     telemetry: telemetry::Telemetry,
+    fps: fps_counter::Counter,
     running: bool,
     #[cfg(windows)]
     pointer_down: Option<bool>,
@@ -85,6 +88,20 @@ pub fn start(cx: &mut App) {
     overlay::on_sessions_change(route::sessions_changed);
     overlay::restore(crate::app::db());
     dev::start(cx);
+    // Dev-OS fork: wake the overlay loop for the always-on FPS counter
+    cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor()
+                .timer(Duration::from_secs(1))
+                .await;
+            cx.update(|cx| {
+                if fps_counter::enabled() {
+                    ensure_loop(cx);
+                }
+            });
+        }
+    })
+    .detach();
 }
 
 pub fn toggle() {
@@ -160,7 +177,11 @@ fn ensure_loop(cx: &mut App) {
     };
     {
         let mut state = controller.borrow_mut();
-        if state.running || (state.panel.is_none() && state.card.is_none() && state.shown.is_none())
+        if state.running
+            || (state.panel.is_none()
+                && state.card.is_none()
+                && state.shown.is_none()
+                && !state.wants_fps())
         {
             return;
         }
@@ -193,7 +214,11 @@ fn ensure_loop(cx: &mut App) {
                     }
                 }
                 let mut state = controller.borrow_mut();
-                if state.card.is_none() && state.panel.is_none() && state.shown.is_none() {
+                if state.card.is_none()
+                    && state.panel.is_none()
+                    && state.shown.is_none()
+                    && !state.wants_fps()
+                {
                     state.running = false;
                     None
                 } else {
@@ -255,6 +280,16 @@ async fn pace(wait: Duration) -> bool {
 }
 
 impl Controller {
+    /// Dev-OS fork: the FPS counter is on and a hooked game is in front.
+    fn wants_fps(&mut self) -> bool {
+        fps_counter::enabled()
+            && self
+                .fps
+                .retry_at
+                .is_none_or(|until| Instant::now() >= until)
+            && self.route().is_some()
+    }
+
     fn preview_session(&self) -> Option<&Arc<SessionHandle>> {
         let (Some(shown), Some(panel)) = (&self.shown, &self.panel) else {
             return None;
@@ -349,15 +384,22 @@ impl Controller {
         }) {
             self.panel = None;
         }
+        let fps = if self.wants_fps() {
+            candidate.clone()
+        } else {
+            None
+        };
         let card = self.card.as_ref().filter(|_| card_position.is_some());
         let panel = self.panel.as_ref().filter(|session| matches_route(session));
-        let Some(session) = card.or(panel).cloned() else {
+        let Some(session) = card.or(panel).cloned().or(fps.clone()) else {
             self.hide();
+            self.fps.reset();
             return Ok(None);
         };
         let content = Content {
             card: card.is_some(),
             panel: panel.is_some(),
+            fps: fps.as_ref().is_some_and(|fps| Arc::ptr_eq(fps, &session)),
         };
         if self
             .shown
@@ -398,6 +440,10 @@ impl Controller {
         if stalled {
             self.hide();
             self.panel = None;
+            if content.fps {
+                self.fps.retry_at = Some(now + fps_counter::STALL_BACKOFF);
+                self.fps.reset();
+            }
             log::info!("Overlay hook did not confirm drawing for {}", session.key());
             return Ok(self
                 .card
@@ -408,6 +454,7 @@ impl Controller {
             session.canvas_hint(),
             card_position.as_deref(),
             content.panel,
+            content.fps,
             cx,
         ) else {
             return Ok(None);
@@ -439,7 +486,7 @@ impl Controller {
         if !surface.can_draw(now) {
             return Ok(None);
         }
-        let refresh = content.panel
+        let mut refresh = content.panel
             && self
                 .last_panel
                 .is_none_or(|last| now.duration_since(last) >= PANEL_REFRESH);
@@ -447,7 +494,12 @@ impl Controller {
             self.panel_info = Some(panel::Info::gather(&session, &mut self.telemetry, cx));
             self.last_panel = Some(now);
         }
-        surface.draw(now, layout, self.panel_info.clone(), refresh, cx)?;
+        if content.fps && self.fps.due(now) {
+            self.fps.refresh(&session);
+            refresh = true;
+        }
+        let fps_text = content.fps.then(|| self.fps.text.clone()).flatten();
+        surface.draw(now, layout, self.panel_info.clone(), fps_text, refresh, cx)?;
         Ok(None)
     }
 }

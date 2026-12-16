@@ -21,6 +21,7 @@ const ENABLE_DIAGNOSTICS: &str = "enable-diagnostics";
 // Dev-OS fork: the 4.x battery saver and quit shortcut
 const BATTERY_SAVER: &str = "big-picture-battery-saver";
 const QUIT_COMBO: &str = "big-picture-quit-combo";
+const FPS_COUNTER: &str = "big-picture-fps-counter";
 const POSITION_SELECT_ID: &str = "big-picture-diagnostics-position-select";
 
 fn set(key: &'static str, value: Value, cx: &mut gpui::App) {
@@ -182,8 +183,20 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
                 },
                 flag(crate::screenshots::quit_combo::PREF, true),
                 BATTERY_SAVER,
-                ENABLE_DIAGNOSTICS,
+                FPS_COUNTER,
                 crate::screenshots::quit_combo::PREF,
+            ),
+            fork_checkbox(
+                FPS_COUNTER,
+                if fr {
+                    "Compteur de FPS en jeu (en haut à gauche)"
+                } else {
+                    "In-game FPS counter (top left)"
+                },
+                flag(crate::game_overlay::fps_counter::PREF, false),
+                QUIT_COMBO,
+                ENABLE_DIAGNOSTICS,
+                crate::game_overlay::fps_counter::PREF,
             ),
         ],
     );
@@ -191,7 +204,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
         ENABLE_DIAGNOSTICS,
         "settings_enable_diagnostics",
         diagnostics,
-        item(QUIT_COMBO),
+        item(FPS_COUNTER),
         if diagnostics {
             item(POSITION_SELECT_ID)
         } else {

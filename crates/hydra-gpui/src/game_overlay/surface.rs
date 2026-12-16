@@ -25,6 +25,7 @@ use super::{
 struct Content {
     layout: Layout,
     panel: Option<panel::Info>,
+    fps: Option<gpui::SharedString>,
 }
 
 struct Canvas(Rc<RefCell<Option<Content>>>);
@@ -48,6 +49,12 @@ impl Render for Canvas {
             && let Some(info) = content.panel.as_ref()
         {
             root = root.child(wrap(rect).child(info.render()));
+        }
+        // Dev-OS fork: the always-on FPS counter
+        if let Some(rect) = layout.fps
+            && let Some(text) = content.fps.clone()
+        {
+            root = root.child(wrap(rect).child(super::fps_counter::render(text)));
         }
         if let Some(rect) = layout.card
             && let Some(entity) = achievement_notification::entity(cx)
@@ -128,6 +135,7 @@ impl Surface {
         now: Instant,
         layout: Layout,
         panel: Option<panel::Info>,
+        fps: Option<gpui::SharedString>,
         refresh: bool,
         cx: &mut App,
     ) -> Result<()> {
@@ -140,7 +148,7 @@ impl Surface {
         });
         let changed = self.layout != Some(layout);
         if changed || refresh {
-            *self.content.borrow_mut() = Some(Content { layout, panel });
+            *self.content.borrow_mut() = Some(Content { layout, panel, fps });
         }
         if changed {
             if !self

@@ -35,6 +35,8 @@ pub struct Layout {
     pub bounds: Rect,
     pub card: Option<Rect>,
     pub panel: Option<Rect>,
+    // Dev-OS fork: the always-on FPS counter
+    pub fps: Option<Rect>,
     pub scale: f32,
     pub placement: Placement,
 }
@@ -44,6 +46,7 @@ impl Layout {
         (width, height): (u32, u32),
         card: Option<&str>,
         panel: bool,
+        fps: bool,
         cx: &App,
     ) -> Option<Self> {
         let primary = display_height(cx);
@@ -82,15 +85,26 @@ impl Layout {
                 height: h,
             }
         });
-        let bounds = match (card, panel) {
-            (Some(card), Some(panel)) => card.union(panel),
-            (Some(rect), None) | (None, Some(rect)) => rect,
-            (None, None) => return None,
-        };
+        let fps = fps.then(|| {
+            let (w, h) = size(super::fps_counter::WIDTH, super::fps_counter::HEIGHT);
+            let (m, _) = size(super::fps_counter::margin(), 0.0);
+            let (w, h) = (w.min(width), h.min(height));
+            Rect {
+                x: m.min(width - w),
+                y: m.min(height - h),
+                width: w,
+                height: h,
+            }
+        });
+        let bounds = [card, panel, fps]
+            .into_iter()
+            .flatten()
+            .reduce(Rect::union)?;
         Some(Self {
             bounds,
             card,
             panel,
+            fps,
             scale,
             placement: Placement {
                 x: bounds.x,
