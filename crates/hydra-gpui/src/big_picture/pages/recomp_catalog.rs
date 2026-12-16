@@ -317,8 +317,13 @@ fn pill(id: String, label: String, active: bool, on_press: Handler) -> AnyElemen
         .wrap(
             div()
                 .id(gpui::ElementId::Name(id.into()))
+                .flex_none()
+                .h(px(44.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .whitespace_nowrap()
                 .px(px(theme::spacing(4.)))
-                .py(px(theme::spacing(2.)))
                 .rounded(px(999.))
                 .border_2()
                 .border_color(if focused {
@@ -396,14 +401,14 @@ fn tile(item_row: &ResultItem, index: usize) -> AnyElement {
         .wrap(
             div()
                 .id(gpui::ElementId::Name(id.into()))
-                .w(px(140.))
+                .w(gpui::relative(0.23))
                 .flex()
                 .flex_col()
                 .gap(px(8.))
                 .child(
                     div()
-                        .w(px(140.))
-                        .h(px(186.))
+                        .w_full()
+                        .h(px(230.))
                         .rounded(px(16.))
                         .overflow_hidden()
                         .bg(theme::secondary_border())
@@ -789,7 +794,8 @@ pub fn render(_window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement 
                                 div()
                                     .flex()
                                     .flex_wrap()
-                                    .gap(px(theme::spacing(3.)))
+                                    .gap_x(gpui::relative(0.0266))
+                                    .gap_y(px(theme::spacing(4.)))
                                     .children(idx.into_iter().map(|i| tile(&f.items[i], i))),
                             );
                     }
