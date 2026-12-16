@@ -4,6 +4,8 @@
 pub mod achievement_export;
 pub mod achievement_setup;
 pub mod achievements;
+// Dev-OS fork
+pub mod run_as_admin;
 pub mod analytics;
 pub mod app_update;
 pub mod auth;

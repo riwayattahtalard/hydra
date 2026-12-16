@@ -234,6 +234,10 @@ fn main() {
     // the single-instance lock: a second launch on this data folder hands
     // its arguments (a link, --hidden) to the running app and exits
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
+    // Dev-OS fork: the "run as administrator" setting relaunches elevated
+    if services::run_as_admin::relaunch_if_needed(&raw_args) {
+        return;
+    }
     // started by the updater: the old build lets go of the lock first
     services::app_update::wait_for_previous(&raw_args);
     // restarted after a page panicked: the report, once the crashed run is gone

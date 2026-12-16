@@ -71,6 +71,22 @@ impl SettingsPage {
                     cx.notify();
                 })),
             )
+            .child({
+                let admin = crate::services::run_as_admin::enabled();
+                crate::components::checkbox::checkbox(
+                    "settings-run-as-admin",
+                    admin,
+                    t(
+                        "Run Hydra as administrator (overlay and FPS counter in games that run as admin; applies after a restart)",
+                        "Lancer Hydra en administrateur (overlay et compteur FPS dans les jeux lancés en admin ; après redémarrage)",
+                    ),
+                    false,
+                )
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    crate::services::run_as_admin::set(!admin);
+                    cx.notify();
+                }))
+            })
             .child(self.diagnostics_buttons())
             .into_any_element()
     }
