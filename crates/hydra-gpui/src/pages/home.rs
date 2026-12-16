@@ -129,6 +129,8 @@ const DEFAULT_THEME_CARD_WIDTH: f32 = 300.0;
 pub struct HomePage {
     /// Dev-OS fork: the 4.x Recompilations section
     recomp: gpui::Entity<super::home_recomp::HomeRecomp>,
+    // Dev-OS fork: the "Continue" section
+    resume: gpui::Entity<super::home_resume::HomeResume>,
     scroll: ScrollArea,
     category: &'static str,
     loading: bool,
@@ -152,6 +154,7 @@ impl HomePage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut page = HomePage {
             recomp: cx.new(super::home_recomp::HomeRecomp::new),
+            resume: cx.new(super::home_resume::HomeResume::new),
             scroll: ScrollArea::new(),
             category: "hot",
             loading: true,
@@ -908,6 +911,7 @@ impl Render for HomePage {
             })
             .child(hero)
             .child(header)
+            .child(self.resume.clone())
             .child(self.recomp.clone())
             .child(title)
             .child(grid);

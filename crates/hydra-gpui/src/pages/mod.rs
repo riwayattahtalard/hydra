@@ -13,6 +13,7 @@ pub mod recompilation;
 // Dev-OS fork: the RecompLauncher catalog
 pub mod catalogue_recomp;
 pub mod home_recomp;
+pub mod home_resume;
 pub mod recomp_adopt;
 pub mod recomp_catalog;
 pub mod settings;
