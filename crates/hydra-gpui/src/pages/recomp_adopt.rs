@@ -24,6 +24,7 @@ pub fn adopt_launcher_library(catalog: &Catalog) -> usize {
             Err(reason) => log::info!("[recomp-scan] skip {}: {reason}", install.id),
         }
     }
+    undo_generic_matches(&db, &library);
     added += scan_folders(&db, catalog, &library);
     if added > 0 {
         log::info!("[recomp-scan] adopted {added} RecompLauncher installs");
@@ -182,4 +183,43 @@ fn adopt_folder(
         ..Catalog::default()
     };
     adopt_one(db, &catalog_one, &install)
+}
+
+/// Undoes a folder adopted only because a program's name held a generic
+/// port id (the first folder scan took `PokopiaLauncher.exe` for the
+/// "launcher" port). RecompLauncher's own list is left alone.
+fn undo_generic_matches(db: &hydra_db::Db, library: &launcher_library::Library) {
+    let entries: Vec<(String, String)> =
+        db.entries(keys::RECOMPILATION_INSTALLS).unwrap_or_default();
+    for (slug, dir) in entries {
+        if !folder_matcher::is_generic(&folder_matcher::normalize(&slug))
+            || library
+                .installs
+                .iter()
+                .any(|i| sanitize_slug(&i.id) == slug)
+        {
+            continue;
+        }
+        let folder = Path::new(&dir);
+        let Some(marker) = recomp::read_marker(folder) else {
+            continue;
+        };
+        let folder_name = folder
+            .file_name()
+            .map(|n| folder_matcher::normalize(&n.to_string_lossy()))
+            .unwrap_or_default();
+        if marker.asset_name != "recomplauncher" || folder_name == folder_matcher::normalize(&slug)
+        {
+            continue;
+        }
+        let _ = std::fs::remove_file(folder.join(".hydra-recompilation.json"));
+        let _ = db.delete_in(keys::RECOMPILATION_INSTALLS, &slug);
+        if let Some(r) = recomp::Ref::parse(&marker.object_id, &slug) {
+            recomp::remove_disc(db, &r);
+        }
+        log::info!(
+            "[recomp-scan] undid the generic match {slug} at {}",
+            folder.display()
+        );
+    }
 }

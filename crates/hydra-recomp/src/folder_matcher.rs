@@ -123,7 +123,12 @@ impl<'a> Index<'a> {
             let mut best: Option<&CatalogItem> = None;
             for (slug, item) in &self.by_id {
                 let slug = normalize(slug);
-                if slug.len() >= 4 && exe_keys.iter().any(|k| k.contains(&slug)) {
+                // a generic id ("launcher", "game") only matches a program
+                // of exactly that name; others may be part of a longer name
+                let hit = exe_keys.iter().any(|k| {
+                    *k == slug || (slug.len() >= 6 && !is_generic(&slug) && k.contains(&slug))
+                });
+                if slug.len() >= 4 && hit {
                     if best.is_none_or(|b| score(item) > score(b)) {
                         best = Some(item);
                     }
@@ -159,6 +164,34 @@ impl<'a> Index<'a> {
         }
         None
     }
+}
+
+/// Words too common in program names to tell a port by.
+pub fn is_generic(key: &str) -> bool {
+    const WORDS: &[&str] = &[
+        "launcher",
+        "game",
+        "games",
+        "setup",
+        "install",
+        "installer",
+        "update",
+        "updater",
+        "client",
+        "engine",
+        "editor",
+        "server",
+        "config",
+        "player",
+        "loader",
+        "main",
+        "start",
+        "play",
+        "runtime",
+        "crash",
+        "unins",
+    ];
+    WORDS.iter().any(|w| key == *w)
 }
 
 fn is_program(name: &str) -> bool {

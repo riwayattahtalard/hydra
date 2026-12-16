@@ -361,4 +361,6 @@ fn folder_matcher_ids_programs_and_names() {
         Some(("zelda64recomp", Strength::Name))
     );
     assert!(index.find("Some Other Game", &none).is_none());
+    // a generic id is not found inside a longer program name
+    assert!(crate::folder_matcher::is_generic("launcher"));
 }
