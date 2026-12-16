@@ -266,6 +266,7 @@ fn install(row: &ResultItem, cx: &mut App) {
             with_state(|s| {
                 if result.ok {
                     s.busy.remove(&slug);
+                    crate::pages::recomp_adopt::refresh_library_entries();
                 } else {
                     let reason = result.reason.unwrap_or_else(|| "install_failed".into());
                     log::error!("[recomp-catalog] bp install {slug}: {reason}");

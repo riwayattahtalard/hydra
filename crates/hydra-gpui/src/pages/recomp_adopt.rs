@@ -26,6 +26,7 @@ pub fn adopt_launcher_library(catalog: &Catalog) -> usize {
     }
     undo_generic_matches(&db, &library);
     added += scan_folders(&db, catalog, &library);
+    ensure_library_entries(&db, catalog);
     if added > 0 {
         log::info!("[recomp-scan] adopted {added} RecompLauncher installs");
     }
@@ -222,4 +223,109 @@ fn undo_generic_matches(db: &hydra_db::Db, library: &launcher_library::Library) 
             folder.display()
         );
     }
+}
+
+/// 4.x `ensureRecompilationLibraryEntry`: every installed catalog port gets
+/// its game in the library (title, art, "PC Recompilation"), and its disc
+/// in it. Neo only adds a port's disc to a game already there, and nothing
+/// adds the game of an `ext_` port. Worker thread.
+pub fn ensure_library_entries(db: &hydra_db::Db, catalog: &Catalog) {
+    let installs: Vec<(String, String)> =
+        db.entries(keys::RECOMPILATION_INSTALLS).unwrap_or_default();
+    for (slug, dir) in installs {
+        let folder = Path::new(&dir);
+        let Some(marker) = recomp::read_marker(folder).filter(|m| m.slug == slug) else {
+            continue;
+        };
+        if !hydra_recomp::is_catalog_object_id(&marker.object_id) {
+            continue;
+        }
+        let Some(r) = recomp::Ref::parse(&marker.object_id, &slug) else {
+            continue;
+        };
+        let item = catalog.find(&slug);
+        let title = marker
+            .name
+            .clone()
+            .or_else(|| item.map(|i| i.name.clone()))
+            .unwrap_or_else(|| slug.clone());
+        let icon = item
+            .and_then(|i| i.icon_url.clone())
+            .or_else(|| marker.icon_url.clone().flatten());
+        if ensure_game(db, &marker.object_id, &title, icon.as_deref(), item) {
+            log::info!("[recomp-scan] added {slug} to the library");
+        }
+        recomp::add_disc(db, &r, folder, &title, icon.as_deref());
+    }
+}
+
+/// The game and its shop art; true when the game was added (or restored).
+fn ensure_game(
+    db: &hydra_db::Db,
+    object_id: &str,
+    title: &str,
+    icon: Option<&str>,
+    item: Option<&hydra_recomp::model::CatalogItem>,
+) -> bool {
+    use serde_json::{Map, Value, json};
+    let key = keys::game("launchbox", object_id);
+    let cover = item.and_then(|i| i.cover_url.clone());
+    let hero = item
+        .and_then(|i| i.hero_url.clone())
+        .or_else(|| cover.clone());
+    let logo = item.and_then(|i| i.logo_url.clone());
+    let mut assets: Map<String, Value> =
+        db.get_in(keys::GAME_SHOP_ASSETS, &key).unwrap_or_default();
+    let mut fill = |field: &str, value: Option<String>| {
+        if assets.get(field).is_none_or(Value::is_null)
+            && let Some(value) = value
+        {
+            assets.insert(field.into(), json!(value));
+        }
+    };
+    fill("iconUrl", icon.map(str::to_string));
+    fill("coverImageUrl", cover.clone());
+    fill("libraryImageUrl", cover);
+    fill("libraryHeroImageUrl", hero.clone());
+    fill("logoImageUrl", logo.clone());
+    assets.insert("objectId".into(), json!(object_id));
+    assets.insert("shop".into(), json!("launchbox"));
+    assets.entry("title").or_insert_with(|| json!(title));
+    let _ = db.put_in(keys::GAME_SHOP_ASSETS, &key, &assets);
+
+    let existing: Option<Map<String, Value>> = db.get_in(keys::GAMES, &key);
+    if existing
+        .as_ref()
+        .is_some_and(|g| g.get("isDeleted").and_then(Value::as_bool) != Some(true))
+    {
+        return false;
+    }
+    let mut game = existing.unwrap_or_default();
+    game.insert("isDeleted".into(), json!(false));
+    game.entry("title").or_insert_with(|| json!(title));
+    game.entry("iconUrl").or_insert_with(|| json!(icon));
+    game.entry("libraryHeroImageUrl")
+        .or_insert_with(|| json!(hero));
+    game.entry("logoImageUrl").or_insert_with(|| json!(logo));
+    game.insert("objectId".into(), json!(object_id));
+    game.insert("shop".into(), json!("launchbox"));
+    game.entry("remoteId").or_insert(Value::Null);
+    game.entry("playTimeInMilliseconds").or_insert(json!(0));
+    game.entry("lastTimePlayed").or_insert(Value::Null);
+    game.insert(
+        "addedToLibraryAt".into(),
+        json!(hydra_core::library_actions::now_iso()),
+    );
+    game.insert("platform".into(), json!("PC Recompilation"));
+    game.insert("source".into(), json!("hydra"));
+    db.put_in(keys::GAMES, &key, &game).is_ok()
+}
+
+/// After an install: the new port's game and disc, on a worker.
+pub fn refresh_library_entries() {
+    std::thread::spawn(|| {
+        if let Some((catalog, _)) = hydra_recomp::fetch::shared() {
+            ensure_library_entries(&crate::app::db(), &catalog);
+        }
+    });
 }

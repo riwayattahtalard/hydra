@@ -419,6 +419,7 @@ impl RecompCatalogPage {
                 let _ = page.update(cx, |page, cx| {
                     if result.ok {
                         page.actions.remove(&slug);
+                        super::recomp_adopt::refresh_library_entries();
                     } else {
                         let reason = result.reason.unwrap_or_else(|| "install_failed".into());
                         log::error!("[recomp-catalog] install {slug}: {reason}");
