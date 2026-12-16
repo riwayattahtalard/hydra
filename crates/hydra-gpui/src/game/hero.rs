@@ -309,20 +309,20 @@ impl GamePage {
                     20.0,
                     frost.clone(),
                     hero_bounds.clone(),
-                    // Dev-OS fork (4.x): navy glass, 10px corners
+                    // Dev-OS fork: navy glass pills (RecompLauncher)
                     if themed {
                         black(0.0)
                     } else {
                         theme::rgba8(8, 16, 28, 0.5)
                     },
-                    10.0,
+                    20.0,
                 )
                 .when(!themed, |d| {
                     d.child(
                         div()
                             .absolute()
                             .inset_0()
-                            .rounded(px(10.))
+                            .rounded(px(20.))
                             .bg(theme::rgba8(8, 16, 28, 0.22))
                             .border_1()
                             .border_color(theme::border())
@@ -332,7 +332,7 @@ impl GamePage {
                             })
                             .group_hover(id, |s| {
                                 s.bg(hex(theme::SURFACE_HOVER))
-                                    .border_color(theme::cyan(0.42))
+                                    .border_color(theme::white(0.9))
                             }),
                     )
                 })
