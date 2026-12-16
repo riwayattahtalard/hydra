@@ -335,6 +335,18 @@ impl CataloguePage {
         self.refresh(cx);
     }
 
+    /// Dev-OS fork: the library's genre / feature links open the catalogue
+    /// on that one genre (Steam's English name) or Steam tag.
+    pub fn show_filter(&mut self, genre: Option<String>, tag: Option<i64>, cx: &mut Context<Self>) {
+        self.mode = Mode::Modern;
+        self.filters.title.clear();
+        self.filters.clear_categories();
+        self.filters.genres = genre.into_iter().collect();
+        self.filters.tags = tag.into_iter().collect();
+        self.page = 1;
+        self.refresh(cx);
+    }
+
     /// The filter lists and the LaunchBox filters: each list once per session.
     fn load_lists(&mut self, cx: &mut Context<Self>) {
         let (api, db) = (app::api(), app::db());

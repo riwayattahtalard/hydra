@@ -70,8 +70,38 @@ fn play_time(ms: f64) -> String {
     }
 }
 
-/// Steam's category ids as names (the ones a game sheet shows).
-fn features(ids: &[u64]) -> Vec<&'static str> {
+thread_local! {
+    static CATALOGUE_FILTER: std::cell::RefCell<Option<(Option<String>, Option<i64>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The catalogue filter a genre or feature link asked for (the shell
+/// applies it when the catalogue opens).
+pub fn take_catalogue_filter() -> Option<(Option<String>, Option<i64>)> {
+    CATALOGUE_FILTER.with(|f| f.borrow_mut().take())
+}
+
+fn open_catalogue(genre: Option<String>, tag: Option<i64>, cx: &mut gpui::App) {
+    CATALOGUE_FILTER.with(|f| *f.borrow_mut() = Some((genre, tag)));
+    crate::shell::navigate("/catalogue", cx);
+}
+
+/// The Steam tag the catalogue filters a feature by, if it has one.
+fn feature_tag(id: u64) -> Option<i64> {
+    Some(match id {
+        2 => 4182,   // Singleplayer
+        1 => 3859,   // Multiplayer
+        9 => 1685,   // Co-op
+        38 => 3843,  // Online Co-Op
+        36 => 1775,  // PvP
+        24 => 10816, // Split Screen
+        28 => 7481,  // Controller
+        _ => return None,
+    })
+}
+
+/// Steam's category ids as (id, name) (the ones a game sheet shows).
+fn features(ids: &[u64]) -> Vec<(u64, &'static str)> {
     const NAMES: &[(u64, &str, &str)] = &[
         (2, "Single-player", "Solo"),
         (1, "Multi-player", "Multijoueur"),
@@ -98,7 +128,7 @@ fn features(ids: &[u64]) -> Vec<&'static str> {
     NAMES
         .iter()
         .filter(|(id, _, _)| ids.contains(id))
-        .map(|(_, en, fr_text)| if fr { *fr_text } else { *en })
+        .map(|(id, en, fr_text)| (*id, if fr { *fr_text } else { *en }))
         .collect()
 }
 
@@ -784,8 +814,32 @@ impl LibraryDetail {
                     .children(trailer)
                     .when_some(details.clone(), |d, details| {
                         d.child(div().flex().flex_wrap().gap(px(8.)).children(
-                            details.genres.iter().map(|g| {
+                            details.genres.iter().enumerate().map(|(index, g)| {
+                                let app_id = details.app_id;
                                 div()
+                                    .id(("library-detail-genre", index))
+                                    .cursor_pointer()
+                                    .hover(|s| s.bg(theme::cyan(0.24)))
+                                    // the catalogue filters by Steam's English
+                                    // genre names: the same genre in English
+                                    .on_click(move |_, _, cx| {
+                                        crate::ui_thread::spawn(
+                                            "library-detail-genre",
+                                            move || {
+                                                crate::game::data::load_details(
+                                                    &crate::app::db(),
+                                                    app_id,
+                                                    "en",
+                                                )
+                                                .and_then(|d| d.genres.get(index).cloned())
+                                            },
+                                            |genre, cx| {
+                                                if let Some(genre) = genre {
+                                                    open_catalogue(Some(genre), None, cx);
+                                                }
+                                            },
+                                        );
+                                    })
                                     .px(px(12.))
                                     .py(px(5.))
                                     .rounded_full()
@@ -822,18 +876,36 @@ impl LibraryDetail {
                                                 .child(t("Features", "Fonctionnalités")),
                                         )
                                         .child(div().flex().flex_wrap().gap(px(8.)).children(
-                                            features(&details.category_ids).into_iter().map(|f| {
-                                                div()
-                                                    .px(px(12.))
-                                                    .py(px(5.))
-                                                    .rounded_full()
-                                                    .bg(white(0.06))
-                                                    .border_1()
-                                                    .border_color(white(0.12))
-                                                    .text_size(px(13.))
-                                                    .text_color(hex(theme::MUTED))
-                                                    .child(f)
-                                            }),
+                                            features(&details.category_ids).into_iter().map(
+                                                |(id, f)| {
+                                                    let tag = feature_tag(id);
+                                                    div()
+                                                        .id(("library-detail-feature", id as usize))
+                                                        .when_some(tag, |d, tag| {
+                                                            d.cursor_pointer()
+                                                                .hover(|s| {
+                                                                    s.border_color(theme::cyan(0.6))
+                                                                })
+                                                                .on_click(move |_, _, cx| {
+                                                                    open_catalogue(
+                                                                        None,
+                                                                        Some(tag),
+                                                                        cx,
+                                                                    )
+                                                                })
+                                                        })
+                                                        .px(px(12.))
+                                                        .py(px(5.))
+                                                        .rounded_full()
+                                                        .bg(white(0.06))
+                                                        .border_1()
+                                                        .border_color(white(0.12))
+                                                        .text_size(px(13.))
+                                                        .text_color(hex(theme::MUTED))
+                                                        .when(tag.is_some(), |d| d.underline())
+                                                        .child(f)
+                                                },
+                                            ),
                                         )),
                                 )
                             },

@@ -820,6 +820,13 @@ impl Shell {
             {
                 page.update(cx, |p, cx| p.set_title(&title, cx));
             }
+            // Dev-OS fork: a genre or feature link from the library
+            if let (Some((genre, tag)), Some(page)) = (
+                crate::library_detail::take_catalogue_filter(),
+                &self.catalogue,
+            ) {
+                page.update(cx, |p, cx| p.show_filter(genre, tag, cx));
+            }
         }
         if route == RouteName::Settings {
             let tab = location.param("tab").map(str::to_string);
