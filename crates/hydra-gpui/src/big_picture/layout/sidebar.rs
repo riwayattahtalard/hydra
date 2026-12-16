@@ -137,6 +137,13 @@ fn routes() -> Vec<(&'static str, &'static str, &'static str, &'static str)> {
             "/library",
             "book-open",
         ),
+        // Dev-OS fork: the RecompLauncher catalog
+        (
+            "big-picture-sidebar-recompilations",
+            "Recompilations",
+            "/recompilations",
+            "game-controller",
+        ),
         (
             ids::sidebar_item_ids::DOWNLOADS,
             "Download",

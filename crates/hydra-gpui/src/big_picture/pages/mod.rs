@@ -8,6 +8,8 @@ use gpui::{
 };
 
 mod catalogue;
+// Dev-OS fork: the RecompLauncher catalog
+mod recomp_catalog;
 mod component_lab;
 mod downloads;
 mod game;
@@ -159,6 +161,7 @@ impl Pages {
             Route::GameAchievements { shop, object_id } => {
                 return Some(self.game_achievements.render(shop, object_id, window, cx));
             }
+            Route::RecompCatalog => return Some(recomp_catalog::render(window, cx)),
             Route::NotFound => return None,
         };
         #[allow(unreachable_code)]

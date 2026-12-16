@@ -1,0 +1,613 @@
+//! Dev-OS fork: the RecompLauncher catalog in Big Picture
+//! (`/recompilations`), for the controller: filters on one row, the ports
+//! in a list, A installs, plays or updates the focused port.
+//!
+//! Its state lives here (a thread local on the UI thread), so upstream's
+//! `Pages` only routes to it.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use gpui::{
+    AnyElement, App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    ScrollHandle, StatefulInteractiveElement, Styled, Window, div, px,
+};
+use hydra_emulators::recompilation as recomp;
+use hydra_recomp::filters::{RecompStatus, is_recently_added};
+use hydra_recomp::model::Catalog;
+use hydra_recomp::query::{InstallInfo, Query, QueryResult, ResultItem, SortBy};
+
+use crate::big_picture::app::BigPicture;
+use crate::big_picture::nav::{
+    self, Handler,
+    elements::{FocusItem, Group},
+};
+use crate::big_picture::theme;
+
+const SCROLL_ID: &str = "recomp-catalog-scroll";
+const FILTERS_REGION: &str = "recomp-catalog-filters";
+const LIST_REGION: &str = "recomp-catalog-list";
+const PAGE_SIZE: usize = 40;
+
+fn fr() -> bool {
+    crate::app::i18n().language().starts_with("fr")
+}
+
+fn t(en: &'static str, fr_text: &'static str) -> &'static str {
+    if fr() { fr_text } else { en }
+}
+
+#[derive(Clone, PartialEq)]
+enum Busy {
+    Installing,
+    Failed(String),
+}
+
+#[derive(Default)]
+struct State {
+    catalog: Option<Arc<Catalog>>,
+    loading: bool,
+    query: Query,
+    this_pc: bool,
+    new_only: bool,
+    installed: HashMap<String, InstallInfo>,
+    busy: HashMap<String, Busy>,
+    cached: Option<(String, QueryResult)>,
+    images: HashMap<String, Option<Arc<gpui::RenderImage>>>,
+    scroll: ScrollHandle,
+    initialized: bool,
+}
+
+thread_local! {
+    static STATE: RefCell<State> = RefCell::new(State::default());
+}
+
+fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> R {
+    STATE.with(|s| f(&mut s.borrow_mut()))
+}
+
+/// Re-renders Big Picture.
+fn refresh(cx: &mut App) {
+    if let Some(root) = crate::big_picture::root() {
+        root.update(cx, |_, cx| cx.notify());
+    }
+}
+
+fn installed_ports() -> HashMap<String, InstallInfo> {
+    let db = crate::app::db();
+    let downloads = crate::pages::recompilation::downloads_path();
+    db.entries::<String>(hydra_db::keys::RECOMPILATION_INSTALLS)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(slug, _)| {
+            let object_id = format!("{}{slug}", hydra_recomp::OBJECT_ID_PREFIX);
+            let r = recomp::Ref::parse(&object_id, &slug)?;
+            let state = recomp::install_state(&db, &r, &downloads);
+            state.installed.then(|| {
+                (
+                    slug,
+                    InstallInfo {
+                        version: state.version,
+                        adopted: false,
+                    },
+                )
+            })
+        })
+        .collect()
+}
+
+/// Loads the shared catalog (memory or disk) and the installed ports.
+fn load(_cx: &mut App) {
+    if with_state(|s| s.loading) {
+        return;
+    }
+    with_state(|s| s.loading = true);
+    crate::ui_thread::spawn(
+        "bp-recomp-catalog",
+        || {
+            let dir = hydra_recomp::default_cache_dir();
+            let catalog = hydra_recomp::fetch::shared_or_disk(&dir)
+                .map(|(c, _)| c)
+                .or_else(|| {
+                    hydra_recomp::fetch::refresh_shared(&hydra_store::http_client(), &dir).ok()
+                });
+            (catalog, installed_ports())
+        },
+        |(catalog, installed), cx| {
+            with_state(|s| {
+                s.loading = false;
+                s.catalog = catalog;
+                s.installed = installed;
+                s.cached = None;
+            });
+            refresh(cx);
+        },
+    );
+}
+
+fn result(s: &mut State) -> Option<QueryResult> {
+    let catalog = s.catalog.clone()?;
+    let key = format!(
+        "{:?}|{}|{}|{}",
+        s.query,
+        s.this_pc,
+        s.new_only,
+        s.installed.len()
+    );
+    if let Some((k, r)) = &s.cached
+        && *k == key
+    {
+        return Some(r.clone());
+    }
+    let mut query = s.query.clone();
+    if s.this_pc {
+        query.os = Some(hydra_recomp::release::current_os());
+    }
+    let now = chrono::Utc::now();
+    let mut found = hydra_recomp::query::run(&catalog, &s.installed, &query, now);
+    if s.new_only {
+        query.limit = Some(200);
+        found.items = hydra_recomp::query::run(&catalog, &s.installed, &query, now)
+            .items
+            .into_iter()
+            .filter(|i| is_recently_added(&i.item.added_at, now))
+            .collect();
+        found.total = found.items.len();
+    }
+    s.cached = Some((key, found.clone()));
+    Some(found)
+}
+
+fn change(cx: &mut App, f: impl FnOnce(&mut State)) {
+    with_state(|s| {
+        f(s);
+        s.query.limit = Some(PAGE_SIZE);
+    });
+    refresh(cx);
+}
+
+fn install(row: &ResultItem, cx: &mut App) {
+    let item = &row.item;
+    let Some(r) = recomp::Ref::parse(&item.object_id, &item.slug) else {
+        return;
+    };
+    let slug = item.slug.clone();
+    if row.installed && !row.update_available {
+        let h = crate::pages::recompilation::handles();
+        crate::ui_thread::spawn(
+            "bp-recomp-play",
+            move || crate::pages::recompilation::with_ctx(&h, |ctx| recomp::play(ctx, &r)),
+            move |result, cx| {
+                if !result.ok {
+                    let reason = result.reason.unwrap_or_else(|| "launch_failed".into());
+                    log::error!("[recomp-catalog] bp play {slug}: {reason}");
+                    with_state(|s| s.busy.insert(slug, Busy::Failed(reason)));
+                    refresh(cx);
+                }
+            },
+        );
+        return;
+    }
+    with_state(|s| s.busy.insert(slug.clone(), Busy::Installing));
+    refresh(cx);
+    let h = crate::pages::recompilation::handles();
+    crate::ui_thread::spawn(
+        "bp-recomp-install",
+        move || crate::pages::recompilation::with_ctx(&h, |ctx| recomp::install(ctx, &r, None)),
+        move |result, cx| {
+            with_state(|s| {
+                if result.ok {
+                    s.busy.remove(&slug);
+                } else {
+                    let reason = result.reason.unwrap_or_else(|| "install_failed".into());
+                    log::error!("[recomp-catalog] bp install {slug}: {reason}");
+                    s.busy.insert(slug, Busy::Failed(reason));
+                }
+            });
+            crate::ui_thread::spawn("bp-recomp-installed", installed_ports, |installed, cx| {
+                with_state(|s| {
+                    s.installed = installed;
+                    s.cached = None;
+                });
+                refresh(cx);
+            });
+            refresh(cx);
+        },
+    );
+}
+
+fn request_images(urls: Vec<String>) {
+    for url in urls {
+        let new = with_state(|s| {
+            if s.images.contains_key(&url) {
+                false
+            } else {
+                s.images.insert(url.clone(), None);
+                true
+            }
+        });
+        if !new {
+            continue;
+        }
+        let key = url.clone();
+        let device_w = (96.0 * crate::app::scale()).ceil() as u32;
+        crate::images::load_max_width(url, device_w, move |image, cx| {
+            with_state(|s| s.images.insert(key, Some(image)));
+            refresh(cx);
+        });
+    }
+}
+
+/// A focusable pill of the filter row.
+fn pill(id: String, label: String, active: bool, on_press: Handler) -> AnyElement {
+    let focused = nav::is_focus_visible(&id);
+    FocusItem::new(id.clone())
+        .primary(on_press.clone())
+        .on_click(on_press)
+        .wrap(
+            div()
+                .id(gpui::ElementId::Name(id.into()))
+                .px(px(theme::spacing(4.)))
+                .py(px(theme::spacing(2.)))
+                .rounded(px(999.))
+                .border_2()
+                .border_color(if focused {
+                    theme::text()
+                } else {
+                    theme::secondary_border()
+                })
+                .bg(if active {
+                    theme::primary()
+                } else {
+                    theme::black(0.)
+                })
+                .text_color(if active {
+                    theme::background()
+                } else {
+                    theme::text()
+                })
+                .child(label),
+        )
+        .into_any_element()
+}
+
+fn sort_label(sort: SortBy) -> &'static str {
+    match sort {
+        SortBy::Popular => t("Popular", "Populaires"),
+        SortBy::Added => t("Recently added", "Ajoutés récemment"),
+        SortBy::Recent => t("Latest release", "Dernière version"),
+        SortBy::Stars => t("Stars", "Étoiles"),
+        SortBy::Name => t("Name", "Nom"),
+    }
+}
+
+const SORTS: [SortBy; 5] = [
+    SortBy::Popular,
+    SortBy::Added,
+    SortBy::Recent,
+    SortBy::Stars,
+    SortBy::Name,
+];
+
+fn row(item_row: &ResultItem, index: usize, now: chrono::DateTime<chrono::Utc>) -> AnyElement {
+    let item = &item_row.item;
+    let id = format!("recomp-row-{}", item.slug);
+    let focused = nav::is_focus_visible(&id);
+    let busy = with_state(|s| s.busy.get(&item.slug).cloned());
+    let cover = item
+        .cover_url
+        .as_ref()
+        .or(item.icon_url.as_ref())
+        .and_then(|url| with_state(|s| s.images.get(url).cloned().flatten()));
+    let action = match (&busy, item_row.installed) {
+        (Some(Busy::Installing), _) => t("Installing…", "Installation…"),
+        (_, true) if item_row.update_available => t("A: Update", "A : Mettre à jour"),
+        (_, true) => t("A: Play", "A : Jouer"),
+        _ if item.status == Some(RecompStatus::Soon) => t("Coming soon", "Bientôt"),
+        _ => t("A: Install", "A : Installer"),
+    };
+    let mut badges: Vec<String> = Vec::new();
+    if is_recently_added(&item.added_at, now) {
+        badges.push(t("New", "Nouveau").into());
+    }
+    if item_row.update_available {
+        badges.push(t("Update", "Mise à jour").into());
+    }
+    if !item.games.is_empty() {
+        badges.push(format!("Pack · {}", item.games.len()));
+    }
+    let subtitle = [
+        item.origin_name.clone(),
+        Some(format!("v{}", item.version)),
+        item.genre.clone(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ");
+    let press_row = item_row.clone();
+    let press = Handler::new(move |_, cx| install(&press_row, cx));
+    FocusItem::new(id.clone())
+        .navigation_order(index as f64)
+        .primary(press.clone())
+        .on_click(press)
+        .wrap(
+            div()
+                .id(gpui::ElementId::Name(id.into()))
+                .flex()
+                .items_center()
+                .gap(px(theme::spacing(4.)))
+                .p(px(theme::spacing(3.)))
+                .rounded(px(theme::spacing(2.)))
+                .border_2()
+                .border_color(if focused {
+                    theme::text()
+                } else {
+                    theme::black(0.)
+                })
+                .bg(theme::secondary_border())
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(72.))
+                        .h(px(96.))
+                        .rounded(px(6.))
+                        .overflow_hidden()
+                        .bg(theme::background())
+                        .when_some(cover, |d, image| {
+                            d.child(crate::components::cover::cover_rounded(image, 6.))
+                        }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .child(
+                            div()
+                                .text_size(px(20.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme::text())
+                                .truncate()
+                                .child(item.name.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_color(theme::text_secondary())
+                                .truncate()
+                                .child(subtitle),
+                        )
+                        .when(!badges.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .text_color(theme::primary())
+                                    .child(badges.join("  ·  ")),
+                            )
+                        })
+                        .when_some(
+                            match busy {
+                                Some(Busy::Failed(reason)) => Some(reason),
+                                _ => None,
+                            },
+                            |d, reason| {
+                                d.child(
+                                    div()
+                                        .text_color(gpui::rgb(0xe11d48))
+                                        .child(format!("{} : {reason}", t("Failed", "Échec"))),
+                                )
+                            },
+                        ),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(if focused {
+                            theme::text()
+                        } else {
+                            theme::text_secondary()
+                        })
+                        .child(action),
+                ),
+        )
+        .into_any_element()
+}
+
+use gpui::prelude::FluentBuilder;
+
+pub fn render(_window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement {
+    if !with_state(|s| s.initialized) {
+        with_state(|s| {
+            s.initialized = true;
+            s.this_pc = true;
+            s.query.limit = Some(PAGE_SIZE);
+        });
+    }
+    if with_state(|s| s.catalog.is_none()) {
+        load(cx);
+    }
+    let found = with_state(result);
+    let (sort, this_pc, new_only, installed_only, handheld_only, origin) = with_state(|s| {
+        (
+            s.query.sort_by,
+            s.this_pc,
+            s.new_only,
+            s.query.installed_only,
+            s.query.handheld_only,
+            s.query.origin.clone(),
+        )
+    });
+    let scroll = with_state(|s| s.scroll.clone());
+    let now = chrono::Utc::now();
+
+    let content = nav::elements::in_scroll(SCROLL_ID, || {
+        let filters = Group::horizontal(FILTERS_REGION).scope(|| {
+            let origins: Vec<(String, String)> = found
+                .as_ref()
+                .map(|f| {
+                    f.origins
+                        .iter()
+                        .map(|o| (o.id.clone(), format!("{} ({})", o.name, o.count)))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let origin_label = origin
+                .as_ref()
+                .and_then(|id| origins.iter().find(|(o, _)| o == id))
+                .map(|(_, l)| l.clone())
+                .unwrap_or_else(|| t("All consoles", "Toutes les consoles").into());
+            let ids: Vec<String> = origins.iter().map(|(id, _)| id.clone()).collect();
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(theme::spacing(2.)))
+                .child(nav::elements::region_probe(FILTERS_REGION))
+                .child(pill(
+                    "recomp-bp-sort".into(),
+                    sort_label(sort).into(),
+                    true,
+                    Handler::new(|_, cx| {
+                        change(cx, |s| {
+                            let i = SORTS.iter().position(|x| *x == s.query.sort_by).unwrap_or(0);
+                            s.query.sort_by = SORTS[(i + 1) % SORTS.len()];
+                        })
+                    }),
+                ))
+                .child(pill(
+                    "recomp-bp-origin".into(),
+                    origin_label,
+                    origin.is_some(),
+                    Handler::new(move |_, cx| {
+                        let ids = ids.clone();
+                        change(cx, |s| {
+                            s.query.origin = match &s.query.origin {
+                                None => ids.first().cloned(),
+                                Some(current) => {
+                                    let i = ids.iter().position(|x| x == current).map_or(0, |i| i + 1);
+                                    ids.get(i).cloned()
+                                }
+                            }
+                        })
+                    }),
+                ))
+                .child(pill(
+                    "recomp-bp-this-pc".into(),
+                    t("This PC", "Ce PC").into(),
+                    this_pc,
+                    Handler::new(|_, cx| change(cx, |s| s.this_pc = !s.this_pc)),
+                ))
+                .child(pill(
+                    "recomp-bp-new".into(),
+                    format!(
+                        "{} ({})",
+                        t("New", "Nouveautés"),
+                        found.as_ref().map_or(0, |f| f.new_count)
+                    ),
+                    new_only,
+                    Handler::new(|_, cx| change(cx, |s| s.new_only = !s.new_only)),
+                ))
+                .child(pill(
+                    "recomp-bp-installed".into(),
+                    t("Installed", "Installés").into(),
+                    installed_only,
+                    Handler::new(|_, cx| {
+                        change(cx, |s| s.query.installed_only = !s.query.installed_only)
+                    }),
+                ))
+                .child(pill(
+                    "recomp-bp-handheld".into(),
+                    t("Handheld", "Portable").into(),
+                    handheld_only,
+                    Handler::new(|_, cx| {
+                        change(cx, |s| s.query.handheld_only = !s.query.handheld_only)
+                    }),
+                ))
+                .into_any_element()
+        });
+
+        let list = Group::vertical(LIST_REGION).scope(|| {
+            let mut column = div()
+                .flex()
+                .flex_col()
+                .gap(px(theme::spacing(2.)))
+                .child(nav::elements::region_probe(LIST_REGION));
+            match &found {
+                None => {
+                    column = column.child(
+                        div()
+                            .text_color(theme::text_secondary())
+                            .child(t("Loading the catalog…", "Chargement du catalogue…")),
+                    )
+                }
+                Some(f) if f.items.is_empty() => {
+                    column = column.child(div().text_color(theme::text_secondary()).child(t(
+                        "No port matches these filters",
+                        "Aucun portage ne correspond à ces filtres",
+                    )))
+                }
+                Some(f) => {
+                    request_images(
+                        f.items
+                            .iter()
+                            .filter_map(|r| {
+                                r.item.cover_url.clone().or_else(|| r.item.icon_url.clone())
+                            })
+                            .collect(),
+                    );
+                    for (i, r) in f.items.iter().enumerate() {
+                        column = column.child(row(r, i, now));
+                    }
+                    if f.items.len() < f.total && !new_only {
+                        column = column.child(pill(
+                            "recomp-bp-more".into(),
+                            t("Show more", "Afficher plus").into(),
+                            false,
+                            Handler::new(|_, cx| {
+                                with_state(|s| {
+                                    let limit = s.query.limit.unwrap_or(PAGE_SIZE) + PAGE_SIZE;
+                                    s.query.limit = Some(limit.min(200));
+                                });
+                                refresh(cx);
+                            }),
+                        ));
+                    }
+                }
+            }
+            column.into_any_element()
+        });
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(theme::spacing(5.)))
+            .px(px(theme::spacing(16.)))
+            .pb(px(40.))
+            .child(
+                div()
+                    .text_size(px(32.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(theme::text())
+                    .child("Recompilations"),
+            )
+            .child(filters)
+            .child(list)
+            .into_any_element()
+    });
+
+    div()
+        .id("recomp-catalog-page")
+        .relative()
+        .size_full()
+        .child(nav::elements::scroll_probe(SCROLL_ID, &scroll))
+        .child(
+            div()
+                .id("recomp-catalog-box")
+                .size_full()
+                .overflow_y_scroll()
+                .track_scroll(&scroll)
+                .child(div().min_h_full().bg(theme::background()).child(content)),
+        )
+        .into_any_element()
+}

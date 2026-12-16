@@ -26,6 +26,8 @@ pub enum Route {
         shop: String,
         object_id: String,
     },
+    /// Dev-OS fork: `recompilations`, the RecompLauncher catalog.
+    RecompCatalog,
     /// No route matches: the page area stays empty.
     NotFound,
 }
@@ -47,6 +49,7 @@ impl Route {
             ["downloads"] => Route::Downloads,
             ["settings"] => Route::Settings,
             ["library"] => Route::Library,
+            ["recompilations"] => Route::RecompCatalog,
             ["profile"] => Route::Profile { user_id: None },
             ["profile", user] => Route::Profile {
                 user_id: Some(user.to_string()),
