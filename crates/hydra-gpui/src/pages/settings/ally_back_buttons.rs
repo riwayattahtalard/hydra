@@ -108,42 +108,36 @@ fn button_rows(
                 .text_color(hex(theme::MUTED))
                 .child(name),
         )
-        .child(
-            row(t("Key sent", "Touche envoyée")).child(
-                value_button(id("key"), key_label(&current.key)).on_click(cx.listener(
-                    move |_, _, _, cx| {
-                        let mut next = AllyConfig::from_prefs(&prefs::get());
-                        let button = pick(&mut next);
-                        button.key = next_key(&button.key);
-                        save(&next, cx);
-                    },
-                )),
-            ),
-        )
-        .child(
-            row(t("Short press", "Appui court")).child(
-                value_button(id("short"), action_label(current.short_press)).on_click(
-                    cx.listener(move |_, _, _, cx| {
-                        let mut next = AllyConfig::from_prefs(&prefs::get());
-                        let button = pick(&mut next);
-                        button.short_press = next_action(button.short_press);
-                        save(&next, cx);
-                    }),
-                ),
-            ),
-        )
-        .child(
-            row(t("Long press", "Appui long")).child(
-                value_button(id("long"), action_label(current.long_press)).on_click(
-                    cx.listener(move |_, _, _, cx| {
-                        let mut next = AllyConfig::from_prefs(&prefs::get());
-                        let button = pick(&mut next);
-                        button.long_press = next_action(button.long_press);
-                        save(&next, cx);
-                    }),
-                ),
-            ),
-        )
+        .child(row(t("Key sent", "Touche envoyée")).child(
+            value_button(id("key"), key_label(&current.key)).on_click(cx.listener(
+                move |_, _, _, cx| {
+                    let mut next = AllyConfig::from_prefs(&prefs::get());
+                    let button = pick(&mut next);
+                    button.key = next_key(&button.key);
+                    save(&next, cx);
+                },
+            )),
+        ))
+        .child(row(t("Short press", "Appui court")).child(
+            value_button(id("short"), action_label(current.short_press)).on_click(cx.listener(
+                move |_, _, _, cx| {
+                    let mut next = AllyConfig::from_prefs(&prefs::get());
+                    let button = pick(&mut next);
+                    button.short_press = next_action(button.short_press);
+                    save(&next, cx);
+                },
+            )),
+        ))
+        .child(row(t("Long press", "Appui long")).child(
+            value_button(id("long"), action_label(current.long_press)).on_click(cx.listener(
+                move |_, _, _, cx| {
+                    let mut next = AllyConfig::from_prefs(&prefs::get());
+                    let button = pick(&mut next);
+                    button.long_press = next_action(button.long_press);
+                    save(&next, cx);
+                },
+            )),
+        ))
 }
 
 impl SettingsPage {
@@ -155,12 +149,32 @@ impl SettingsPage {
             .flex()
             .flex_col()
             .gap(px(12.))
+            // 4.x: the folder of the Hydra window captures (no game running)
+            .child(
+                crate::components::button(
+                    "ally-open-hydra-folder",
+                    crate::components::ButtonTheme::Outline,
+                )
+                .small(true)
+                .label(t(
+                    "Open the Hydra captures folder",
+                    "Ouvrir le dossier des captures Hydra",
+                ))
+                .on_click(|_, _, _| open_hydra_captures()),
+            )
             .child(
                 div()
                     .text_size(px(theme::HINT_SIZE))
-                    .text_color(hex(if detected { theme::SUCCESS } else { theme::SUBTLE }))
+                    .text_color(hex(if detected {
+                        theme::SUCCESS
+                    } else {
+                        theme::SUBTLE
+                    }))
                     .child(if detected {
-                        t("ROG Ally back buttons detected", "Boutons arrière ROG Ally détectés")
+                        t(
+                            "ROG Ally back buttons detected",
+                            "Boutons arrière ROG Ally détectés",
+                        )
                     } else {
                         t(
                             "No ROG Ally back buttons on this PC",
@@ -172,7 +186,10 @@ impl SettingsPage {
                 crate::components::checkbox::checkbox(
                     "ally-enabled",
                     enabled,
-                    t("Use the M1/M2 back buttons", "Utiliser les boutons arrière M1/M2"),
+                    t(
+                        "Use the M1/M2 back buttons",
+                        "Utiliser les boutons arrière M1/M2",
+                    ),
                     false,
                 )
                 .on_click(cx.listener(|_, _, _, cx| {
@@ -198,5 +215,18 @@ impl SettingsPage {
             }
         }
         section.into_any_element()
+    }
+}
+
+/// The "Hydra" captures folder (screenshots of the Hydra window), created
+/// in the first screenshots folder that works.
+fn open_hydra_captures() {
+    let name = hydra_core::screenshots::paths::screenshot_folder_name("Hydra");
+    for root in crate::screenshots::screenshot_folder_candidates() {
+        let folder = root.join(&name);
+        if std::fs::create_dir_all(&folder).is_ok() {
+            crate::game::options::reveal(&folder);
+            return;
+        }
     }
 }

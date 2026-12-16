@@ -983,7 +983,12 @@ impl DownloadsPage {
                     .h_full()
                     .w(relative(bar.clamp(0.0, 1.0)))
                     .rounded(px(4.))
-                    .bg(hex(theme::MUTED))
+                    // Dev-OS fork (4.x): a cyan to blue fill
+                    .bg(gpui::linear_gradient(
+                        90.,
+                        gpui::linear_color_stop(hex(theme::ACCENT_CYAN), 0.),
+                        gpui::linear_color_stop(hex(theme::BRAND_BLUE), 1.),
+                    ))
                     .map(|d| {
                         crate::custom_theme::apply::surface(
                             d,
@@ -1145,11 +1150,12 @@ impl DownloadsPage {
         let stats = div()
             .flex()
             .p(px(16.))
-            .rounded(px(12.))
+            .rounded(px(14.))
             .border_1()
-            .border_color(white(0.1))
+            .border_color(theme::border())
             .backdrop_blur(px(8.))
-            .bg(theme::rgba8(26, 26, 26, 0.1))
+            // Dev-OS fork (4.x): the navy card surface
+            .bg(theme::rgba8(15, 24, 41, 0.82))
             .child(
                 // .download-group__stats-column: min-width 200px (border-box),
                 // 16px before its divider
@@ -1362,7 +1368,7 @@ impl DownloadsPage {
             .items_center()
             .justify_center()
             .gap(px(8.))
-            .rounded(px(8.))
+            .rounded(px(10.)) // Dev-OS fork: 4.x radius
             .border_1()
             .border_color(if primary { white(0.0) } else { theme::border() })
             .bg(if primary {
@@ -1476,11 +1482,12 @@ impl DownloadsPage {
             .w(px(200.))
             .h(px(100.))
             .flex_none()
-            .rounded(px(6.))
+            .rounded(px(10.))
             .overflow_hidden()
-            .bg(black(0.3))
+            .bg(hex(theme::SURFACE_ELEVATED))
             .border_1()
             .border_color(theme::border())
+            .hover(|s| s.border_color(theme::cyan(0.42)))
             .cursor_pointer()
             .group(SharedString::from(format!("download-thumb-{index}")))
             .on_click(open_game)
@@ -1492,7 +1499,7 @@ impl DownloadsPage {
                     .absolute()
                     .inset_0()
                     .size_full()
-                    .rounded(px(5.))
+                    .rounded(px(9.))
                     .object_fit(gpui::ObjectFit::Cover)
             }))
             // :hover { opacity: .9 } (0.2s) over the page background, as a
@@ -1639,7 +1646,12 @@ impl DownloadsPage {
                                 .h_full()
                                 .w(relative(bar))
                                 .rounded(px(4.))
-                                .bg(hex(0xffffff))
+                                // Dev-OS fork (4.x): a cyan to blue fill
+                                .bg(gpui::linear_gradient(
+                                    90.,
+                                    gpui::linear_color_stop(hex(theme::ACCENT_CYAN), 0.),
+                                    gpui::linear_color_stop(hex(theme::BRAND_BLUE), 1.),
+                                ))
                                 .map(|d| {
                                     crate::custom_theme::apply::surface(
                                         d,

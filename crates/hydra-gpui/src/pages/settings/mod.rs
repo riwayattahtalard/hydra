@@ -7,6 +7,7 @@ mod ally_back_buttons;
 mod appearance;
 pub(crate) mod compat;
 mod debrid;
+mod diagnostics;
 pub(crate) mod emulation;
 pub(crate) mod emulator_detail;
 mod emulator_setup;
@@ -47,7 +48,7 @@ use logic::pref_bool;
 const SETTINGS_CATEGORY_KEY: &str = "settings-category";
 
 /// .settings__container's border-radius, and the radius inside its 1px border.
-const SETTINGS_RADIUS: f32 = 8.0;
+const SETTINGS_RADIUS: f32 = 14.0; // Dev-OS fork: 4.x radius
 const SETTINGS_INNER_RADIUS: f32 = SETTINGS_RADIUS - 1.0;
 const TRACKER_LINE_HEIGHT: f32 = 18.0;
 
@@ -1148,7 +1149,9 @@ impl SettingsPage {
                         !prefs::flag(&p, crate::services::app_update::REPORTS_OFF_PREF),
                         true,
                         cx,
-                    )),
+                    ))
+                    // Dev-OS fork: the 4.x logs folder and diagnostic
+                    .child(self.diagnostics_section(cx)),
             )
             .into_any_element()
     }
@@ -2108,13 +2111,28 @@ impl Render for SettingsPage {
                             .map(crate::components::focus::keyboard_button)
                             .h(px(14. * 1.2 + 16.))
                             .px(px(12.))
-                            .rounded(px(4.))
+                            // Dev-OS fork (4.x): 10px corners, the active
+                            // tab in a cyan to blue gradient with a cyan border
+                            .rounded(px(10.))
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .bg(if active { white(0.1) } else { white(0.0) })
+                            .border_1()
+                            .border_color(if active {
+                                theme::cyan(0.42)
+                            } else {
+                                white(0.0)
+                            })
+                            .when(active, |d| {
+                                d.bg(gpui::linear_gradient(
+                                    90.,
+                                    gpui::linear_color_stop(theme::cyan(0.16), 0.),
+                                    gpui::linear_color_stop(theme::rgba8(59, 130, 246, 0.08), 1.),
+                                ))
+                            })
+                            .when(!active, |d| d.bg(white(0.0)))
                             .relative()
-                            .map(|d| crate::custom_theme::apply::surface(d, button_slot, 4.))
+                            .map(|d| crate::custom_theme::apply::surface(d, button_slot, 10.))
                             .map(|d| {
                                 crate::custom_theme::apply::boxed(
                                     d,
@@ -2129,7 +2147,10 @@ impl Render for SettingsPage {
                                 )
                             })
                             .hover(move |s| {
-                                crate::custom_theme::apply::hover(s.bg(white(0.15)), button_slot)
+                                crate::custom_theme::apply::hover(
+                                    s.bg(theme::rgba8(244, 248, 252, 0.06)),
+                                    button_slot,
+                                )
                             })
                             .cursor_pointer()
                             .on_click(cx.listener(move |page: &mut SettingsPage, _, _, cx| {
@@ -2140,7 +2161,7 @@ impl Render for SettingsPage {
                                     .path(icon(category_icon(id)))
                                     .size(px(16.))
                                     .flex_none()
-                                    .text_color(theme::with_alpha(button_color, 0.9))
+                                    .text_color(if active { hex(theme::ACCENT_CYAN) } else { theme::with_alpha(button_color, 0.9) })
                                     .when_some(hover_color, |d, c| {
                                         d.group_hover(group.clone(), move |s| {
                                             s.text_color(theme::with_alpha(c, 0.9))
@@ -2258,9 +2279,10 @@ impl Render for SettingsPage {
                         .rounded(px(SETTINGS_RADIUS))
                         .border_1()
                         .border_color(theme::border())
-                        .bg(hex(theme::BACKGROUND))
+                        .bg(hex(theme::SURFACE_CARD))
                         .shadow(vec![
-                            gpui::BoxShadow::new(px(0.), px(0.), black(0.7)).blur_radius(px(10.)),
+                            gpui::BoxShadow::new(px(0.), px(18.), theme::navy_shadow(0.65))
+                                .blur_radius(px(46.)),
                         ])
                         .map(|d| {
                             crate::custom_theme::apply::surface(
