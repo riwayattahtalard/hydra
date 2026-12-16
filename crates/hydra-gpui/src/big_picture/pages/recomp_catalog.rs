@@ -167,6 +167,73 @@ fn change(cx: &mut App, f: impl FnOnce(&mut State)) {
     refresh(cx);
 }
 
+/// Dev-OS fork: one game of an installed multi-game pack.
+fn play_pack_game(row: &ResultItem, game: String) {
+    let item = &row.item;
+    let Some(r) = recomp::Ref::parse(&item.object_id, &item.slug) else {
+        return;
+    };
+    let slug = item.slug.clone();
+    let h = crate::pages::recompilation::handles();
+    crate::ui_thread::spawn(
+        "bp-recomp-play-pack",
+        move || {
+            crate::pages::recompilation::with_ctx(&h, |ctx| {
+                recomp::play_pack_game(ctx, &r, Some(&game))
+            })
+        },
+        move |result, cx| {
+            if !result.ok {
+                let reason = result.reason.unwrap_or_else(|| "launch_failed".into());
+                log::error!("[recomp-catalog] bp play pack {slug}: {reason}");
+                with_state(|s| s.busy.insert(slug, Busy::Failed(reason)));
+                refresh(cx);
+            }
+        },
+    );
+}
+
+/// The "Play <game>" entries under an installed pack.
+fn pack_rows(item_row: &ResultItem, index: usize) -> Vec<AnyElement> {
+    let item = &item_row.item;
+    if !item_row.installed || item.games.len() < 2 {
+        return Vec::new();
+    }
+    item.games
+        .iter()
+        .enumerate()
+        .map(|(k, game)| {
+            let id = format!("recomp-pack-{}-{}", item.slug, game.id);
+            let focused = nav::is_focus_visible(&id);
+            let press_row = item_row.clone();
+            let game_id = game.id.clone();
+            let press = Handler::new(move |_, _| play_pack_game(&press_row, game_id.clone()));
+            FocusItem::new(id.clone())
+                .navigation_order(index as f64 + (k as f64 + 1.) / 100.)
+                .primary(press.clone())
+                .on_click(press)
+                .wrap(
+                    div()
+                        .id(gpui::ElementId::Name(id.into()))
+                        .ml(px(theme::spacing(10.)))
+                        .px(px(theme::spacing(3.)))
+                        .py(px(theme::spacing(2.)))
+                        .rounded(px(theme::spacing(2.)))
+                        .border_2()
+                        .border_color(if focused {
+                            theme::text()
+                        } else {
+                            theme::black(0.)
+                        })
+                        .bg(theme::secondary_border())
+                        .text_color(theme::text())
+                        .child(format!("{} {}", t("A: Play", "A : Jouer à"), game.name)),
+                )
+                .into_any_element()
+        })
+        .collect()
+}
+
 fn install(row: &ResultItem, cx: &mut App) {
     let item = &row.item;
     let Some(r) = recomp::Ref::parse(&item.object_id, &item.slug) else {
@@ -470,7 +537,10 @@ pub fn render(_window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement 
                     true,
                     Handler::new(|_, cx| {
                         change(cx, |s| {
-                            let i = SORTS.iter().position(|x| *x == s.query.sort_by).unwrap_or(0);
+                            let i = SORTS
+                                .iter()
+                                .position(|x| *x == s.query.sort_by)
+                                .unwrap_or(0);
                             s.query.sort_by = SORTS[(i + 1) % SORTS.len()];
                         })
                     }),
@@ -485,7 +555,8 @@ pub fn render(_window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement 
                             s.query.origin = match &s.query.origin {
                                 None => ids.first().cloned(),
                                 Some(current) => {
-                                    let i = ids.iter().position(|x| x == current).map_or(0, |i| i + 1);
+                                    let i =
+                                        ids.iter().position(|x| x == current).map_or(0, |i| i + 1);
                                     ids.get(i).cloned()
                                 }
                             }
@@ -558,6 +629,7 @@ pub fn render(_window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement 
                     );
                     for (i, r) in f.items.iter().enumerate() {
                         column = column.child(row(r, i, now));
+                        column = column.children(pack_rows(r, i));
                     }
                     if f.items.len() < f.total && !new_only {
                         column = column.child(pill(

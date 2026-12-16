@@ -79,10 +79,7 @@ impl ButtonConfig {
             .to_string();
         ButtonConfig {
             key,
-            short_press: Action::parse(
-                value.and_then(|v| v.get("shortPress")),
-                Action::Screenshot,
-            ),
+            short_press: Action::parse(value.and_then(|v| v.get("shortPress")), Action::Screenshot),
             long_press: Action::parse(value.and_then(|v| v.get("longPress")), Action::None),
         }
     }
@@ -148,7 +145,11 @@ pub fn run(action: Action, cx: &mut gpui::App) {
     match action {
         Action::None => {}
         Action::Screenshot => {
-            super::input::trigger(super::capture::TriggerSource::Keyboard);
+            // no game running: the focused Hydra window, as in 4.x
+            let game = super::service().is_some_and(|s| s.has_tracked_games_running());
+            if game || !super::hydra_window::capture() {
+                super::input::trigger(super::capture::TriggerSource::Keyboard);
+            }
         }
         Action::QuitGame => {
             // the game started last
@@ -191,9 +192,20 @@ mod tests {
         assert_eq!(config.m1.key, "original");
         assert_eq!(config.m1.short_press, Action::Screenshot);
         assert!(config.can_tell_apart());
-        assert_eq!(action_for("back-button-m2-long", &config), Some(Action::QuitGame));
-        assert_eq!(action_for("back-button-m2-short", &config), Some(Action::OpenBigPicture));
+        assert_eq!(
+            action_for("back-button-m2-long", &config),
+            Some(Action::QuitGame)
+        );
+        assert_eq!(
+            action_for("back-button-m2-short", &config),
+            Some(Action::OpenBigPicture)
+        );
         assert_eq!(action_for("keyboard", &config), None);
-        assert_eq!(AllyConfig::from_prefs(&serde_json::from_value(json!({"allyBackButtons": config.to_json()})).unwrap()), config);
+        assert_eq!(
+            AllyConfig::from_prefs(
+                &serde_json::from_value(json!({"allyBackButtons": config.to_json()})).unwrap()
+            ),
+            config
+        );
     }
 }

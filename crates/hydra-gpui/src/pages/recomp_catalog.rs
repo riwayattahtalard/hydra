@@ -55,6 +55,7 @@ fn t(key: &str) -> &'static str {
         "installing" => ("Installing…", "Installation…"),
         "update" => ("Update", "Mettre à jour"),
         "play" => ("Play", "Jouer"),
+        "play_game" => ("Play {}", "Jouer à {}"),
         "installed" => ("Installed", "Installé"),
         "failed" => ("Failed", "Échec"),
         "sort_popular" => ("Popular", "Populaires"),
@@ -389,6 +390,11 @@ impl RecompCatalogPage {
     }
 
     fn play(&mut self, item: &CatalogItem, cx: &mut Context<Self>) {
+        self.play_game(item, None, cx);
+    }
+
+    /// Dev-OS fork: one game of a multi-game pack, or the port itself.
+    fn play_game(&mut self, item: &CatalogItem, game: Option<String>, cx: &mut Context<Self>) {
         let Some(r) = recomp::Ref::parse(&item.object_id, &item.slug) else {
             return;
         };
@@ -397,7 +403,11 @@ impl RecompCatalogPage {
         let h = super::recompilation::handles();
         ui_thread::spawn(
             "recomp-catalog-play",
-            move || super::recompilation::with_ctx(&h, |ctx| recomp::play(ctx, &r)),
+            move || {
+                super::recompilation::with_ctx(&h, |ctx| {
+                    recomp::play_pack_game(ctx, &r, game.as_deref())
+                })
+            },
             move |result, cx| {
                 if !result.ok {
                     let reason = result.reason.unwrap_or_else(|| "launch_failed".into());
@@ -860,6 +870,26 @@ impl RecompCatalogPage {
                                 .line_clamp(2)
                                 .child(blurb),
                         )
+                    })
+                    .when(row.installed && item.games.len() > 1, |d| {
+                        d.child(div().flex().flex_wrap().gap(px(6.)).children(
+                            item.games.iter().map(|game| {
+                                let it = item.clone();
+                                let game_id = game.id.clone();
+                                button(
+                                    gpui::ElementId::Name(
+                                        format!("recomp-pack-{}-{}", item.slug, game.id).into(),
+                                    ),
+                                    ButtonTheme::Outline,
+                                )
+                                .label(t("play_game").replace("{}", &game.name))
+                                .on_click(cx.listener(
+                                    move |page, _, _, cx| {
+                                        page.play_game(&it, Some(game_id.clone()), cx)
+                                    },
+                                ))
+                            }),
+                        ))
                     })
                     .when_some(
                         match &action {

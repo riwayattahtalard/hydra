@@ -333,3 +333,32 @@ fn catalog_timing() {
     let _ = run(&catalog, &HashMap::new(), &Query::default(), now());
     eprintln!("json={t_json:?} parse={t_parse:?} query={:?}", t2.elapsed());
 }
+
+#[test]
+fn folder_matcher_ids_programs_and_names() {
+    use crate::folder_matcher::{Hints, Index, Strength};
+    let catalog = parse(&sample(), false);
+    let index = Index::new(&catalog.items);
+    let none = Hints::default();
+    assert_eq!(
+        index
+            .find("Zelda64Recomp", &none)
+            .map(|(i, s)| (i.slug.as_str(), s)),
+        Some(("zelda64recomp", Strength::Id))
+    );
+    let exe = Hints {
+        executables: vec!["Zelda64Recompiled.exe".into()],
+        ..Hints::default()
+    };
+    assert_eq!(
+        index.find("stuff", &exe).map(|(_, s)| s),
+        Some(Strength::Executable)
+    );
+    assert_eq!(
+        index
+            .find("Zelda 64 PC Port v1.2.0", &none)
+            .map(|(i, s)| (i.slug.as_str(), s)),
+        Some(("zelda64recomp", Strength::Name))
+    );
+    assert!(index.find("Some Other Game", &none).is_none());
+}

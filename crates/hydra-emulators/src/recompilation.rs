@@ -2747,7 +2747,7 @@ fn refresh_declared_entry(slug: &str, install: &Path, executable: &str) -> Strin
     declared
 }
 
-fn launch(ctx: &Ctx, r: &Ref) -> ActionResult {
+fn launch(ctx: &Ctx, r: &Ref, pack_game: Option<&str>) -> ActionResult {
     let state = install_state(ctx.db, r, ctx.downloads);
     let Some(install) = state.install_path.map(PathBuf::from) else {
         return ActionResult::fail("not_installed");
@@ -2785,10 +2785,16 @@ fn launch(ctx: &Ctx, r: &Ref) -> ActionResult {
             &PrepareStep::default(),
         );
     }
-    let launch = match launch {
+    let mut launch = match launch {
         Ok(launch) => launch,
         Err(reason) => return ActionResult::fail(&reason),
     };
+    // Dev-OS fork: one game of a multi-game pack
+    if let Some(game) = pack_game {
+        launch
+            .args
+            .extend(hydra_recomp::manifest::pack_game_args(&install, game));
+    }
     if !crate::cloud_save_recompilation::prepare(ctx.api, r) {
         return ActionResult::fail("cloud_save_conflict");
     }
@@ -2820,6 +2826,11 @@ fn launch(ctx: &Ctx, r: &Ref) -> ActionResult {
 }
 
 pub fn play(ctx: &Ctx, r: &Ref) -> ActionResult {
+    play_pack_game(ctx, r, None)
+}
+
+/// Dev-OS fork: `play`, starting one game of a multi-game pack.
+pub fn play_pack_game(ctx: &Ctx, r: &Ref, pack_game: Option<&str>) -> ActionResult {
     if set_has(&LAUNCHING, &r.slug) {
         return ActionResult::fail("running");
     }
@@ -2827,7 +2838,7 @@ pub fn play(ctx: &Ctx, r: &Ref) -> ActionResult {
         return ActionResult::fail("already_installing");
     }
     set_insert(&LAUNCHING, &r.slug);
-    let result = launch(ctx, r);
+    let result = launch(ctx, r, pack_game);
     set_remove(&LAUNCHING, &r.slug);
     result
 }

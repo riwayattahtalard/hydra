@@ -28,6 +28,7 @@ mod capture;
 mod feature;
 pub(crate) mod feedback;
 mod foreground;
+mod hydra_window;
 mod input;
 mod notifier;
 mod removal;

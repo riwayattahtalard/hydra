@@ -3,10 +3,11 @@
 //! library disc), as in the 4.x fork. Every decision is logged with
 //! `[recomp-scan]`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use hydra_db::keys;
 use hydra_emulators::recompilation as recomp;
+use hydra_recomp::folder_matcher;
 use hydra_recomp::launcher_library::{self, KnownInstall};
 use hydra_recomp::model::{Catalog, sanitize_slug};
 
@@ -23,6 +24,7 @@ pub fn adopt_launcher_library(catalog: &Catalog) -> usize {
             Err(reason) => log::info!("[recomp-scan] skip {}: {reason}", install.id),
         }
     }
+    added += scan_folders(&db, catalog, &library);
     if added > 0 {
         log::info!("[recomp-scan] adopted {added} RecompLauncher installs");
     }
@@ -79,4 +81,105 @@ fn adopt_one(db: &hydra_db::Db, catalog: &Catalog, install: &KnownInstall) -> Re
         install.folder.display()
     );
     Ok(true)
+}
+
+/// Folders that only hold RecompLauncher games: a name match is trusted there.
+fn launcher_dirs(library: &launcher_library::Library) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = library.library_dirs.clone();
+    for root in launcher_library::default_roots() {
+        dirs.push(root.join("games"));
+    }
+    if let Some(home) = dirs::home_dir() {
+        dirs.push(home.join("Games").join("RecompLauncher"));
+        dirs.push(home.join("RecompLauncher"));
+        dirs.push(home.join("Recomp Library"));
+    }
+    for drive in ["C:", "D:"] {
+        dirs.push(PathBuf::from(format!("{drive}\\Games\\RecompLauncher")));
+        dirs.push(PathBuf::from(format!("{drive}\\Recomp Library")));
+    }
+    dirs
+}
+
+/// Shared game folders: only an id or program match is trusted there.
+fn general_dirs() -> Vec<PathBuf> {
+    let mut dirs = vec![PathBuf::from("C:\\Games"), PathBuf::from("D:\\Games")];
+    if let Some(home) = dirs::home_dir() {
+        dirs.push(home.join("Games"));
+    }
+    dirs
+}
+
+/// 4.x folder scan: game folders under the library and usual folders,
+/// matched to the catalog. Ports already known are left alone.
+fn scan_folders(
+    db: &hydra_db::Db,
+    catalog: &Catalog,
+    library: &launcher_library::Library,
+) -> usize {
+    let index = folder_matcher::Index::new(&catalog.items);
+    let mut seen = std::collections::HashSet::new();
+    let mut added = 0;
+    let groups = [(launcher_dirs(library), true), (general_dirs(), false)];
+    for (dirs, trust_names) in groups {
+        for base in dirs {
+            if !seen.insert(base.to_string_lossy().to_lowercase()) || !base.is_dir() {
+                continue;
+            }
+            log::info!("[recomp-scan] scanning {}", base.display());
+            for folder in folder_matcher::candidate_folders(&base) {
+                match adopt_folder(db, &index, &folder, trust_names) {
+                    Ok(true) => added += 1,
+                    Ok(false) => {}
+                    Err(reason) => log::info!("[recomp-scan] {}: {reason}", folder.display()),
+                }
+            }
+        }
+    }
+    added
+}
+
+fn adopt_folder(
+    db: &hydra_db::Db,
+    index: &folder_matcher::Index,
+    folder: &Path,
+    trust_names: bool,
+) -> Result<bool, String> {
+    let folder_name = folder
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut hints = folder_matcher::folder_hints(folder);
+    let marker = recomp::read_marker(folder);
+    if let Some(m) = &marker {
+        hints.ids.insert(0, m.slug.clone());
+    }
+    let (item, strength) = index.find(&folder_name, &hints).ok_or("no catalog match")?;
+    if strength == folder_matcher::Strength::Name && !trust_names {
+        return Err(format!("name-only match {} in a shared folder", item.slug));
+    }
+    let known: Option<String> = db.get_in(keys::RECOMPILATION_INSTALLS, &item.slug);
+    if let Some(dir) = known.as_deref()
+        && recomp::read_marker(Path::new(dir)).is_some_and(|m| m.slug == item.slug)
+    {
+        return Ok(false);
+    }
+    let override_name = recomp::executable_override(&item.slug);
+    let executable = recomp::find_executable(folder, &item.name, override_name.as_deref())
+        .ok_or_else(|| format!("matched {} but no program", item.slug))?;
+    let install = KnownInstall {
+        id: item.slug.clone(),
+        names: vec![item.name.clone()],
+        folder: folder.to_path_buf(),
+        executable: executable
+            .strip_prefix(folder)
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned()),
+        version: marker.map(|m| m.version),
+    };
+    let catalog_one = Catalog {
+        items: vec![item.clone()],
+        ..Catalog::default()
+    };
+    adopt_one(db, &catalog_one, &install)
 }
