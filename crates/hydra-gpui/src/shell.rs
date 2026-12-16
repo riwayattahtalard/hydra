@@ -63,6 +63,8 @@ pub struct Shell {
     downloads: Option<Entity<crate::pages::downloads::DownloadsPage>>,
     settings: Option<Entity<crate::pages::settings::SettingsPage>>,
     notifications: Option<Entity<crate::pages::notifications::NotificationsPage>>,
+    /// Dev-OS fork: the RecompLauncher catalog.
+    recomp_catalog: Option<Entity<crate::pages::recomp_catalog::RecompCatalogPage>>,
     shop: Option<Entity<crate::pages::shop::ShopPage>>,
     achievements: Option<Entity<crate::pages::achievements::AchievementsPage>>,
     recompilation: Option<Entity<crate::pages::recompilation::RecompilationPage>>,
@@ -539,6 +541,7 @@ impl Shell {
             downloads: None,
             settings: None,
             notifications: None,
+            recomp_catalog: None,
             shop: None,
             achievements: None,
             recompilation: None,
@@ -981,6 +984,23 @@ impl Shell {
                 }
             }
         }
+        if route == RouteName::RecompCatalog {
+            match &self.recomp_catalog {
+                Some(page) => page.update(cx, |p, cx| p.on_enter(cx)),
+                None => {
+                    let page = cx.new(crate::pages::recomp_catalog::RecompCatalogPage::new);
+                    cx.subscribe_in(
+                        &page,
+                        window,
+                        |this: &mut Shell, _, ev: &NavEvent, window, cx| {
+                            this.on_nav(ev.clone(), window, cx)
+                        },
+                    )
+                    .detach();
+                    self.recomp_catalog = Some(page);
+                }
+            }
+        }
         if route == RouteName::Notifications {
             match &self.notifications {
                 Some(page) => page.update(cx, |p, cx| p.on_enter(cx)),
@@ -1276,6 +1296,9 @@ impl Render for Shell {
             }
             (RouteName::Notifications, _) if self.notifications.is_some() => {
                 self.notifications.clone().unwrap().into_any_element()
+            }
+            (RouteName::RecompCatalog, _) if self.recomp_catalog.is_some() => {
+                self.recomp_catalog.clone().unwrap().into_any_element()
             }
             (RouteName::Shop, _) if self.shop.is_some() => {
                 self.shop.clone().unwrap().into_any_element()

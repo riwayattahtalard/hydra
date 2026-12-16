@@ -1,0 +1,729 @@
+//! Dev-OS fork: the RecompLauncher PC-port catalog (`/recomp-catalog`).
+//!
+//! The 4.x fork's "Recompilations" page on Neo: the catalog from
+//! `hydra-recomp`, its filters, sort, badges, and Install / Play through the
+//! same `hydra-emulators::recompilation` calls as the official ports (their
+//! object id is `ext_<slug>`). Strings are in this file (French and English)
+//! so upstream locale files stay untouched.
+
+use std::collections::HashMap;
+
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
+};
+use hydra_emulators::recompilation as recomp;
+use hydra_recomp::filters::{RecompFeatureId, RecompStatus, is_recently_added};
+use hydra_recomp::model::{Catalog, CatalogItem};
+use hydra_recomp::query::{InstallInfo, Query, QueryResult, SortBy};
+
+use crate::app;
+use crate::components::{ButtonTheme, button};
+use crate::nav::NavEvent;
+use crate::theme::{self, hex};
+use crate::ui_thread;
+
+const PAGE_SIZE: usize = 60;
+
+fn fr() -> bool {
+    app::i18n().language().starts_with("fr")
+}
+
+/// The page's strings: (English, French).
+fn t(key: &str) -> &'static str {
+    let (en, fr_text) = match key {
+        "title" => ("Recompilations", "Recompilations"),
+        "subtitle" => (
+            "Native PC ports from the RecompLauncher catalog",
+            "Portages PC natifs du catalogue RecompLauncher",
+        ),
+        "loading" => ("Loading the catalog…", "Chargement du catalogue…"),
+        "error" => (
+            "The catalog could not be loaded",
+            "Impossible de charger le catalogue",
+        ),
+        "offline" => ("Offline: cached catalog", "Hors ligne : catalogue en cache"),
+        "refresh" => ("Refresh", "Actualiser"),
+        "more" => ("Show more", "Afficher plus"),
+        "empty" => (
+            "No port matches these filters",
+            "Aucun portage ne correspond à ces filtres",
+        ),
+        "install" => ("Install", "Installer"),
+        "installing" => ("Installing…", "Installation…"),
+        "update" => ("Update", "Mettre à jour"),
+        "play" => ("Play", "Jouer"),
+        "installed" => ("Installed", "Installé"),
+        "failed" => ("Failed", "Échec"),
+        "sort_popular" => ("Popular", "Populaires"),
+        "sort_added" => ("Recently added", "Ajoutés récemment"),
+        "sort_recent" => ("Latest release", "Dernière version"),
+        "sort_stars" => ("Stars", "Étoiles"),
+        "sort_name" => ("Name", "Nom"),
+        "os_all" => ("All systems", "Tous les systèmes"),
+        "this_pc" => ("This PC", "Ce PC"),
+        "genre_all" => ("All genres", "Tous les genres"),
+        "feature_all" => ("All features", "Toutes les fonctions"),
+        "new_only" => ("New", "Nouveautés"),
+        "handheld" => ("Handheld", "Portable"),
+        "installed_only" => ("Installed", "Installés"),
+        "updates" => ("Updates", "Mises à jour"),
+        "achievements" => ("Achievements", "Succès"),
+        "multiplayer" => ("Multiplayer", "Multijoueur"),
+        "hide_soon" => ("Hide upcoming", "Masquer à venir"),
+        "badge_new" => ("New", "Nouveau"),
+        "badge_update" => ("Update", "Mise à jour"),
+        "badge_pack" => ("Pack", "Pack"),
+        "status_soon" => ("Coming soon", "Bientôt"),
+        "status_archived" => ("Archived", "Archivé"),
+        "status_complete" => ("Complete", "Terminé"),
+        "status_ended" => ("Ended", "Arrêté"),
+        "status_paused" => ("Paused", "En pause"),
+        "feature_widescreen" => ("Widescreen", "Écran large"),
+        "feature_highResolution" => ("High resolution", "Haute résolution"),
+        "feature_highFramerate" => ("High frame rate", "Haute fréquence"),
+        "feature_keyboardMouse" => ("Keyboard & mouse", "Clavier et souris"),
+        "feature_controller" => ("Controller", "Manette"),
+        "feature_mods" => ("Mods", "Mods"),
+        "feature_hdTextures" => ("HD textures", "Textures HD"),
+        "feature_saveStates" => ("Save states", "Sauvegardes d'état"),
+        "feature_achievements" => ("Achievements", "Succès"),
+        _ => ("", ""),
+    };
+    if fr() { fr_text } else { en }
+}
+
+fn feature_key(id: RecompFeatureId) -> String {
+    let name = serde_json::to_value(id)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default();
+    format!("feature_{name}")
+}
+
+fn status_key(status: RecompStatus) -> &'static str {
+    match status {
+        RecompStatus::Soon => "status_soon",
+        RecompStatus::Archived => "status_archived",
+        RecompStatus::Complete => "status_complete",
+        RecompStatus::Ended => "status_ended",
+        RecompStatus::Paused => "status_paused",
+    }
+}
+
+const SORTS: [(SortBy, &str); 5] = [
+    (SortBy::Popular, "sort_popular"),
+    (SortBy::Added, "sort_added"),
+    (SortBy::Recent, "sort_recent"),
+    (SortBy::Stars, "sort_stars"),
+    (SortBy::Name, "sort_name"),
+];
+
+const FEATURES: [RecompFeatureId; 9] = [
+    RecompFeatureId::Widescreen,
+    RecompFeatureId::HighResolution,
+    RecompFeatureId::HighFramerate,
+    RecompFeatureId::KeyboardMouse,
+    RecompFeatureId::Controller,
+    RecompFeatureId::Mods,
+    RecompFeatureId::HdTextures,
+    RecompFeatureId::SaveStates,
+    RecompFeatureId::Achievements,
+];
+
+#[derive(Clone, PartialEq)]
+enum Action {
+    Installing,
+    Failed(String),
+}
+
+enum Load {
+    Loading,
+    Ready(Catalog),
+    Failed(String),
+}
+
+pub struct RecompCatalogPage {
+    load: Load,
+    query: Query,
+    new_only: bool,
+    this_pc_only: bool,
+    installed: HashMap<String, InstallInfo>,
+    actions: HashMap<String, Action>,
+}
+
+impl gpui::EventEmitter<NavEvent> for RecompCatalogPage {}
+
+/// The ports installed by this app, keyed by slug, read on a worker.
+fn read_installed(catalog: &Catalog) -> HashMap<String, InstallInfo> {
+    let db = app::db();
+    let downloads = super::recompilation::downloads_path();
+    catalog
+        .items
+        .iter()
+        .filter_map(|item| {
+            let r = recomp::Ref::parse(&item.object_id, &item.slug)?;
+            let state = recomp::install_state(&db, &r, &downloads);
+            state.installed.then(|| {
+                (
+                    item.slug.clone(),
+                    InstallInfo {
+                        version: state.version,
+                        adopted: false,
+                    },
+                )
+            })
+        })
+        .collect()
+}
+
+impl RecompCatalogPage {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let mut page = RecompCatalogPage {
+            load: Load::Loading,
+            query: Query {
+                limit: Some(PAGE_SIZE),
+                ..Query::default()
+            },
+            new_only: false,
+            this_pc_only: true,
+            installed: HashMap::new(),
+            actions: HashMap::new(),
+        };
+        page.fetch(false, cx);
+        page
+    }
+
+    pub fn on_enter(&mut self, cx: &mut Context<Self>) {
+        if let Load::Ready(catalog) = &self.load {
+            self.installed = read_installed(catalog);
+        }
+        cx.notify();
+    }
+
+    fn fetch(&mut self, force: bool, cx: &mut Context<Self>) {
+        self.load = Load::Loading;
+        cx.notify();
+        let page = cx.entity().downgrade();
+        ui_thread::spawn(
+            "recomp-catalog",
+            move || {
+                let client = hydra_store::http_client();
+                hydra_recomp::fetch::load_catalog(
+                    &client,
+                    &hydra_recomp::default_cache_dir(),
+                    force,
+                )
+                .map(|catalog| {
+                    let installed = read_installed(&catalog);
+                    (catalog, installed)
+                })
+            },
+            move |result, cx| {
+                let _ = page.update(cx, |page, cx| {
+                    page.load = match result {
+                        Ok((catalog, installed)) => {
+                            page.installed = installed;
+                            Load::Ready(catalog)
+                        }
+                        Err(error) => {
+                            log::warn!("[recomp-catalog] {error}");
+                            Load::Failed(error)
+                        }
+                    };
+                    cx.notify();
+                });
+            },
+        );
+    }
+
+    fn result(&self, catalog: &Catalog) -> QueryResult {
+        let mut query = self.query.clone();
+        if self.this_pc_only {
+            query.os = Some(hydra_recomp::release::current_os());
+        }
+        let now = chrono::Utc::now();
+        let mut result = hydra_recomp::query::run(catalog, &self.installed, &query, now);
+        if self.new_only {
+            // the window is small: filter the page's rows, recount the total
+            let mut all = query.clone();
+            all.offset = 0;
+            all.limit = Some(200);
+            let rows = hydra_recomp::query::run(catalog, &self.installed, &all, now);
+            result.items = rows
+                .items
+                .into_iter()
+                .filter(|i| is_recently_added(&i.item.added_at, now))
+                .collect();
+            result.total = result.items.len();
+        }
+        result
+    }
+
+    fn set(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Self)) {
+        f(self);
+        self.query.limit = Some(PAGE_SIZE);
+        cx.notify();
+    }
+
+    fn install(&mut self, item: &CatalogItem, cx: &mut Context<Self>) {
+        let Some(r) = recomp::Ref::parse(&item.object_id, &item.slug) else {
+            return;
+        };
+        self.actions.insert(item.slug.clone(), Action::Installing);
+        cx.notify();
+        let slug = item.slug.clone();
+        let page = cx.entity().downgrade();
+        let h = super::recompilation::handles();
+        ui_thread::spawn(
+            "recomp-catalog-install",
+            move || super::recompilation::with_ctx(&h, |ctx| recomp::install(ctx, &r, None)),
+            move |result, cx| {
+                let _ = page.update(cx, |page, cx| {
+                    if result.ok {
+                        page.actions.remove(&slug);
+                    } else {
+                        let reason = result.reason.unwrap_or_else(|| "install_failed".into());
+                        log::error!("[recomp-catalog] install {slug}: {reason}");
+                        page.actions.insert(slug, Action::Failed(reason));
+                    }
+                    if let Load::Ready(catalog) = &page.load {
+                        page.installed = read_installed(catalog);
+                    }
+                    cx.notify();
+                });
+            },
+        );
+    }
+
+    fn play(&mut self, item: &CatalogItem, cx: &mut Context<Self>) {
+        let Some(r) = recomp::Ref::parse(&item.object_id, &item.slug) else {
+            return;
+        };
+        let slug = item.slug.clone();
+        let page = cx.entity().downgrade();
+        let h = super::recompilation::handles();
+        ui_thread::spawn(
+            "recomp-catalog-play",
+            move || super::recompilation::with_ctx(&h, |ctx| recomp::play(ctx, &r)),
+            move |result, cx| {
+                if !result.ok {
+                    let reason = result.reason.unwrap_or_else(|| "launch_failed".into());
+                    log::error!("[recomp-catalog] play {slug}: {reason}");
+                    let _ = page.update(cx, |page, cx| {
+                        page.actions.insert(slug, Action::Failed(reason));
+                        cx.notify();
+                    });
+                }
+            },
+        );
+    }
+}
+
+fn chip(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    active: bool,
+) -> gpui::Stateful<gpui::Div> {
+    let id: SharedString = id.into();
+    div()
+        .id(gpui::ElementId::Name(id))
+        .px(px(12.))
+        .py(px(6.))
+        .rounded(px(999.))
+        .border_1()
+        .border_color(hex(if active { theme::BRAND_BLUE } else { 0x2a2a2a }))
+        .bg(hex(if active {
+            theme::BRAND_BLUE
+        } else {
+            theme::DARK_BACKGROUND
+        }))
+        .text_size(px(theme::SMALL_SIZE))
+        .text_color(hex(theme::MUTED))
+        .cursor_pointer()
+        .hover(|s| s.opacity(theme::ACTIVE_OPACITY))
+        .child(label.into())
+}
+
+fn badge(label: &str, color: u32) -> AnyElement {
+    div()
+        .px(px(6.))
+        .py(px(1.))
+        .rounded(px(4.))
+        .bg(hex(color))
+        .text_size(px(theme::TINY_SIZE))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(hex(0xffffff))
+        .child(label.to_string())
+        .into_any_element()
+}
+
+/// The next value in a cycle, `None` being "all".
+fn cycle<T: Clone + PartialEq>(current: &Option<T>, values: &[T]) -> Option<T> {
+    match current {
+        None => values.first().cloned(),
+        Some(value) => {
+            let index = values.iter().position(|v| v == value).map_or(0, |i| i + 1);
+            values.get(index).cloned()
+        }
+    }
+}
+
+impl Render for RecompCatalogPage {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let header = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .text_size(px(20.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(hex(theme::MUTED))
+                            .child(t("title")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::HINT_SIZE))
+                            .text_color(hex(theme::SUBTLE))
+                            .child(t("subtitle")),
+                    ),
+            )
+            .child(
+                button("recomp-refresh", ButtonTheme::Outline)
+                    .small(true)
+                    .label(t("refresh"))
+                    .on_click(cx.listener(|page, _, _, cx| page.fetch(true, cx))),
+            );
+
+        let catalog = match &self.load {
+            Load::Loading => {
+                return page_shell(header, div().child(t("loading")).into_any_element());
+            }
+            Load::Failed(error) => {
+                return page_shell(
+                    header,
+                    div()
+                        .text_color(hex(theme::ERROR))
+                        .child(format!("{} ({error})", t("error")))
+                        .into_any_element(),
+                );
+            }
+            Load::Ready(catalog) => catalog,
+        };
+        let result = self.result(catalog);
+
+        let sort_label = SORTS
+            .iter()
+            .find(|(s, _)| *s == self.query.sort_by)
+            .map_or("", |(_, k)| t(k));
+        let genres: Vec<String> = result.genres.iter().map(|c| c.id.clone()).collect();
+        let genre_label = self
+            .query
+            .genre
+            .clone()
+            .unwrap_or_else(|| t("genre_all").to_string());
+        let feature_label = self.query.feature.map_or_else(
+            || t("feature_all").to_string(),
+            |f| t(&feature_key(f)).to_string(),
+        );
+
+        let toggles: [(&str, &str, bool); 6] = [
+            ("handheld", "handheld", self.query.handheld_only),
+            ("installed", "installed_only", self.query.installed_only),
+            ("updates", "updates", self.query.updates_only),
+            ("achievements", "achievements", self.query.achievements_only),
+            ("multiplayer", "multiplayer", self.query.multiplayer_only),
+            ("hide-soon", "hide_soon", self.query.hide_upcoming),
+        ];
+
+        let filters = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(8.))
+            .child(
+                chip("recomp-sort", sort_label, true).on_click(cx.listener(|page, _, _, cx| {
+                    page.set(cx, |p| {
+                        let i = SORTS
+                            .iter()
+                            .position(|(s, _)| *s == p.query.sort_by)
+                            .unwrap_or(0);
+                        p.query.sort_by = SORTS[(i + 1) % SORTS.len()].0;
+                    })
+                })),
+            )
+            .child(
+                chip(
+                    "recomp-os",
+                    if self.this_pc_only {
+                        t("this_pc")
+                    } else {
+                        t("os_all")
+                    },
+                    self.this_pc_only,
+                )
+                .on_click(
+                    cx.listener(|page, _, _, cx| {
+                        page.set(cx, |p| p.this_pc_only = !p.this_pc_only)
+                    }),
+                ),
+            )
+            .child(
+                chip("recomp-genre", genre_label, self.query.genre.is_some()).on_click(
+                    cx.listener(move |page, _, _, cx| {
+                        let next = cycle(&page.query.genre, &genres);
+                        page.set(cx, |p| p.query.genre = next)
+                    }),
+                ),
+            )
+            .child(
+                chip(
+                    "recomp-feature",
+                    feature_label,
+                    self.query.feature.is_some(),
+                )
+                .on_click(cx.listener(|page, _, _, cx| {
+                    let next = cycle(&page.query.feature, &FEATURES);
+                    page.set(cx, |p| p.query.feature = next)
+                })),
+            )
+            .child(
+                chip(
+                    "recomp-new",
+                    format!("{} ({})", t("new_only"), result.new_count),
+                    self.new_only,
+                )
+                .on_click(cx.listener(|page, _, _, cx| page.set(cx, |p| p.new_only = !p.new_only))),
+            )
+            .children(toggles.into_iter().map(|(id, key, active)| {
+                chip(format!("recomp-{id}"), t(key), active).on_click(cx.listener(
+                    move |page, _, _, cx| {
+                        page.set(cx, |p| {
+                            let q = &mut p.query;
+                            match id {
+                                "handheld" => q.handheld_only = !q.handheld_only,
+                                "installed" => q.installed_only = !q.installed_only,
+                                "updates" => q.updates_only = !q.updates_only,
+                                "achievements" => q.achievements_only = !q.achievements_only,
+                                "multiplayer" => q.multiplayer_only = !q.multiplayer_only,
+                                _ => q.hide_upcoming = !q.hide_upcoming,
+                            }
+                        })
+                    },
+                ))
+            }));
+
+        let now = chrono::Utc::now();
+        let rows: Vec<AnyElement> = result
+            .items
+            .iter()
+            .map(|row| self.row(row, now, cx))
+            .collect();
+
+        let mut body = div().flex().flex_col().gap(px(16.)).child(filters).child(
+            div()
+                .text_size(px(theme::HINT_SIZE))
+                .text_color(hex(theme::SUBTLE))
+                .child(format!(
+                    "{} / {}{}",
+                    result.total,
+                    result.all_count,
+                    if result.offline {
+                        format!(" · {}", t("offline"))
+                    } else {
+                        String::new()
+                    }
+                )),
+        );
+        if rows.is_empty() {
+            body = body.child(div().text_color(hex(theme::SUBTLE)).child(t("empty")));
+        } else {
+            body = body.child(div().flex().flex_col().gap(px(8.)).children(rows));
+        }
+        if result.items.len() < result.total && !self.new_only {
+            body = body.child(
+                button("recomp-more", ButtonTheme::Outline)
+                    .label(t("more"))
+                    .on_click(cx.listener(|page, _, _, cx| {
+                        let limit = page.query.limit.unwrap_or(PAGE_SIZE) + PAGE_SIZE;
+                        page.query.limit = Some(limit.min(200));
+                        cx.notify();
+                    })),
+            );
+        }
+        page_shell(header, body.into_any_element())
+    }
+}
+
+impl RecompCatalogPage {
+    fn row(
+        &self,
+        row: &hydra_recomp::query::ResultItem,
+        now: chrono::DateTime<chrono::Utc>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let item = &row.item;
+        let mut badges: Vec<AnyElement> = Vec::new();
+        if let Some(status) = item.status {
+            badges.push(badge(t(status_key(status)), 0x5b5f6b));
+        }
+        if is_recently_added(&item.added_at, now) {
+            badges.push(badge(t("badge_new"), theme::BRAND_TEAL));
+        }
+        if row.update_available {
+            badges.push(badge(t("badge_update"), theme::WARNING));
+        }
+        if !item.games.is_empty() {
+            badges.push(badge(
+                &format!("{} · {}", t("badge_pack"), item.games.len()),
+                theme::BRAND_BLUE,
+            ));
+        }
+        let runs_here =
+            item.systems.is_empty() || item.systems.contains(&hydra_recomp::release::current_os());
+        let action = self.actions.get(&item.slug).cloned();
+        let id = SharedString::from(format!("recomp-row-{}", item.slug));
+        let primary: AnyElement = match (&action, row.installed) {
+            (Some(Action::Installing), _) => button(
+                gpui::ElementId::Name(format!("{id}-busy").into()),
+                ButtonTheme::Dark,
+            )
+            .disabled(true)
+            .label(t("installing"))
+            .into_any_element(),
+            (_, true) if row.update_available => {
+                let it = item.clone();
+                button(
+                    gpui::ElementId::Name(format!("{id}-upd").into()),
+                    ButtonTheme::Primary,
+                )
+                .label(t("update"))
+                .on_click(cx.listener(move |page, _, _, cx| page.install(&it, cx)))
+                .into_any_element()
+            }
+            (_, true) => {
+                let it = item.clone();
+                button(
+                    gpui::ElementId::Name(format!("{id}-play").into()),
+                    ButtonTheme::Primary,
+                )
+                .label(t("play"))
+                .on_click(cx.listener(move |page, _, _, cx| page.play(&it, cx)))
+                .into_any_element()
+            }
+            (_, false) => {
+                let it = item.clone();
+                button(
+                    gpui::ElementId::Name(format!("{id}-inst").into()),
+                    ButtonTheme::Outline,
+                )
+                .disabled(!runs_here || item.status == Some(RecompStatus::Soon))
+                .label(t("install"))
+                .on_click(cx.listener(move |page, _, _, cx| page.install(&it, cx)))
+                .into_any_element()
+            }
+        };
+        let subtitle = [
+            item.origin_name.clone(),
+            Some(item.author.clone()),
+            Some(format!("v{}", item.version)),
+            item.genre.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
+
+        div()
+            .id(id)
+            .flex()
+            .items_center()
+            .gap(px(16.))
+            .p(px(12.))
+            .rounded(px(8.))
+            .bg(hex(theme::DARK_BACKGROUND))
+            .border_1()
+            .border_color(hex(0x1f1f1f))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(hex(theme::MUTED))
+                                    .truncate()
+                                    .child(item.name.clone()),
+                            )
+                            .children(badges),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::SMALL_SIZE))
+                            .text_color(hex(theme::SUBTLE))
+                            .truncate()
+                            .child(subtitle),
+                    )
+                    .when_some(item.blurb.clone(), |d, blurb| {
+                        d.child(
+                            div()
+                                .text_size(px(theme::SMALL_SIZE))
+                                .text_color(hex(theme::BODY))
+                                .line_clamp(2)
+                                .child(blurb),
+                        )
+                    })
+                    .when_some(
+                        match &action {
+                            Some(Action::Failed(reason)) => Some(reason.clone()),
+                            _ => None,
+                        },
+                        |d, reason| {
+                            d.child(
+                                div()
+                                    .text_size(px(theme::SMALL_SIZE))
+                                    .text_color(hex(theme::ERROR))
+                                    .child(format!("{} : {reason}", t("failed"))),
+                            )
+                        },
+                    ),
+            )
+            .when(row.installed, |d| {
+                d.child(
+                    div()
+                        .text_size(px(theme::SMALL_SIZE))
+                        .text_color(hex(theme::SUCCESS))
+                        .child(t("installed")),
+                )
+            })
+            .child(primary)
+            .into_any_element()
+    }
+}
+
+fn page_shell(header: impl IntoElement, body: AnyElement) -> AnyElement {
+    div()
+        .id("recomp-catalog")
+        .size_full()
+        .overflow_y_scroll()
+        .p(px(24.))
+        .flex()
+        .flex_col()
+        .gap(px(20.))
+        .child(header)
+        .child(body)
+        .into_any_element()
+}

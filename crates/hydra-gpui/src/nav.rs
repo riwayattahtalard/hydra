@@ -59,6 +59,8 @@ impl Location {
             "downloads" => RouteName::Downloads,
             "game" => RouteName::Game,
             "recompilation" => RouteName::Recompilation,
+            // Dev-OS fork
+            "recomp-catalog" => RouteName::RecompCatalog,
             "settings" => RouteName::Settings,
             "profile" => RouteName::Profile,
             "achievements" => RouteName::Achievements,
@@ -117,6 +119,8 @@ pub enum RouteName {
     Downloads,
     Game,
     Recompilation,
+    /// Dev-OS fork: the RecompLauncher catalog.
+    RecompCatalog,
     Settings,
     Profile,
     Achievements,

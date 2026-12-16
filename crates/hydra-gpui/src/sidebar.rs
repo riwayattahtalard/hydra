@@ -1323,6 +1323,16 @@ impl Sidebar {
                 0.0,
                 cx,
             ))
+            // Dev-OS fork: the RecompLauncher catalog
+            .child(entry(
+                "recomp-catalog",
+                glyph_el("apps", RouteName::RecompCatalog),
+                gpui::SharedString::from("Recompilations"),
+                "/recomp-catalog",
+                RouteName::RecompCatalog,
+                0.0,
+                cx,
+            ))
             .child(entry(
                 "downloads",
                 download_glyph,

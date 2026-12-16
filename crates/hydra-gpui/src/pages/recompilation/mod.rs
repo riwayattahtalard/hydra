@@ -90,12 +90,12 @@ fn downloads_on_worker() -> PathBuf {
 /// The handles the blocking recompilation calls need, read on the UI
 /// thread and moved to the worker.
 #[derive(Clone)]
-struct Handles {
+pub(crate) struct Handles {
     db: Arc<hydra_db::Db>,
     api: Arc<hydra_core::api::HydraApi>,
 }
 
-fn handles() -> Handles {
+pub(crate) fn handles() -> Handles {
     Handles {
         db: app::db(),
         api: app::api(),
@@ -103,7 +103,7 @@ fn handles() -> Handles {
 }
 
 /// A recompilation call on a worker, with its Ctx.
-fn with_ctx<R>(h: &Handles, f: impl FnOnce(&Ctx) -> R) -> R {
+pub(crate) fn with_ctx<R>(h: &Handles, f: impl FnOnce(&Ctx) -> R) -> R {
     let client = hydra_store::http_client();
     let downloads = downloads_on_worker();
     let temp = std::env::temp_dir();

@@ -35,6 +35,8 @@ hydra-bp-nav = { path = "../hydra-bp-nav" }
 hydra-gamepad = { path = "../hydra-gamepad" }
 hydra-media = { path = "../hydra-media" }
 hydra-store = { path = "../hydra-store" }
+# Dev-OS fork: the RecompLauncher catalog
+hydra-recomp = { path = "../hydra-recomp" }
 hydra-archive = { path = "../hydra-archive" }
 chrono.workspace = true
 pulldown-cmark.workspace = true
