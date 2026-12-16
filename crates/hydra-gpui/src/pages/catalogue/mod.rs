@@ -1091,6 +1091,8 @@ impl Render for CataloguePage {
             .flex_col()
             .gap(px(16.))
             .child(header)
+            // Dev-OS fork: the recompilations matching the search
+            .children(super::catalogue_recomp::banner(&self.filters.title))
             .child(content);
         if self.animating(now) {
             window.request_animation_frame();

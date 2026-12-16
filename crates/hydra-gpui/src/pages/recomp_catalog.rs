@@ -46,6 +46,10 @@ fn t(key: &str) -> &'static str {
         ),
         "offline" => ("Offline: cached catalog", "Hors ligne : catalogue en cache"),
         "refresh" => ("Refresh", "Actualiser"),
+        "search" => (
+            "Search a port or a game…",
+            "Rechercher un portage ou un jeu…",
+        ),
         "more" => ("Show more", "Afficher plus"),
         "empty" => (
             "No port matches these filters",
@@ -163,9 +167,22 @@ pub struct RecompCatalogPage {
     /// Cover thumbnails by URL (`None`: loading or failed).
     images: HashMap<String, Option<Arc<gpui::RenderImage>>>,
     scroll: ScrollArea,
+    search: gpui::Entity<gpui_elements::editable_text::EditableTextState>,
+    _search_sub: gpui::Subscription,
 }
 
 impl gpui::EventEmitter<NavEvent> for RecompCatalogPage {}
+
+thread_local! {
+    /// A search to show when the page opens (home, catalogue).
+    static PENDING_SEARCH: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Opens the page with `search` in its search field.
+pub fn open_with_search(search: &str, cx: &mut gpui::App) {
+    PENDING_SEARCH.with(|p| *p.borrow_mut() = Some(search.to_string()));
+    crate::shell::navigate("/recomp-catalog", cx);
+}
 
 /// The catalog ports installed by this app, keyed by slug. Only the
 /// ports in the installs list are read from disk. Worker thread.
@@ -194,6 +211,18 @@ fn read_installed() -> HashMap<String, InstallInfo> {
 
 impl RecompCatalogPage {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let search = crate::components::text_field::text_state(cx);
+        let search_sub = cx.subscribe(
+            &search,
+            |page: &mut Self, state, _: &gpui_elements::editable_text::TextChanged, cx| {
+                let text = state.read(cx).as_str().to_string();
+                if text != page.query.search {
+                    page.query.search = text;
+                    page.query.limit = Some(PAGE_SIZE);
+                    cx.notify();
+                }
+            },
+        );
         let mut page = RecompCatalogPage {
             load: Load::Loading,
             query: Query {
@@ -208,13 +237,26 @@ impl RecompCatalogPage {
             cached: None,
             images: HashMap::new(),
             scroll: ScrollArea::new(),
+            search,
+            _search_sub: search_sub,
         };
         page.fetch(false, cx);
+        page.take_pending_search(cx);
         page
     }
 
     pub fn on_enter(&mut self, cx: &mut Context<Self>) {
         self.reload_installed(cx);
+        self.take_pending_search(cx);
+    }
+
+    fn take_pending_search(&mut self, cx: &mut Context<Self>) {
+        if let Some(text) = PENDING_SEARCH.with(|p| p.borrow_mut().take()) {
+            self.query.search = text.clone();
+            self.query.limit = Some(PAGE_SIZE);
+            self.search.update(cx, |state, cx| state.emplace(&text, cx));
+            cx.notify();
+        }
     }
 
     /// Re-reads the installed ports on a worker.
@@ -497,10 +539,26 @@ impl Render for RecompCatalogPage {
                     ),
             )
             .child(
-                button("recomp-refresh", ButtonTheme::Outline)
-                    .small(true)
-                    .label(t("refresh"))
-                    .on_click(cx.listener(|page, _, _, cx| page.fetch(true, cx))),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .w(px(320.))
+                            .child(crate::components::text_field::text_field(
+                                "recomp-search",
+                                &self.search,
+                                t("search"),
+                                crate::components::text_field::FieldTheme::Dark,
+                            )),
+                    )
+                    .child(
+                        button("recomp-refresh", ButtonTheme::Outline)
+                            .small(true)
+                            .label(t("refresh"))
+                            .on_click(cx.listener(|page, _, _, cx| page.fetch(true, cx))),
+                    ),
             );
 
         let status = match &self.load {

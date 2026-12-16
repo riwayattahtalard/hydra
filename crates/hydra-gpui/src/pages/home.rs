@@ -127,6 +127,8 @@ const CATEGORIES: [&str; 3] = ["hot", "weekly", "achievements"];
 const DEFAULT_THEME_CARD_WIDTH: f32 = 300.0;
 
 pub struct HomePage {
+    /// Dev-OS fork: the 4.x Recompilations section
+    recomp: gpui::Entity<super::home_recomp::HomeRecomp>,
     scroll: ScrollArea,
     category: &'static str,
     loading: bool,
@@ -149,6 +151,7 @@ impl EventEmitter<NavEvent> for HomePage {}
 impl HomePage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut page = HomePage {
+            recomp: cx.new(super::home_recomp::HomeRecomp::new),
             scroll: ScrollArea::new(),
             category: "hot",
             loading: true,
@@ -391,11 +394,16 @@ impl HomePage {
             .flex_none()
             .overflow_hidden()
             .bg(black(1.0))
+            // Dev-OS fork (4.x): 14px corners, navy shadow, cyan border on hover
+            .rounded(px(14.))
+            .border_1()
+            .border_color(theme::border())
+            .hover(|s| s.border_color(theme::cyan(0.42)))
             .shadow(vec![
-                BoxShadow::new(px(0.), px(0.), black(1.0)).blur_radius(px(15.)),
+                BoxShadow::new(px(0.), px(18.), theme::navy_shadow(0.55)).blur_radius(px(42.)),
             ])
             // button.hero
-            .map(|d| crate::custom_theme::apply::surface(d, crate::custom_theme::slot::HERO, 0.))
+            .map(|d| crate::custom_theme::apply::surface(d, crate::custom_theme::slot::HERO, 14.))
             // the theme's side margins (a hero that bleeds past the page's
             // padding: `margin: 0 -16px`); its width then stretches with them
             .map(|mut d| {
@@ -664,7 +672,13 @@ impl HomePage {
                         .shadow(vec![
                             BoxShadow::new(px(0.), px(0.), black(1.0)).blur_radius(px(15.)),
                         ])
-                        .child(skeleton(None, 180., 4., self.started, hex(0x444444)))
+                        .child(skeleton(
+                            None,
+                            192.,
+                            12.,
+                            self.started,
+                            hex(theme::SURFACE_ELEVATED),
+                        ))
                         .into_any_element()
                 })
                 .collect()
@@ -894,6 +908,7 @@ impl Render for HomePage {
             })
             .child(hero)
             .child(header)
+            .child(self.recomp.clone())
             .child(title)
             .child(grid);
         let body = if fill {

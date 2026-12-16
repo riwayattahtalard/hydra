@@ -437,11 +437,16 @@ fn modern_item(
         .relative()
         .w_full()
         .min_h(px(103.))
-        .rounded(px(4.))
+        // Dev-OS fork (4.x): card surface, 10px corners, cyan on hover
+        .rounded(px(10.))
         .border_1()
         .border_color(theme::border())
-        .bg(hex(theme::DARK_BACKGROUND))
-        .map(|d| crate::custom_theme::apply::surface(d, crate::custom_theme::slot::GAME_ITEM, 4.))
+        .bg(hex(theme::SURFACE_CARD))
+        .hover(|s| {
+            s.border_color(theme::cyan(0.42))
+                .bg(hex(theme::SURFACE_HOVER))
+        })
+        .map(|d| crate::custom_theme::apply::surface(d, crate::custom_theme::slot::GAME_ITEM, 10.))
         .map(|d| {
             crate::custom_theme::apply::boxed(
                 d,
@@ -561,8 +566,8 @@ fn classics_item(
     // border): GPUI clips square, so the cover's top corners are rounded
     // themselves
     let top_corners = gpui::Corners {
-        top_left: px(7.),
-        top_right: px(7.),
+        top_left: px(11.),
+        top_right: px(11.),
         bottom_left: px(0.),
         bottom_right: px(0.),
     };
@@ -574,8 +579,8 @@ fn classics_item(
         .h(px(151.))
         .w_full()
         .overflow_hidden()
-        .rounded_t(px(7.))
-        .bg(hex(0x0a0a0a))
+        .rounded_t(px(11.))
+        .bg(hex(theme::SURFACE_ELEVATED))
         .child(
             canvas(
                 |_, _, _| (),
@@ -687,11 +692,11 @@ fn classics_item(
         .id(("catalogue-classic", index))
         .map(focus::keyboard_link_plain)
         .relative()
-        .rounded(px(8.))
+        // Dev-OS fork (4.x): 12px corners, cyan under the pointer
+        .rounded(px(12.))
         .border_1()
-        // white .16 under the pointer (0.15s)
         .border_color(if pointer_over {
-            white(0.16)
+            theme::cyan(0.42)
         } else {
             theme::border()
         })
@@ -701,7 +706,7 @@ fn classics_item(
                 crate::theme::ease,
             ))
         })
-        .bg(hex(theme::DARK_BACKGROUND))
+        .bg(hex(theme::SURFACE_CARD))
         .overflow_hidden()
         .cursor_pointer()
         // fills its cell, which the row stretches to its tallest card

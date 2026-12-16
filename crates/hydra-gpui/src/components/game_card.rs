@@ -240,12 +240,13 @@ pub fn game_card(
                     // linear-gradient(0deg, rgba(0,0,0,.7) 50%, transparent 100%)
                     window.paint_quad(
                         gpui::PaintQuad::new(bounds)
+                            // Dev-OS fork (4.x): a navy gradient
                             .background(linear_gradient(
                                 0.,
-                                linear_color_stop(black(0.7), 0.5),
-                                linear_color_stop(black(0.0), 1.0),
+                                linear_color_stop(theme::rgba8(8, 16, 28, 0.92), 0.38),
+                                linear_color_stop(theme::rgba8(8, 16, 28, 0.0), 1.0),
                             ))
-                            .corner_radii(radii(3.)),
+                            .corner_radii(radii(11.)),
                     );
                 },
             )
@@ -254,19 +255,24 @@ pub fn game_card(
         )
         .children(crate::custom_theme::apply::overlay(
             crate::custom_theme::slot::GAME_CARD_BACKDROP,
-            3.,
+            11.,
         ));
     div()
         .id(id)
         .relative()
         .w_full()
-        .h(px(180.))
-        .rounded(px(4.))
-        .bg(hex(theme::DARK_BACKGROUND))
+        // Dev-OS fork (4.x): 192px, 12px corners, card surface, navy
+        // shadow, a cyan border on hover
+        .h(px(192.))
+        .rounded(px(12.))
+        .bg(hex(theme::SURFACE_CARD))
+        .border_1()
+        .border_color(theme::border())
+        .hover(|s| s.border_color(theme::cyan(0.42)))
         .shadow(vec![
-            BoxShadow::new(px(0.), px(0.), black(1.0)).blur_radius(px(15.)),
+            BoxShadow::new(px(0.), px(10.), theme::navy_shadow(0.5)).blur_radius(px(26.)),
         ])
-        .map(|d| crate::custom_theme::apply::surface(d, crate::custom_theme::slot::GAME_CARD, 4.))
+        .map(|d| crate::custom_theme::apply::surface(d, crate::custom_theme::slot::GAME_CARD, 12.))
         // the theme's height or aspect-ratio
         .map(|d| {
             crate::custom_theme::apply::boxed(
