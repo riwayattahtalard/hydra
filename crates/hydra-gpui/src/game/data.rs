@@ -332,7 +332,7 @@ pub fn fetch_hltb(
                 .unwrap_or_default()
                 .to_string()
         };
-        let categories = list
+        let categories: Vec<Hltb> = list
             .iter()
             .map(|c| {
                 // the duration: "27 Hours" -> "27 hours"
@@ -356,6 +356,12 @@ pub fn fetch_hltb(
                 }
             })
             .collect();
+        // Dev-OS fork: no times from Hydra's API, search HowLongToBeat by title
+        let categories = if categories.is_empty() {
+            super::hltb_search::by_title(&shop, &object_id, &hours, &minutes)
+        } else {
+            categories
+        };
         let _ = tx.unbounded_send(Msg::Hltb(categories));
     });
 }

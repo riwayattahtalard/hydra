@@ -21,6 +21,7 @@ pub(crate) mod classics_data;
 mod classics_hero;
 pub(crate) mod compat;
 mod hero;
+pub(crate) mod hltb_search;
 mod launchbox_details;
 mod lazy;
 mod lb;
