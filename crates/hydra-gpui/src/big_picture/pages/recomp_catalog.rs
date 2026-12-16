@@ -396,14 +396,14 @@ fn tile(item_row: &ResultItem, index: usize) -> AnyElement {
         .wrap(
             div()
                 .id(gpui::ElementId::Name(id.into()))
-                .w(px(170.))
+                .w(px(140.))
                 .flex()
                 .flex_col()
                 .gap(px(8.))
                 .child(
                     div()
-                        .w(px(170.))
-                        .h(px(226.))
+                        .w(px(140.))
+                        .h(px(186.))
                         .rounded(px(16.))
                         .overflow_hidden()
                         .bg(theme::secondary_border())
@@ -464,7 +464,7 @@ fn panel(item_row: &ResultItem, index: usize, now: chrono::DateTime<chrono::Utc>
     .join(" · ");
     div()
         .flex_none()
-        .w(px(420.))
+        .w(px(360.))
         .flex()
         .flex_col()
         .gap(px(theme::spacing(3.)))
@@ -474,7 +474,7 @@ fn panel(item_row: &ResultItem, index: usize, now: chrono::DateTime<chrono::Utc>
         .child(
             div()
                 .w_full()
-                .h(px(300.))
+                .h(px(200.))
                 .rounded(px(16.))
                 .overflow_hidden()
                 .bg(theme::secondary_border())

@@ -483,8 +483,9 @@ impl CataloguePage {
         } else {
             0.
         };
-        let page_w = (vw - 88. - panel_room).max(1.);
-        let inner_w = (page_w - 2. * theme::spacing(16.)).max(1.);
+        // the header keeps the full width; only the grid makes room
+        let page_w = (vw - 88.).max(1.);
+        let inner_w = (page_w - 2. * theme::spacing(16.) - panel_room).max(1.);
         let columns = if vw >= 1440. {
             4
         } else if vw >= 768. {
@@ -543,6 +544,9 @@ impl CataloguePage {
                             .px(px(theme::spacing(16.)))
                             .py(px(theme::spacing(8.)))
                             .child(header)
+                            .child(div().relative().w_full().h(px(1.)).child(
+                                crate::big_picture::components::fx::probe("catalogue-grid-top"),
+                            ))
                             .child(grid),
                     )
                     .into_any_element()
@@ -595,11 +599,27 @@ impl CataloguePage {
                     ),
             )
             // Dev-OS fork: the focused game's panel, beside the grid
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .w_full()
+                    .h(px(1.))
+                    .child(crate::big_picture::components::fx::probe("catalogue-root")),
+            )
             .when_some(panel, |d, panel| {
+                // below the header, then held at the top once scrolled
+                let fx = crate::big_picture::components::fx::bounds;
+                let top = match (fx("catalogue-grid-top"), fx("catalogue-root")) {
+                    (Some(g), Some(r)) => f32::from(g.origin.y - r.origin.y),
+                    _ => 400.,
+                }
+                .max(theme::spacing(6.));
                 d.child(
                     div()
                         .absolute()
-                        .top(px(theme::spacing(8.)))
+                        .top(px(top))
                         .right(px(side_panel::GAP))
                         .child(panel),
                 )
