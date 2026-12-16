@@ -70,6 +70,38 @@ fn play_time(ms: f64) -> String {
     }
 }
 
+/// Steam's category ids as names (the ones a game sheet shows).
+fn features(ids: &[u64]) -> Vec<&'static str> {
+    const NAMES: &[(u64, &str, &str)] = &[
+        (2, "Single-player", "Solo"),
+        (1, "Multi-player", "Multijoueur"),
+        (9, "Co-op", "Coopération"),
+        (38, "Online co-op", "Coop en ligne"),
+        (36, "Online PvP", "JcJ en ligne"),
+        (24, "Shared/split screen", "Écran partagé"),
+        (22, "Steam achievements", "Succès Steam"),
+        (23, "Steam Cloud", "Sauvegardes Cloud"),
+        (28, "Full controller support", "Compatible manette"),
+        (18, "Partial controller support", "Manette partielle"),
+        (29, "Trading cards", "Cartes à échanger"),
+        (30, "Steam Workshop", "Steam Workshop"),
+        (44, "Remote Play Together", "Remote Play Together"),
+        (43, "Remote Play on TV", "Remote Play sur TV"),
+        (41, "Remote Play on phone", "Remote Play sur téléphone"),
+        (25, "Leaderboards", "Classements"),
+        (35, "In-app purchases", "Achats intégrés"),
+        (8, "Valve Anti-Cheat", "Anti-triche Valve"),
+        (13, "Captions", "Sous-titres"),
+        (62, "Family Sharing", "Partage familial"),
+    ];
+    let fr = fr();
+    NAMES
+        .iter()
+        .filter(|(id, _, _)| ids.contains(id))
+        .map(|(_, en, fr_text)| if fr { *fr_text } else { *en })
+        .collect()
+}
+
 pub struct LibraryDetail {
     games: Vec<LibraryGame>,
     selected: Option<String>,
@@ -80,6 +112,8 @@ pub struct LibraryDetail {
     sheet_scroll: gpui::ScrollHandle,
     /// Steam's details (genres, studios, trailer) by game.
     details: HashMap<String, Option<Arc<hydra_store::steam::AppDetails>>>,
+    /// Hydra's community score (averageScore, out of 5) by game.
+    ratings: HashMap<String, Option<f64>>,
     /// The selected game's trailer, and the one to free on the next draw.
     player: Option<crate::game::media::Player>,
     retired: Vec<crate::game::media::Player>,
@@ -121,6 +155,7 @@ impl LibraryDetail {
             list_scroll: gpui::ScrollHandle::new(),
             sheet_scroll: gpui::ScrollHandle::new(),
             details: HashMap::new(),
+            ratings: HashMap::new(),
             player: None,
             retired: Vec::new(),
             drawn_at: drawn_at.clone(),
@@ -179,6 +214,46 @@ impl LibraryDetail {
 
     fn image(&self, url: Option<&str>) -> Option<Arc<gpui::RenderImage>> {
         url.and_then(|u| self.images.get(u).cloned().flatten())
+    }
+
+    /// Hydra's community score: the stats cache (fresh for an hour, as the
+    /// game page keeps it), else the API.
+    fn request_rating(&mut self, game: &LibraryGame, cx: &mut Context<Self>) {
+        let key = game.identity_key();
+        if self.ratings.contains_key(&key) {
+            return;
+        }
+        self.ratings.insert(key.clone(), None);
+        let (shop, id) = (game.shop().to_string(), game.object_id().to_string());
+        let this = cx.entity().downgrade();
+        crate::ui_thread::spawn(
+            "library-detail-rating",
+            move || {
+                let db = crate::app::db();
+                let cached: Option<serde_json::Value> = db.get_in(
+                    hydra_db::keys::GAME_STATS_CACHE,
+                    &hydra_db::keys::game(&shop, &id),
+                );
+                let stats = cached.or_else(|| {
+                    crate::app::api()
+                        .get(
+                            &format!("/games/{shop}/{id}/stats"),
+                            &[],
+                            hydra_core::api::Options::public(),
+                        )
+                        .ok()
+                });
+                stats
+                    .and_then(|s| s.get("averageScore").and_then(serde_json::Value::as_f64))
+                    .filter(|s| *s > 0.0)
+            },
+            move |rating, cx| {
+                let _ = this.update(cx, |view, cx| {
+                    view.ratings.insert(key, rating);
+                    cx.notify();
+                });
+            },
+        );
     }
 
     /// Steam's details of a Steam game, then its trailer.
@@ -344,6 +419,7 @@ impl LibraryDetail {
         self.load_image(logo.as_deref(), 420., cx);
         let key = game.identity_key();
         self.request_details(&game, cx);
+        self.request_rating(&game, cx);
         if self.hltb.contains_key(&key) {
             return;
         }
@@ -553,6 +629,7 @@ impl LibraryDetail {
 
     fn sheet(&self, game: LibraryGame, cx: &mut Context<Self>) -> impl IntoElement {
         let details = self.details.get(&game.identity_key()).cloned().flatten();
+        let rating = self.ratings.get(&game.identity_key()).cloned().flatten();
         let trailer = self.trailer(cx);
         let hero = self.image(
             game.str("libraryHeroImageUrl")
@@ -695,7 +772,14 @@ impl LibraryDetail {
                                 t("Time played", "Temps joué"),
                                 play_time(game.displayed_play_time()),
                             ))
-                            .child(Self::stat("trophy-13", "HowLongToBeat", hltb)),
+                            .child(Self::stat("trophy-13", "HowLongToBeat", hltb))
+                            .when_some(rating, |d, rating| {
+                                d.child(Self::stat(
+                                    "star",
+                                    t("Community score", "Note de la communauté"),
+                                    format!("{rating:.1} / 5"),
+                                ))
+                            }),
                     )
                     .children(trailer)
                     .when_some(details.clone(), |d, details| {
@@ -713,16 +797,44 @@ impl LibraryDetail {
                                     .child(g.clone())
                             }),
                         ))
+                        .when(!details.short_description.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .max_w(px(760.))
+                                    .text_size(px(14.))
+                                    .line_height(gpui::relative(1.5))
+                                    .text_color(hex(theme::BODY))
+                                    .child(details.short_description.clone()),
+                            )
+                        })
                         .when(
-                            !details.short_description.is_empty(),
+                            !features(&details.category_ids).is_empty(),
                             |d| {
                                 d.child(
                                     div()
-                                        .max_w(px(760.))
-                                        .text_size(px(14.))
-                                        .line_height(gpui::relative(1.5))
-                                        .text_color(hex(theme::BODY))
-                                        .child(details.short_description.clone()),
+                                        .flex()
+                                        .flex_col()
+                                        .gap(px(8.))
+                                        .child(
+                                            div()
+                                                .text_size(px(13.))
+                                                .text_color(hex(theme::SUBTLE))
+                                                .child(t("Features", "Fonctionnalités")),
+                                        )
+                                        .child(div().flex().flex_wrap().gap(px(8.)).children(
+                                            features(&details.category_ids).into_iter().map(|f| {
+                                                div()
+                                                    .px(px(12.))
+                                                    .py(px(5.))
+                                                    .rounded_full()
+                                                    .bg(white(0.06))
+                                                    .border_1()
+                                                    .border_color(white(0.12))
+                                                    .text_size(px(13.))
+                                                    .text_color(hex(theme::MUTED))
+                                                    .child(f)
+                                            }),
+                                        )),
                                 )
                             },
                         )
