@@ -199,6 +199,9 @@ pub struct LibraryPage {
     /// A view mode picked in the sort menu, waiting with the cards: the
     /// grid's layout reads `filters.view`, so it changes only when they do.
     view_pending: Option<ViewMode>,
+    /// Dev-OS fork: the "list + details" view, and whether it shows.
+    detail: gpui::Entity<crate::library_detail::LibraryDetail>,
+    detail_on: bool,
 
     covers: ImageCache,
     thumbs: HashMap<String, Arc<RenderImage>>,
@@ -342,6 +345,8 @@ impl LibraryPage {
             filters_pending: None,
             filters_due: None,
             view_pending: None,
+            detail: cx.new(crate::library_detail::LibraryDetail::new),
+            detail_on: crate::library_detail::enabled(),
             covers: ImageCache::new(loader, tx),
             thumbs: HashMap::new(),
             thumb_order: VecDeque::new(),
@@ -760,6 +765,10 @@ impl LibraryPage {
 
     /// The card under the pointer (window coordinates), from the grid math.
     fn card_at(&self, grid: &Grid, offset: f32, mouse: Point<Pixels>) -> Option<usize> {
+        // Dev-OS fork: no grid under the pointer in the list view
+        if self.detail_on {
+            return None;
+        }
         let origin = self.page_bounds.get()?.origin;
         let lx = f32::from(mouse.x - origin.x) - grid.scroll_x - 4.0;
         let ly = f32::from(mouse.y - origin.y) - grid.scroll_y;
@@ -1412,8 +1421,56 @@ impl LibraryPage {
 
         // where scanning works (Windows, Linux), Scan games is the main action
         // and Add game an icon; elsewhere Add game is the primary button
+        // Dev-OS fork: the grid / "list + details" switch
+        let detail_on = self.detail_on;
+        let switch = div()
+            .id("library-detail-switch")
+            .map(crate::components::focus::keyboard_button)
+            .h(px(40.))
+            .px(px(14.))
+            .rounded_full()
+            .border_1()
+            .border_color(white(0.16))
+            .bg(if detail_on {
+                crate::theme::cyan(0.16)
+            } else {
+                white(0.06)
+            })
+            .hover(|s| s.bg(white(0.1)))
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.detail_on = !detail_on;
+                crate::library_detail::set(this.detail_on, cx);
+                cx.notify();
+            }))
+            .child(
+                svg()
+                    .path(icon(if detail_on { "apps" } else { "rows" }))
+                    .size(px(16.))
+                    .text_color(hex(theme::MUTED)),
+            )
+            .child(
+                div()
+                    .text_size(px(theme::BUTTON_SIZE))
+                    .text_color(hex(theme::MUTED))
+                    .whitespace_nowrap()
+                    .child(if crate::app::i18n().language().starts_with("fr") {
+                        if detail_on { "Grille" } else { "Liste + fiche" }
+                    } else if detail_on {
+                        "Grid"
+                    } else {
+                        "List + details"
+                    }),
+            );
         let actions: Vec<gpui::AnyElement> = if SCAN_SUPPORTED {
-            vec![add.into_any_element(), scan.into_any_element()]
+            vec![
+                switch.into_any_element(),
+                add.into_any_element(),
+                scan.into_any_element(),
+            ]
         } else {
             let fg = crate::custom_theme::apply::text_color(action_slot).unwrap_or(hex(0x000000));
             vec![
@@ -1695,6 +1752,12 @@ impl Render for LibraryPage {
         self.flush_filters(now);
         if self.cards_dirty {
             self.apply_filters(false);
+        }
+        // Dev-OS fork: the list view shows the games the grid would
+        if self.detail_on {
+            let games: Vec<_> = self.shown.iter().map(|p| p.game.clone()).collect();
+            self.detail
+                .update(cx, |detail, cx| detail.set_games(games, cx));
         }
         let scale = window.scale_factor();
         self.covers.drop_evicted(window);
@@ -2287,31 +2350,46 @@ impl Render for LibraryPage {
             )
             .children(drag_listeners)
             .children(header)
-            .children(empty)
-            .child(
-                div()
-                    .id("library-scroll")
-                    .absolute()
-                    .left(px(grid.scroll_x))
-                    .top(px(grid.scroll_y))
-                    .w(px(grid.scroll_w))
-                    .h(px(grid.scroll_h))
-                    .overflow_hidden()
-                    // div.library__games-scroll
-                    .map(|d| {
-                        crate::custom_theme::apply::surface(
-                            d,
-                            crate::custom_theme::slot::LIBRARY_GAMES,
-                            0.,
-                        )
-                    })
-                    .when(cursor, |d| d.cursor(CursorStyle::PointingHand))
-                    .on_scroll_wheel(cx.listener(Self::on_wheel))
-                    .children(skeleton.into_iter().flatten())
-                    .children((!loading).then_some(cards).into_iter().flatten())
-                    .children(scroll_shadow),
-            )
-            .children(scrollbar)
+            .children((!self.detail_on).then_some(empty).flatten())
+            // Dev-OS fork: the "list + details" view in the grid's place
+            .when(self.detail_on, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left(px(grid.scroll_x))
+                        .top(px(grid.scroll_y))
+                        .w(px(grid.scroll_w))
+                        .h(px(grid.scroll_h))
+                        .overflow_hidden()
+                        .child(self.detail.clone()),
+                )
+            })
+            .when(!self.detail_on, |d| {
+                d.child(
+                    div()
+                        .id("library-scroll")
+                        .absolute()
+                        .left(px(grid.scroll_x))
+                        .top(px(grid.scroll_y))
+                        .w(px(grid.scroll_w))
+                        .h(px(grid.scroll_h))
+                        .overflow_hidden()
+                        // div.library__games-scroll
+                        .map(|d| {
+                            crate::custom_theme::apply::surface(
+                                d,
+                                crate::custom_theme::slot::LIBRARY_GAMES,
+                                0.,
+                            )
+                        })
+                        .when(cursor, |d| d.cursor(CursorStyle::PointingHand))
+                        .on_scroll_wheel(cx.listener(Self::on_wheel))
+                        .children(skeleton.into_iter().flatten())
+                        .children((!loading).then_some(cards).into_iter().flatten())
+                        .children(scroll_shadow),
+                )
+            })
+            .children((!self.detail_on).then_some(scrollbar).flatten())
             .children(menu)
             .children(filters_menu)
             .children(classics_onboarding)

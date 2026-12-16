@@ -43,6 +43,8 @@ mod hydra_cloud_page;
 mod hydra_cloud_page;
 mod images;
 mod library;
+// Dev-OS fork
+mod library_detail;
 mod library_modals;
 mod nav;
 mod overlay;
