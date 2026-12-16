@@ -169,11 +169,13 @@ fn release_picks_pattern_then_guess() {
         GitHubRelease {
             tag_name: "v9".into(),
             draft: true,
+            prerelease: false,
             assets: vec![asset("draft-windows.zip")],
         },
         GitHubRelease {
             tag_name: "v1.2.0".into(),
             draft: false,
+            prerelease: false,
             assets: vec![
                 asset("port-windows.zip.sha256"),
                 asset("port-linux.AppImage"),
@@ -231,6 +233,7 @@ fn catalog_survives_bad_fields_and_assets_skip_wrong_cpu() {
     let releases = vec![GitHubRelease {
         tag_name: "v1".into(),
         draft: false,
+        prerelease: false,
         assets: vec![
             asset("Game-windows-pdb.7z"),
             asset("Game-windows-installer-arm64.exe"),
@@ -251,7 +254,44 @@ fn real_catalog_parses() {
     };
     let raw: RawCatalog = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     let catalog = parse(&raw, false);
-    let covers = catalog.items.iter().filter(|i| i.cover_url.is_some()).count();
-    eprintln!("items={} covers={} origins={}", catalog.items.len(), covers, catalog.origins.len());
+    let covers = catalog
+        .items
+        .iter()
+        .filter(|i| i.cover_url.is_some())
+        .count();
+    eprintln!(
+        "items={} covers={} origins={}",
+        catalog.items.len(),
+        covers,
+        catalog.origins.len()
+    );
     assert!(catalog.items.len() > 2000);
+}
+
+#[test]
+fn release_prefers_the_catalog_tag_over_a_newer_beta() {
+    use crate::model::RecompOs;
+    use crate::release::{GitHubAsset, GitHubRelease, select};
+    let raw: RawCatalog = serde_json::from_value(serde_json::json!({
+        "apps": [{ "id": "sm", "name": "SM", "repo": "o/sm", "version": "5.0.12", "tag": "v5.0.12" }]
+    }))
+    .unwrap();
+    let catalog = parse(&raw, false);
+    let rel = |tag: &str, prerelease: bool| GitHubRelease {
+        tag_name: tag.into(),
+        draft: false,
+        prerelease,
+        assets: vec![GitHubAsset {
+            name: format!("sm-{tag}-win64.zip"),
+            size: 1,
+            browser_download_url: String::new(),
+        }],
+    };
+    let releases = vec![rel("v5.1.0-b2", true), rel("v5.0.12", false)];
+    let file = select(&catalog.items[0], &releases, &RecompOs::Windows).unwrap();
+    assert_eq!(
+        (file.tag.as_str(), file.version.as_str()),
+        ("v5.0.12", "5.0.12")
+    );
+    assert!(!has_update(Some(&file.version), &catalog.items[0].version));
 }

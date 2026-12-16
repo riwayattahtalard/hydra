@@ -21,6 +21,8 @@ pub struct GitHubRelease {
     #[serde(default)]
     pub draft: bool,
     #[serde(default)]
+    pub prerelease: bool,
+    #[serde(default)]
     pub assets: Vec<GitHubAsset>,
 }
 
@@ -219,15 +221,29 @@ pub fn select(
     releases: &[GitHubRelease],
     os: &RecompOs,
 ) -> Option<ReleaseFile> {
-    let release = releases.iter().find(|r| !r.draft)?;
+    // the release the catalog names, else the newest stable one, else the
+    // newest at all: a beta newer than the catalog would never match it and
+    // the port would ask for an update forever
+    let release = item
+        .tag
+        .as_deref()
+        .and_then(|tag| releases.iter().find(|r| !r.draft && r.tag_name == tag))
+        .or_else(|| releases.iter().find(|r| !r.draft && !r.prerelease))
+        .or_else(|| releases.iter().find(|r| !r.draft))?;
     let asset = pick_asset(item, &release.assets, os)?;
     let tag = release.tag_name.clone();
+    let names_catalog_release = item.tag.as_deref() == Some(tag.as_str());
     Some(ReleaseFile {
-        version: tag
-            .strip_prefix(['v', 'V'])
-            .filter(|v| !v.is_empty())
-            .unwrap_or(&tag)
-            .to_string(),
+        // the catalog's own version string, so "update available" compares
+        // like with like
+        version: if names_catalog_release && item.version != "latest" {
+            item.version.clone()
+        } else {
+            tag.strip_prefix(['v', 'V'])
+                .filter(|v| !v.is_empty())
+                .unwrap_or(&tag)
+                .to_string()
+        },
         tag,
         asset_name: asset.name.clone(),
         asset_url: asset.browser_download_url.clone(),
@@ -241,14 +257,22 @@ pub fn fetch(
     item: &CatalogItem,
 ) -> Result<ReleaseFile, String> {
     let repo = github_repo(&item.repo).ok_or("no_release_file: unsupported host")?;
-    let releases: Vec<GitHubRelease> = client
-        .get(format!(
-            "https://api.github.com/repos/{repo}/releases?per_page=10"
-        ))
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .and_then(|r| r.error_for_status())
+    let get = |path: String| {
+        client
+            .get(format!("https://api.github.com/repos/{repo}/{path}"))
+            .header("Accept", "application/vnd.github+json")
+            .send()
+            .and_then(|r| r.error_for_status())
+    };
+    let mut releases: Vec<GitHubRelease> = get("releases?per_page=30".into())
         .and_then(|r| r.json())
         .map_err(|e| format!("install_failed: {e}"))?;
+    // the catalog's release can be older than the 30 newest
+    if let Some(tag) = &item.tag
+        && !releases.iter().any(|r| &r.tag_name == tag)
+        && let Ok(release) = get(format!("releases/tags/{tag}")).and_then(|r| r.json())
+    {
+        releases.insert(0, release);
+    }
     select(item, &releases, &current_os()).ok_or_else(|| "no_release_file".into())
 }

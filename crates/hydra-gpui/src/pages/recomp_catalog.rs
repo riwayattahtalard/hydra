@@ -7,6 +7,8 @@
 //! so upstream locale files stay untouched.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Instant;
 
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
@@ -18,7 +20,7 @@ use hydra_recomp::model::{Catalog, CatalogItem};
 use hydra_recomp::query::{InstallInfo, Query, QueryResult, SortBy};
 
 use crate::app;
-use crate::components::{ButtonTheme, button};
+use crate::components::{ButtonTheme, ScrollArea, button};
 use crate::nav::NavEvent;
 use crate::theme::{self, hex};
 use crate::ui_thread;
@@ -154,23 +156,31 @@ pub struct RecompCatalogPage {
     all_origins: bool,
     installed: HashMap<String, InstallInfo>,
     actions: HashMap<String, Action>,
+    /// The last query's result and what it was computed for: the filters
+    /// run over ~2900 ports, so not on every frame.
+    cached: Option<(String, QueryResult)>,
+    /// Cover thumbnails by URL (`None`: loading or failed).
+    images: HashMap<String, Option<Arc<gpui::RenderImage>>>,
+    scroll: ScrollArea,
 }
 
 impl gpui::EventEmitter<NavEvent> for RecompCatalogPage {}
 
-/// The ports installed by this app, keyed by slug, read on a worker.
-fn read_installed(catalog: &Catalog) -> HashMap<String, InstallInfo> {
+/// The catalog ports installed by this app, keyed by slug. Only the
+/// ports in the installs list are read from disk. Worker thread.
+fn read_installed() -> HashMap<String, InstallInfo> {
     let db = app::db();
     let downloads = super::recompilation::downloads_path();
-    catalog
-        .items
-        .iter()
-        .filter_map(|item| {
-            let r = recomp::Ref::parse(&item.object_id, &item.slug)?;
+    db.entries::<String>(hydra_db::keys::RECOMPILATION_INSTALLS)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(slug, _)| {
+            let object_id = format!("{}{slug}", hydra_recomp::OBJECT_ID_PREFIX);
+            let r = recomp::Ref::parse(&object_id, &slug)?;
             let state = recomp::install_state(&db, &r, &downloads);
             state.installed.then(|| {
                 (
-                    item.slug.clone(),
+                    slug,
                     InstallInfo {
                         version: state.version,
                         adopted: false,
@@ -194,16 +204,72 @@ impl RecompCatalogPage {
             all_origins: false,
             installed: HashMap::new(),
             actions: HashMap::new(),
+            cached: None,
+            images: HashMap::new(),
+            scroll: ScrollArea::new(),
         };
         page.fetch(false, cx);
         page
     }
 
     pub fn on_enter(&mut self, cx: &mut Context<Self>) {
-        if let Load::Ready(catalog) = &self.load {
-            self.installed = read_installed(catalog);
+        self.reload_installed(cx);
+    }
+
+    /// Re-reads the installed ports on a worker.
+    fn reload_installed(&mut self, cx: &mut Context<Self>) {
+        let page = cx.entity().downgrade();
+        ui_thread::spawn(
+            "recomp-catalog-installed",
+            read_installed,
+            move |installed, cx| {
+                let _ = page.update(cx, |page, cx| {
+                    page.installed = installed;
+                    page.cached = None;
+                    cx.notify();
+                });
+            },
+        );
+    }
+
+    fn ensure_result(&mut self) {
+        let key = format!(
+            "{:?}|{}|{}|{:?}",
+            self.query,
+            self.new_only,
+            self.this_pc_only,
+            self.installed
+                .iter()
+                .map(|(k, v)| (k, &v.version))
+                .collect::<std::collections::BTreeMap<_, _>>()
+        );
+        if self.cached.as_ref().is_some_and(|(k, _)| *k == key) {
+            return;
         }
-        cx.notify();
+        let result = match &self.load {
+            Load::Ready(catalog) => self.result(catalog),
+            _ => return,
+        };
+        self.cached = Some((key, result));
+    }
+
+    /// Starts loading the covers of the rows shown.
+    fn request_images(&mut self, urls: Vec<String>, cx: &mut Context<Self>) {
+        for url in urls {
+            if self.images.contains_key(&url) {
+                continue;
+            }
+            self.images.insert(url.clone(), None);
+            let page = cx.entity().downgrade();
+            let key = url.clone();
+            let device_w = (64.0 * crate::app::scale()).ceil() as u32;
+            crate::images::load_max_width(url, device_w, move |image, cx| {
+                let _ = page.update(cx, |page, cx| {
+                    page.images.insert(key, Some(image));
+                    cx.notify();
+                });
+            });
+        }
     }
 
     fn fetch(&mut self, force: bool, cx: &mut Context<Self>) {
@@ -219,16 +285,14 @@ impl RecompCatalogPage {
                     &hydra_recomp::default_cache_dir(),
                     force,
                 )
-                .map(|catalog| {
-                    let installed = read_installed(&catalog);
-                    (catalog, installed)
-                })
+                .map(|catalog| (catalog, read_installed()))
             },
             move |result, cx| {
                 let _ = page.update(cx, |page, cx| {
                     page.load = match result {
                         Ok((catalog, installed)) => {
                             page.installed = installed;
+                            page.cached = None;
                             Load::Ready(catalog)
                         }
                         Err(error) => {
@@ -292,9 +356,7 @@ impl RecompCatalogPage {
                         log::error!("[recomp-catalog] install {slug}: {reason}");
                         page.actions.insert(slug, Action::Failed(reason));
                     }
-                    if let Load::Ready(catalog) = &page.load {
-                        page.installed = read_installed(catalog);
-                    }
+                    page.reload_installed(cx);
                     cx.notify();
                 });
             },
@@ -375,7 +437,7 @@ fn cycle<T: Clone + PartialEq>(current: &Option<T>, values: &[T]) -> Option<T> {
 }
 
 impl Render for RecompCatalogPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let header = div()
             .flex()
             .items_center()
@@ -406,22 +468,34 @@ impl Render for RecompCatalogPage {
                     .on_click(cx.listener(|page, _, _, cx| page.fetch(true, cx))),
             );
 
-        let catalog = match &self.load {
-            Load::Loading => {
-                return page_shell(header, div().child(t("loading")).into_any_element());
-            }
-            Load::Failed(error) => {
-                return page_shell(
-                    header,
-                    div()
-                        .text_color(hex(theme::ERROR))
-                        .child(format!("{} ({error})", t("error")))
-                        .into_any_element(),
-                );
-            }
-            Load::Ready(catalog) => catalog,
+        let status = match &self.load {
+            Load::Loading => Some(div().child(t("loading")).into_any_element()),
+            Load::Failed(error) => Some(
+                div()
+                    .text_color(hex(theme::ERROR))
+                    .child(format!("{} ({error})", t("error")))
+                    .into_any_element(),
+            ),
+            Load::Ready(_) => None,
         };
-        let result = self.result(catalog);
+        if let Some(status) = status {
+            return self.page_shell(window, cx, header, status);
+        }
+        self.ensure_result();
+        let Some((_, result)) = self.cached.clone() else {
+            return self.page_shell(window, cx, header, div().into_any_element());
+        };
+        let urls: Vec<String> = result
+            .items
+            .iter()
+            .filter_map(|row| {
+                row.item
+                    .cover_url
+                    .clone()
+                    .or_else(|| row.item.icon_url.clone())
+            })
+            .collect();
+        self.request_images(urls, cx);
 
         let sort_label = SORTS
             .iter()
@@ -616,7 +690,7 @@ impl Render for RecompCatalogPage {
                     })),
             );
         }
-        page_shell(header, body.into_any_element())
+        self.page_shell(window, cx, header, body.into_any_element())
     }
 }
 
@@ -718,13 +792,11 @@ impl RecompCatalogPage {
                     .overflow_hidden()
                     .bg(hex(0x1a1a1a))
                     .when_some(
-                        item.cover_url.clone().or_else(|| item.icon_url.clone()),
-                        |d, url| {
-                            d.child(crate::components::cover::cover_rounded(
-                                SharedString::from(url),
-                                6.,
-                            ))
-                        },
+                        item.cover_url
+                            .as_ref()
+                            .or(item.icon_url.as_ref())
+                            .and_then(|url| self.images.get(url).cloned().flatten()),
+                        |d, image| d.child(crate::components::cover::cover_rounded(image, 6.)),
                     ),
             )
             .child(
@@ -792,16 +864,38 @@ impl RecompCatalogPage {
     }
 }
 
-fn page_shell(header: impl IntoElement, body: AnyElement) -> AnyElement {
-    div()
-        .id("recomp-catalog")
-        .size_full()
-        .overflow_y_scroll()
-        .p(px(24.))
-        .flex()
-        .flex_col()
-        .gap(px(20.))
-        .child(header)
-        .child(body)
-        .into_any_element()
+impl RecompCatalogPage {
+    /// The page: header and body in the shared scroller (wheel, scrollbar).
+    fn page_shell(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        header: impl IntoElement,
+        body: AnyElement,
+    ) -> AnyElement {
+        let now = Instant::now();
+        if self.scroll.animating(now) {
+            window.request_animation_frame();
+        }
+        let column = div()
+            .p(px(24.))
+            .flex()
+            .flex_col()
+            .gap(px(20.))
+            .child(header)
+            .child(body);
+        let content = self.scroll.render(now, window, column);
+        div()
+            .id("recomp-catalog")
+            .size_full()
+            .on_scroll_wheel(
+                cx.listener(|page: &mut Self, ev: &gpui::ScrollWheelEvent, _, cx| {
+                    if page.scroll.wheel(ev) {
+                        cx.notify();
+                    }
+                }),
+            )
+            .child(content)
+            .into_any_element()
+    }
 }
