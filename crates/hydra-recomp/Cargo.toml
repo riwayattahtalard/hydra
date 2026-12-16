@@ -13,3 +13,4 @@ serde_json.workspace = true
 chrono.workspace = true
 log.workspace = true
 regex = "1"
+dirs.workspace = true

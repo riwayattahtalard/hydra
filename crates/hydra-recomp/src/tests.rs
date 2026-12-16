@@ -150,3 +150,59 @@ fn query_filters_counts_and_sorts() {
     assert_eq!(by_name.items[0].item.name, "Pack");
     assert_eq!(q(|q| q.limit = Some(0)).items.len(), 1);
 }
+
+#[test]
+fn release_picks_pattern_then_guess() {
+    use crate::model::RecompOs;
+    use crate::release::{GitHubAsset, GitHubRelease, match_asset_pattern, select};
+    assert!(match_asset_pattern(
+        "Zelda64Recompiled-*-Windows.zip",
+        "zelda64recompiled-1.2-windows.zip"
+    ));
+    assert!(!match_asset_pattern("*.zip", "a.zip.sig"));
+    let asset = |name: &str| GitHubAsset {
+        name: name.into(),
+        size: 7,
+        browser_download_url: format!("https://dl/{name}"),
+    };
+    let releases = vec![
+        GitHubRelease {
+            tag_name: "v9".into(),
+            draft: true,
+            assets: vec![asset("draft-windows.zip")],
+        },
+        GitHubRelease {
+            tag_name: "v1.2.0".into(),
+            draft: false,
+            assets: vec![
+                asset("port-windows.zip.sha256"),
+                asset("port-linux.AppImage"),
+                asset("port-win64.zip"),
+                asset("Custom.7z"),
+            ],
+        },
+    ];
+    let mut catalog = parse(&sample(), false);
+    let item = &mut catalog.items[0];
+    let file = select(item, &releases, &RecompOs::Windows).unwrap();
+    assert_eq!(
+        (file.version.as_str(), file.asset_name.as_str()),
+        ("1.2.0", "port-win64.zip")
+    );
+    assert_eq!(
+        select(item, &releases, &RecompOs::Linux)
+            .unwrap()
+            .asset_name,
+        "port-linux.AppImage"
+    );
+    assert!(select(item, &releases, &RecompOs::Macos).is_none());
+    item.assets.insert("windows".into(), "custom.*".into());
+    assert_eq!(
+        select(item, &releases, &RecompOs::Windows)
+            .unwrap()
+            .asset_name,
+        "Custom.7z"
+    );
+    assert!(crate::is_catalog_object_id("ext_zelda"));
+    assert!(!crate::is_catalog_object_id("ext_") && !crate::is_catalog_object_id("123"));
+}

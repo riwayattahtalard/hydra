@@ -45,9 +45,11 @@ pub struct Ref {
 impl Ref {
     /// Digits for the object id, a safe slug.
     pub fn parse(object_id: &str, slug: &str) -> Option<Ref> {
-        let id_ok = !object_id.is_empty()
+        // Dev-OS fork: RecompLauncher catalog ports are `ext_<slug>`.
+        let id_ok = (!object_id.is_empty()
             && object_id.len() <= 20
-            && object_id.bytes().all(|b| b.is_ascii_digit());
+            && object_id.bytes().all(|b| b.is_ascii_digit()))
+            || object_id == format!("{}{slug}", hydra_recomp::OBJECT_ID_PREFIX);
         let slug_ok = !slug.is_empty()
             && slug.len() <= 100
             && slug.as_bytes()[0].is_ascii_alphanumeric()
@@ -793,6 +795,23 @@ fn fetch_release(api: &HydraApi, r: &Ref) -> Result<Release, InstallError> {
     })
 }
 
+/// Dev-OS fork: the release of a RecompLauncher catalog port (GitHub), in
+/// the shape the API's releases have.
+fn fetch_catalog_release(
+    client: &reqwest::blocking::Client,
+    r: &Ref,
+) -> Result<Release, InstallError> {
+    let found = hydra_recomp::catalog_release(client, &r.slug).map_err(InstallError)?;
+    Ok(Release {
+        details: json!({ "name": found.name, "iconUrl": found.icon_url }),
+        version: found.file.version,
+        asset_name: found.file.asset_name,
+        asset_url: found.file.asset_url,
+        asset_size: found.file.asset_size,
+        asset_sha256: None,
+    })
+}
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -1099,7 +1118,11 @@ pub fn install(ctx: &Ctx, r: &Ref, parent: Option<&str>) -> ActionResult {
         (|| -> Result<(), InstallError> {
             let dir = target_directory(ctx.db, r, parent, current.installed, ctx.downloads)?;
             install_dir = Some(dir.clone());
-            let mut release = fetch_release(ctx.api, r)?;
+            let mut release = if hydra_recomp::is_catalog_object_id(&r.object_id) {
+                fetch_catalog_release(ctx.client, r)?
+            } else {
+                fetch_release(ctx.api, r)?
+            };
             let dev_asset = dev_release_file();
             if let Some(local) = &dev_asset {
                 // the release as the API gives it, with this file's size and

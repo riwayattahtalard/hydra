@@ -14,5 +14,46 @@ pub mod filters;
 pub mod model;
 pub mod query;
 
+pub mod release;
 #[cfg(test)]
 mod tests;
+
+/// Object ids of catalog ports: `ext_<slug>`.
+pub const OBJECT_ID_PREFIX: &str = "ext_";
+
+pub fn is_catalog_object_id(object_id: &str) -> bool {
+    object_id
+        .strip_prefix(OBJECT_ID_PREFIX)
+        .is_some_and(|slug| !slug.is_empty())
+}
+
+/// Where the catalog is cached between runs.
+pub fn default_cache_dir() -> std::path::PathBuf {
+    dirs::cache_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("hydra")
+        .join("recomp-catalog")
+}
+
+/// A catalog port's install file, with its display name and icon.
+pub struct CatalogRelease {
+    pub file: release::ReleaseFile,
+    pub name: String,
+    pub icon_url: Option<String>,
+}
+
+/// The hook `hydra-emulators` calls for `ext_` ports. Blocking.
+pub fn catalog_release(
+    client: &reqwest::blocking::Client,
+    slug: &str,
+) -> Result<CatalogRelease, String> {
+    let catalog = fetch::load_catalog(client, &default_cache_dir(), false)?;
+    let item = catalog
+        .find(slug)
+        .ok_or("no_release_file: not in catalog")?;
+    Ok(CatalogRelease {
+        file: release::fetch(client, item)?,
+        name: item.name.clone(),
+        icon_url: item.icon_url.clone(),
+    })
+}

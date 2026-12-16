@@ -64,9 +64,10 @@ pub fn load_catalog(
     let meta: Option<CacheMeta> = read_json(&meta_file);
 
     if let (false, Some(raw), Some(meta)) = (force_refresh, &disk, &meta)
-        && now_secs().saturating_sub(meta.fetched_at) < CATALOG_TTL.as_secs() {
-            return Ok(parse(raw, false));
-        }
+        && now_secs().saturating_sub(meta.fetched_at) < CATALOG_TTL.as_secs()
+    {
+        return Ok(parse(raw, false));
+    }
 
     let primary = download(client, CATALOG_URL);
     let web = download(client, WEB_CATALOG_URL);

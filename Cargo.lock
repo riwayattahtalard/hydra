@@ -3841,6 +3841,7 @@ dependencies = [
  "hydra-core",
  "hydra-db",
  "hydra-launch",
+ "hydra-recomp",
  "hydra-safe-storage",
  "log",
  "md-5",
@@ -4072,6 +4073,7 @@ name = "hydra-recomp"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "dirs 7.0.0",
  "log",
  "regex",
  "reqwest",
