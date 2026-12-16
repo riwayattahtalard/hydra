@@ -992,23 +992,24 @@ impl GamePage {
                     .id("description-toggle")
                     .px(px(13.))
                     .py(px(7.))
-                    .rounded(px(4.))
+                    // Dev-OS fork (4.x): card surface, 10px corners
+                    .rounded(px(10.))
                     .border_1()
                     .border_color(theme::border())
-                    .bg(white(0.0))
+                    .bg(hex(theme::SURFACE_CARD))
                     .transitions(|t| {
                         t.bg(millis(200).with_easing(ease))
                             .border_color(millis(200).with_easing(ease))
                     })
                     .cursor_pointer()
                     .text_size(px(theme::BODY_SIZE))
-                    .text_color(hex(theme::BODY))
+                    .text_color(hex(theme::MUTED))
                     // button.game-details__description-toggle
                     .map(|d| {
                         let slot = crate::custom_theme::slot::DESCRIPTION_TOGGLE;
                         crate::custom_theme::apply::boxed(
                             crate::custom_theme::apply::text(
-                                crate::custom_theme::apply::surface(d, slot, 4.),
+                                crate::custom_theme::apply::surface(d, slot, 10.),
                                 slot,
                             ),
                             slot,
@@ -1017,7 +1018,8 @@ impl GamePage {
                     })
                     .hover(|s| {
                         crate::custom_theme::apply::hover(
-                            s.bg(white(0.1)).border_color(white(0.1)),
+                            s.bg(hex(theme::SURFACE_HOVER))
+                                .border_color(theme::cyan(0.42)),
                             crate::custom_theme::slot::DESCRIPTION_TOGGLE,
                         )
                     })

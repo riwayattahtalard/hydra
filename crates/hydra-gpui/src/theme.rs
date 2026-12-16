@@ -107,19 +107,35 @@ pub fn parts(c: Rgba) -> [f32; 4] {
     [c.red, c.green, c.blue, c.alpha]
 }
 
-pub const BACKGROUND: u32 = 0x121212;
-pub const DARK_BACKGROUND: u32 = 0x0d0d0d;
-pub const MUTED: u32 = 0xf0f1f7;
-pub const BODY: u32 = 0xd0d1d7;
+// Dev-OS fork: the 4.x navy and cyan palette (src/renderer/src/scss/globals.scss)
+pub const BACKGROUND: u32 = 0x0b1220;
+pub const DARK_BACKGROUND: u32 = 0x08101c;
+pub const MUTED: u32 = 0xf4f8fc;
+pub const BODY: u32 = 0xc2cde0;
 pub const TEXT_SELECTION: u32 = 0x3e62c099;
 pub const HIDDEN_CARET: u32 = 0x00000000;
-pub const SUBTLE: u32 = 0x8e919b;
+pub const SUBTLE: u32 = 0x8b97aa;
 pub const WARNING: u32 = 0xffc107;
-pub const BRAND_TEAL: u32 = 0x16b195;
+pub const BRAND_TEAL: u32 = 0x34f2e8;
 pub const ERROR: u32 = 0xe11d48;
 pub const DANGER: u32 = 0x801d1e;
 pub const SUCCESS: u32 = 0x1c9749;
-pub const BRAND_BLUE: u32 = 0x3e62c0;
+pub const BRAND_BLUE: u32 = 0x3b82f6;
+/// Dev-OS fork: 4.x surfaces and the cyan accent.
+pub const SURFACE_CARD: u32 = 0x0f1829;
+pub const SURFACE_ELEVATED: u32 = 0x141f33;
+pub const SURFACE_HOVER: u32 = 0x1b2842;
+pub const ACCENT_CYAN: u32 = 0x34f2e8;
+
+/// rgba(52, 242, 232, a): the cyan border and glow.
+pub fn cyan(alpha: f32) -> Rgba {
+    rgba8(52, 242, 232, alpha)
+}
+
+/// rgba(4, 9, 18, a): the navy shadows.
+pub fn navy_shadow(alpha: f32) -> Rgba {
+    rgba8(4, 9, 18, alpha)
+}
 pub const DISABLED_OPACITY: f32 = 0.5;
 pub const ACTIVE_OPACITY: f32 = 0.7;
 

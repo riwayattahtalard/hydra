@@ -236,7 +236,7 @@ pub struct LibraryPage {
     /// The toolbar menus' keyboard (`library/menu_keys.rs`).
     menu_nav: menu_keys::MenuNav,
     thumb_drag: Option<(f32, f32)>,
-    categories: [Tween; 3],
+    categories: [Tween; 4],
 
     last_grid: Option<Grid>,
     covers_logged: bool,
@@ -373,6 +373,7 @@ impl LibraryPage {
             categories: [
                 cat(Category::All),
                 cat(Category::Pc),
+                cat(Category::Recompilations),
                 cat(Category::Classics),
             ],
             last_grid: None,
@@ -855,9 +856,14 @@ impl LibraryPage {
         if !category.shows_sources() {
             self.filters.sources.clear();
         }
-        for (i, c) in [Category::All, Category::Pc, Category::Classics]
-            .iter()
-            .enumerate()
+        for (i, c) in [
+            Category::All,
+            Category::Pc,
+            Category::Recompilations,
+            Category::Classics,
+        ]
+        .iter()
+        .enumerate()
         {
             self.categories[i].set(if *c == category { 1.0 } else { 0.0 }, now);
         }
@@ -1135,6 +1141,7 @@ impl LibraryPage {
             self.categories[0].value(now),
             self.categories[1].value(now),
             self.categories[2].value(now),
+            self.categories[3].value(now),
         ];
         if self.categories.iter().any(|c| c.running(now)) {
             self.needs_frame = true;
@@ -1166,13 +1173,23 @@ impl LibraryPage {
                 t[1],
                 cx,
             ))
+            // Dev-OS fork: the 4.x Recompilations category
             .child(option(
                 2,
+                "cat-recomp",
+                "cpu-16",
+                "Recompilations".into(),
+                Category::Recompilations,
+                t[2],
+                cx,
+            ))
+            .child(option(
+                3,
                 "cat-classics",
                 "classics",
                 tr("library.category_classics"),
                 Category::Classics,
-                t[2],
+                t[3],
                 cx,
             ));
         let _ = category;
@@ -1187,11 +1204,16 @@ impl LibraryPage {
                 .id(id)
                 .h(px(40.))
                 .px(px(12.))
-                .rounded(px(8.))
+                // Dev-OS fork (4.x): card surface, cyan when open
+                .rounded(px(10.))
                 .border_1()
-                .border_color(if open { hex(0xdadbe1) } else { theme::border() })
-                .when(!open, |d| d.hover(|s| s.border_color(white(0.5))))
-                .bg(hex(theme::BACKGROUND))
+                .border_color(if open {
+                    hex(theme::ACCENT_CYAN)
+                } else {
+                    theme::border()
+                })
+                .when(!open, |d| d.hover(|s| s.border_color(white(0.25))))
+                .bg(hex(theme::SURFACE_CARD))
                 .cursor_pointer()
                 .flex()
                 .items_center()

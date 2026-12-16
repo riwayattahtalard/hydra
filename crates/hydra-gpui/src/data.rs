@@ -224,7 +224,11 @@ fn filter_rc(
         .iter()
         .filter(|p| match category {
             Category::Pc => !classics(p),
-            Category::Classics => classics(p),
+            Category::Classics => {
+                classics(p) && !p.members.iter().any(hydra_core::library::is_recompilation)
+            }
+            // Dev-OS fork: the 4.x Recompilations category
+            Category::Recompilations => p.members.iter().any(hydra_core::library::is_recompilation),
             Category::All => true,
         })
         .filter(|p| {

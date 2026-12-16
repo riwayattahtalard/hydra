@@ -1099,6 +1099,8 @@ fn achievement_rate(a: &LibraryGame, b: &LibraryGame) -> Ordering {
 pub enum Category {
     All,
     Pc,
+    /// Dev-OS fork: PC ports (recompilations), as in 4.x.
+    Recompilations,
     Classics,
 }
 
@@ -1107,6 +1109,7 @@ impl Category {
         match value {
             "pc" | "steam_library" => Category::Pc,
             "classics" => Category::Classics,
+            "recompilations" => Category::Recompilations,
             _ => Category::All,
         }
     }
@@ -1116,6 +1119,7 @@ impl Category {
             Self::All => "all",
             Self::Pc => "pc",
             Self::Classics => "classics",
+            Self::Recompilations => "recompilations",
         }
     }
 
@@ -1125,6 +1129,17 @@ impl Category {
     pub fn shows_platforms(self) -> bool {
         matches!(self, Category::All | Category::Classics)
     }
+}
+
+/// Dev-OS fork: a catalog port (`ext_…`) or a game with a recompilation disc.
+pub fn is_recompilation(game: &LibraryGame) -> bool {
+    game.object_id().starts_with("ext_")
+        || game.str("platform") == Some("PC Recompilation")
+        || game
+            .0
+            .get("discs")
+            .and_then(Value::as_array)
+            .is_some_and(|discs| discs.iter().any(|d| d.get("recompilationSlug").is_some()))
 }
 
 /// Where the game came from: an Epic or Steam import, else Hydra.
@@ -1151,7 +1166,8 @@ pub fn filter_games<'a>(
         .iter()
         .filter(|p| match category {
             Category::Pc => !classics(p),
-            Category::Classics => classics(p),
+            Category::Classics => classics(p) && !p.members.iter().any(is_recompilation),
+            Category::Recompilations => p.members.iter().any(is_recompilation),
             Category::All => true,
         })
         .collect();

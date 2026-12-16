@@ -24,7 +24,7 @@ use crate::assets::icon;
 use crate::data::{ArtMode, CardInfo};
 use crate::gradients::{GradientCache, paint_vertical};
 use crate::images::Art;
-use crate::theme::{self, black, hex, rgba8, white};
+use crate::theme::{self, black, cyan, hex, navy_shadow, rgba8, white};
 
 pub struct CardArt<'a> {
     pub mode: ArtMode,
@@ -359,8 +359,9 @@ pub fn card(
         let r = {
             use crate::custom_theme::{apply, slot, with_style};
             let of = |s: &str| {
-                with_style(s, hydra_theme::State::Normal, |st| apply::corners(st, 4.))
-                    .unwrap_or(radii(4.))
+                // Dev-OS fork: 4.x rounds the cards at 10px
+                with_style(s, hydra_theme::State::Normal, |st| apply::corners(st, 10.))
+                    .unwrap_or(radii(10.))
             };
             let (a, b) = (of(slot::LIBRARY_CARD), of(slot::LIBRARY_CARD_IMAGE));
             // a drag overlay's rounder clip (overflow: hidden at its radius)
@@ -388,14 +389,19 @@ pub fn card(
                 bounds
             },
             move |_, bounds, window, _| {
-                // box-shadow: 0 8px 10px -2px rgba(0, 0, 0, 0.5)
+                // Dev-OS fork (4.x): 0 10px 24px -4px navy, and on hover
+                // a cyan glow (0 0 18px rgba(52, 242, 232, .16))
+                let hover = ((s - 1.0) / 0.02).clamp(0.0, 1.0);
                 window.paint_drop_shadows(
                     bounds,
                     r,
                     0.0,
-                    &[BoxShadow::new(px(0.), px(8.), black(0.5))
-                        .blur_radius(px(10.))
-                        .spread_radius(px(-2.))],
+                    &[
+                        BoxShadow::new(px(0.), px(10. + 4. * hover), navy_shadow(0.65))
+                            .blur_radius(px(24.))
+                            .spread_radius(px(-4.)),
+                        BoxShadow::new(px(0.), px(0.), cyan(0.16 * hover)).blur_radius(px(18.)),
+                    ],
                 );
                 paint.paint(window, bounds, r, false);
             },
@@ -799,17 +805,30 @@ pub fn card(
         .map(|d| crate::components::grow::scaled(d, s))
         // button.library-game-card__wrapper
         .map(|d| {
-            crate::custom_theme::apply::surface(d, crate::custom_theme::slot::LIBRARY_CARD, 4.)
+            crate::custom_theme::apply::surface(d, crate::custom_theme::slot::LIBRARY_CARD, 10.)
         })
         .child(media)
         .children(gray)
         // div.library-game-card__overlay over the cover
         .children(crate::custom_theme::apply::overlay(
             crate::custom_theme::slot::LIBRARY_CARD_OVERLAY,
-            4.,
+            10.,
         ))
         .children(no_art_icon)
         .child(sheen)
+        // Dev-OS fork (4.x): a 1px border, cyan on hover
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(px(10.))
+                .border_1()
+                .border_color(crate::theme::mix(
+                    crate::theme::white(0.08),
+                    cyan(0.42),
+                    ((s - 1.0) / 0.02).clamp(0.0, 1.0),
+                )),
+        )
         .child(top_left)
         .child(top_right)
         .children(achievements)
