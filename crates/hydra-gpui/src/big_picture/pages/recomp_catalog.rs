@@ -57,6 +57,8 @@ struct State {
     images: HashMap<String, Option<Arc<gpui::RenderImage>>>,
     scroll: ScrollHandle,
     initialized: bool,
+    /// The last focused port, shown in the side panel.
+    selected: Option<String>,
 }
 
 thread_local! {
@@ -215,7 +217,6 @@ fn pack_rows(item_row: &ResultItem, index: usize) -> Vec<AnyElement> {
                 .wrap(
                     div()
                         .id(gpui::ElementId::Name(id.into()))
-                        .ml(px(theme::spacing(10.)))
                         .px(px(theme::spacing(3.)))
                         .py(px(theme::spacing(2.)))
                         .rounded(px(theme::spacing(2.)))
@@ -358,42 +359,34 @@ const SORTS: [SortBy; 5] = [
     SortBy::Name,
 ];
 
-fn row(item_row: &ResultItem, index: usize, now: chrono::DateTime<chrono::Utc>) -> AnyElement {
+fn action_label(item_row: &ResultItem) -> &'static str {
     let item = &item_row.item;
-    let id = format!("recomp-row-{}", item.slug);
-    let focused = nav::is_focus_visible(&id);
     let busy = with_state(|s| s.busy.get(&item.slug).cloned());
-    let cover = item
-        .cover_url
-        .as_ref()
-        .or(item.icon_url.as_ref())
-        .and_then(|url| with_state(|s| s.images.get(url).cloned().flatten()));
-    let action = match (&busy, item_row.installed) {
+    match (&busy, item_row.installed) {
         (Some(Busy::Installing), _) => t("Installing…", "Installation…"),
         (_, true) if item_row.update_available => t("A: Update", "A : Mettre à jour"),
         (_, true) => t("A: Play", "A : Jouer"),
         _ if item.status == Some(RecompStatus::Soon) => t("Coming soon", "Bientôt"),
         _ => t("A: Install", "A : Installer"),
-    };
-    let mut badges: Vec<String> = Vec::new();
-    if is_recently_added(&item.added_at, now) {
-        badges.push(t("New", "Nouveau").into());
     }
-    if item_row.update_available {
-        badges.push(t("Update", "Mise à jour").into());
+}
+
+fn cover_of(item_row: &ResultItem) -> Option<Arc<gpui::RenderImage>> {
+    let item = &item_row.item;
+    item.cover_url
+        .as_ref()
+        .or(item.icon_url.as_ref())
+        .and_then(|url| with_state(|s| s.images.get(url).cloned().flatten()))
+}
+
+/// One cover of the grid: focus shows it in the panel, A acts on it.
+fn tile(item_row: &ResultItem, index: usize) -> AnyElement {
+    let item = &item_row.item;
+    let id = format!("recomp-row-{}", item.slug);
+    let focused = nav::is_focus_visible(&id);
+    if focused {
+        with_state(|s| s.selected = Some(item.slug.clone()));
     }
-    if !item.games.is_empty() {
-        badges.push(format!("Pack · {}", item.games.len()));
-    }
-    let subtitle = [
-        item.origin_name.clone(),
-        Some(format!("v{}", item.version)),
-        item.genre.clone(),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join(" · ");
     let press_row = item_row.clone();
     let press = Handler::new(move |_, cx| install(&press_row, cx));
     FocusItem::new(id.clone())
@@ -403,82 +396,147 @@ fn row(item_row: &ResultItem, index: usize, now: chrono::DateTime<chrono::Utc>) 
         .wrap(
             div()
                 .id(gpui::ElementId::Name(id.into()))
+                .w(px(170.))
                 .flex()
-                .items_center()
-                .gap(px(theme::spacing(4.)))
-                .p(px(theme::spacing(3.)))
-                .rounded(px(theme::spacing(2.)))
-                .border_2()
-                .border_color(if focused {
-                    theme::text()
-                } else {
-                    theme::black(0.)
-                })
-                .bg(theme::secondary_border())
+                .flex_col()
+                .gap(px(8.))
                 .child(
                     div()
-                        .flex_none()
-                        .w(px(72.))
-                        .h(px(96.))
-                        .rounded(px(6.))
+                        .w(px(170.))
+                        .h(px(226.))
+                        .rounded(px(16.))
                         .overflow_hidden()
-                        .bg(theme::background())
-                        .when_some(cover, |d, image| {
-                            d.child(crate::components::cover::cover_rounded(image, 6.))
+                        .bg(theme::secondary_border())
+                        .border_3()
+                        .border_color(if focused {
+                            theme::text()
+                        } else {
+                            theme::black(0.)
+                        })
+                        .when_some(cover_of(item_row), |d, image| {
+                            d.child(crate::components::cover::cover_rounded(image, 13.))
                         }),
                 )
                 .child(
                     div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(4.))
-                        .child(
-                            div()
-                                .text_size(px(20.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(theme::text())
-                                .truncate()
-                                .child(item.name.clone()),
-                        )
-                        .child(
-                            div()
-                                .text_color(theme::text_secondary())
-                                .truncate()
-                                .child(subtitle),
-                        )
-                        .when(!badges.is_empty(), |d| {
-                            d.child(
-                                div()
-                                    .text_color(theme::primary())
-                                    .child(badges.join("  ·  ")),
-                            )
-                        })
-                        .when_some(
-                            match busy {
-                                Some(Busy::Failed(reason)) => Some(reason),
-                                _ => None,
-                            },
-                            |d, reason| {
-                                d.child(
-                                    div()
-                                        .text_color(gpui::rgb(0xe11d48))
-                                        .child(format!("{} : {reason}", t("Failed", "Échec"))),
-                                )
-                            },
-                        ),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .text_color(if focused {
+                        .text_color(if item_row.installed {
+                            theme::primary()
+                        } else if focused {
                             theme::text()
                         } else {
                             theme::text_secondary()
                         })
-                        .child(action),
+                        .truncate()
+                        .child(item.name.clone()),
                 ),
+        )
+        .into_any_element()
+}
+
+/// The side panel: the selected port's cover, details and action.
+fn panel(item_row: &ResultItem, index: usize, now: chrono::DateTime<chrono::Utc>) -> AnyElement {
+    let item = &item_row.item;
+    let busy = with_state(|s| s.busy.get(&item.slug).cloned());
+    let mut badges: Vec<String> = Vec::new();
+    if let Some(origin) = &item.origin_name {
+        badges.push(origin.clone());
+    }
+    if is_recently_added(&item.added_at, now) {
+        badges.push(t("New", "Nouveau").into());
+    }
+    if item_row.update_available {
+        badges.push(t("Update", "Mise à jour").into());
+    }
+    if item_row.installed {
+        badges.push(t("Installed", "Installé").into());
+    }
+    if !item.games.is_empty() {
+        badges.push(format!("Pack · {}", item.games.len()));
+    }
+    let subtitle = [
+        Some(item.author.clone()),
+        Some(format!("v{}", item.version)),
+        item.genre.clone(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ");
+    div()
+        .flex_none()
+        .w(px(420.))
+        .flex()
+        .flex_col()
+        .gap(px(theme::spacing(3.)))
+        .p(px(theme::spacing(4.)))
+        .rounded(px(22.))
+        .bg(theme::surface())
+        .child(
+            div()
+                .w_full()
+                .h(px(300.))
+                .rounded(px(16.))
+                .overflow_hidden()
+                .bg(theme::secondary_border())
+                .when_some(cover_of(item_row), |d, image| {
+                    d.child(crate::components::cover::cover_rounded(image, 16.))
+                }),
+        )
+        .child(
+            div()
+                .text_size(px(26.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(theme::text())
+                .child(item.name.clone()),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(6.))
+                .children(badges.into_iter().map(|b| {
+                    div()
+                        .px(px(10.))
+                        .py(px(3.))
+                        .rounded_full()
+                        .bg(theme::secondary_border())
+                        .text_size(px(14.))
+                        .text_color(theme::text())
+                        .child(b)
+                })),
+        )
+        .child(div().text_color(theme::text_secondary()).child(subtitle))
+        .when_some(item.blurb.clone(), |d, blurb| {
+            d.child(
+                div()
+                    .text_color(theme::text_secondary())
+                    .line_clamp(6)
+                    .child(blurb),
+            )
+        })
+        .child(
+            div()
+                .px(px(16.))
+                .py(px(10.))
+                .rounded_full()
+                .bg(theme::primary())
+                .text_color(gpui::rgb(0x121316))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(action_label(item_row)),
+        )
+        .children(pack_rows(item_row, index))
+        .when_some(
+            match busy {
+                Some(Busy::Failed(reason)) => Some(reason),
+                _ => None,
+            },
+            |d, reason| {
+                d.child(
+                    div()
+                        .text_color(gpui::rgb(0xe11d48))
+                        .child(format!("{} : {reason}", t("Failed", "Échec"))),
+                )
+            },
         )
         .into_any_element()
 }
@@ -674,7 +732,7 @@ pub fn render(_window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement 
                 .into_any_element()
         });
 
-        let list = Group::vertical(LIST_REGION).scope(|| {
+        let list = Group::grid(LIST_REGION).scope(|| {
             let mut column = div()
                 .flex()
                 .flex_col()
@@ -703,10 +761,49 @@ pub fn render(_window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement 
                             })
                             .collect(),
                     );
+                    // grouped by console, in the catalog's order
+                    let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
                     for (i, r) in f.items.iter().enumerate() {
-                        column = column.child(row(r, i, now));
-                        column = column.children(pack_rows(r, i));
+                        let name = r.item.origin_name.clone().unwrap_or_else(|| "PC".into());
+                        match groups.iter_mut().find(|(g, _)| *g == name) {
+                            Some((_, v)) => v.push(i),
+                            None => groups.push((name, vec![i])),
+                        }
                     }
+                    let mut grid = div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(theme::spacing(4.)));
+                    for (name, idx) in groups {
+                        grid = grid
+                            .child(
+                                div()
+                                    .text_size(px(20.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(theme::text())
+                                    .child(format!("{name} ({})", idx.len())),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .gap(px(theme::spacing(3.)))
+                                    .children(idx.into_iter().map(|i| tile(&f.items[i], i))),
+                            );
+                    }
+                    let selected = with_state(|s| s.selected.clone())
+                        .and_then(|slug| f.items.iter().position(|r| r.item.slug == slug))
+                        .unwrap_or(0);
+                    column = column.child(
+                        div()
+                            .flex()
+                            .items_start()
+                            .gap(px(theme::spacing(5.)))
+                            .child(grid)
+                            .child(panel(&f.items[selected], selected, now)),
+                    );
                     if f.items.len() < f.total && !new_only {
                         column = column.child(pill(
                             "recomp-bp-more".into(),

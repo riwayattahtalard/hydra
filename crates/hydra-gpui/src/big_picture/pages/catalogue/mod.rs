@@ -12,6 +12,7 @@ mod data;
 mod filters_modal;
 mod geometry;
 mod header;
+mod side_panel; // Dev-OS fork
 
 use std::collections::HashMap;
 
@@ -475,7 +476,14 @@ impl CataloguePage {
 
         // the content area (the window less the sidebar spacer), padded 64px on
         // the sides
-        let page_w = (vw - 88.).max(1.);
+        // Dev-OS fork: room for the side panel on wide screens
+        let with_panel = vw >= side_panel::MIN_VIEWPORT;
+        let panel_room = if with_panel {
+            side_panel::WIDTH + side_panel::GAP
+        } else {
+            0.
+        };
+        let page_w = (vw - 88. - panel_room).max(1.);
         let inner_w = (page_w - 2. * theme::spacing(16.)).max(1.);
         let columns = if vw >= 1440. {
             4
@@ -543,6 +551,9 @@ impl CataloguePage {
         self.render_filters_modal(window, cx);
         crate::big_picture::pages::library::art::end_frame(window);
 
+        let panel = with_panel
+            .then(|| side_panel::render(&self.search.edges, card_focus_id))
+            .flatten();
         let wheel_this = self.this.clone();
         let down_this = self.this.clone();
         // the page, its top pulled up by the header's height; the scroll box
@@ -583,6 +594,16 @@ impl CataloguePage {
                             ),
                     ),
             )
+            // Dev-OS fork: the focused game's panel, beside the grid
+            .when_some(panel, |d, panel| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top(px(theme::spacing(8.)))
+                        .right(px(side_panel::GAP))
+                        .child(panel),
+                )
+            })
             .into_any_element()
     }
 
