@@ -965,6 +965,8 @@ impl SettingsPage {
                 cx,
             )))
             .child(group(t("screenshots_folder_group")).child(folder_row))
+            // Dev-OS fork: the ROG Ally M1/M2 back buttons
+            .child(group("ROG Ally M1/M2".into()).child(self.ally_back_buttons_section(cx)))
             .into_any_element()
     }
 }

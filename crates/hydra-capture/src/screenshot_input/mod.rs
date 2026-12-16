@@ -1,5 +1,7 @@
 #![cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(dead_code))]
 
+// Dev-OS fork: the ROG Ally M1/M2 back buttons
+pub mod ally_back_buttons;
 mod binding;
 #[cfg(target_os = "linux")]
 mod linux;
@@ -30,6 +32,12 @@ pub struct ScreenshotInputConfig {
     pub gamepad_enabled: bool,
     pub gamepad_buttons: Vec<String>,
     pub overlay_toggle: bool,
+    /// Dev-OS fork: listen to the ROG Ally M1/M2 back buttons (Windows).
+    pub back_buttons_enabled: bool,
+    /// The Windows scan code each button was remapped to in Armoury Crate;
+    /// `None`: it still sends the ASUS report.
+    pub back_button_m1_scan_code: Option<u16>,
+    pub back_button_m2_scan_code: Option<u16>,
 }
 
 pub struct ScreenshotInputEvent {
@@ -261,6 +269,8 @@ impl Context {
 pub struct StartOptions {
     pub keyboard: bool,
     pub gamepad: bool,
+    pub back_buttons: bool,
+    pub back_button_keys: ally_back_buttons::KeyMap,
 }
 
 struct ParsedConfig {
@@ -288,7 +298,15 @@ fn parse_config(config: &ScreenshotInputConfig) -> ParsedConfig {
             overlay_hotkey,
             gamepad_mask,
         },
-        options: StartOptions { keyboard, gamepad },
+        options: StartOptions {
+            keyboard,
+            gamepad,
+            back_buttons: config.back_buttons_enabled,
+            back_button_keys: ally_back_buttons::KeyMap {
+                m1: config.back_button_m1_scan_code.filter(|c| *c != 0),
+                m2: config.back_button_m2_scan_code.filter(|c| *c != 0),
+            },
+        },
         keyboard_error: hotkey.is_none().then_some("unsupported-key"),
         gamepad_error: (config.gamepad_enabled && gamepad_mask == 0).then_some("invalid-combo"),
     }
@@ -382,4 +400,16 @@ pub fn stop_screenshot_input() {
 pub fn probe_screenshot_input(config: ScreenshotInputConfig) -> ScreenshotInputNativeStatus {
     let parsed = parse_config(&config);
     to_native_status(platform::probe(parsed.options), &parsed)
+}
+
+/// Dev-OS fork: true when the ROG Ally M1/M2 back buttons can be read here.
+pub fn has_ally_back_buttons() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        windows::has_ally_back_buttons()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
 }

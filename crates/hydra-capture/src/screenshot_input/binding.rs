@@ -2,6 +2,11 @@
 pub enum TriggerSource {
     Keyboard,
     Gamepad,
+    // Dev-OS fork: the ROG Ally M1/M2 back buttons
+    BackButtonM1Short,
+    BackButtonM1Long,
+    BackButtonM2Short,
+    BackButtonM2Long,
 }
 
 impl TriggerSource {
@@ -9,6 +14,10 @@ impl TriggerSource {
         match self {
             TriggerSource::Keyboard => "keyboard",
             TriggerSource::Gamepad => "gamepad",
+            TriggerSource::BackButtonM1Short => "back-button-m1-short",
+            TriggerSource::BackButtonM1Long => "back-button-m1-long",
+            TriggerSource::BackButtonM2Short => "back-button-m2-short",
+            TriggerSource::BackButtonM2Long => "back-button-m2-long",
         }
     }
 }

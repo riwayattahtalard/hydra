@@ -66,6 +66,8 @@ struct Settings {
     hotkey: Hotkey,
     gamepad_enabled: bool,
     gamepad_combo: Vec<String>,
+    /// Dev-OS fork: the ROG Ally M1/M2 back buttons.
+    ally: super::ally::AllyConfig,
 }
 
 /// The settings from the user preferences.
@@ -76,6 +78,7 @@ fn settings_from(prefs: &Map<String, Value>) -> Settings {
         hotkey: resolved.hotkey,
         gamepad_enabled: resolved.gamepad_enabled,
         gamepad_combo: resolved.gamepad_combo,
+        ally: super::ally::AllyConfig::from_prefs(prefs),
     }
 }
 
@@ -89,6 +92,9 @@ fn native_config(settings: &Settings) -> ScreenshotInputConfig {
         gamepad_enabled: settings.gamepad_enabled,
         gamepad_buttons: settings.gamepad_combo.clone(),
         overlay_toggle: true,
+        back_buttons_enabled: settings.ally.enabled,
+        back_button_m1_scan_code: settings.ally.m1.scan_code(),
+        back_button_m2_scan_code: settings.ally.m2.scan_code(),
     }
 }
 
@@ -395,8 +401,21 @@ fn overlay_requested() -> bool {
 fn should_listen(state: &State) -> bool {
     state.initialized
         && !state.shutting_down
-        && state.games_running
-        && ((state.feature_enabled && state.settings.enabled) || overlay_requested())
+        && ((state.games_running
+            && ((state.feature_enabled && state.settings.enabled) || overlay_requested()))
+            // Dev-OS fork: M1/M2 also open Hydra or Big Picture outside games
+            || (state.settings.ally.enabled && ally_present()))
+}
+
+/// Dev-OS fork: the ROG Ally back-button collection, checked until found.
+fn ally_present() -> bool {
+    static FOUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if FOUND.load(std::sync::atomic::Ordering::Relaxed) {
+        return true;
+    }
+    let found = native::has_ally_back_buttons();
+    FOUND.store(found, std::sync::atomic::Ordering::Relaxed);
+    found
 }
 
 /// reconcile
@@ -688,6 +707,11 @@ fn handle_native_event(generation: u64, event: ScreenshotInputEvent) {
         if event.kind == "overlay-toggle" {
             return Some(Dispatch::ToggleOverlay);
         }
+        // Dev-OS fork: an M1/M2 press runs its action
+        if let Some(action) = super::ally::action_for(&event.source, &state.settings.ally) {
+            log::info!("[ally] {} -> {action:?}", event.source);
+            return Some(Dispatch::Ally(action));
+        }
         match event.source.as_str() {
             "keyboard" => Some(Dispatch::Trigger(TriggerSource::Keyboard)),
             "gamepad" => Some(Dispatch::Trigger(TriggerSource::Gamepad)),
@@ -700,12 +724,16 @@ fn handle_native_event(generation: u64, event: ScreenshotInputEvent) {
         }
         Some(Dispatch::ToggleOverlay) => crate::game_overlay::toggle(),
         Some(Dispatch::Preview(preview)) => crate::game_overlay::request_preview(preview),
+        Some(Dispatch::Ally(action)) => {
+            crate::ui_thread::invoke(move |cx| super::ally::run(action, cx))
+        }
         _ => {}
     }
 }
 
 enum Dispatch {
     Trigger(TriggerSource),
+    Ally(super::ally::Action),
     ToggleOverlay,
     Preview(native::OverlayPreview),
 }

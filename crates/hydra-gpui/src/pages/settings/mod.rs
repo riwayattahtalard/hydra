@@ -2,6 +2,8 @@
 //! category list (220..320px, dark) and the scrolling panel.
 
 pub(crate) mod account;
+// Dev-OS fork: the ROG Ally M1/M2 settings
+mod ally_back_buttons;
 mod appearance;
 pub(crate) mod compat;
 mod debrid;

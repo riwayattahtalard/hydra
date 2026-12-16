@@ -22,6 +22,8 @@
 // caller.
 #![allow(dead_code, unused_imports)]
 
+// Dev-OS fork: the ROG Ally M1/M2 back buttons
+pub mod ally;
 mod capture;
 mod feature;
 pub(crate) mod feedback;

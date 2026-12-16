@@ -3,6 +3,9 @@ use super::binding::{
     Backend, ComboMatcher, HotkeyMatcher, Modifiers, TriggerSource, WindowsShiftTracker,
 };
 use super::{BackendResult, Context, PlatformStatus, StartOptions};
+// Dev-OS fork: the ROG Ally M1/M2 back buttons
+mod ally;
+pub use ally::has_ally_back_buttons;
 use std::ffi::c_void;
 use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
@@ -70,6 +73,7 @@ struct RawInputThread {
 pub struct Runtime {
     keyboard: Option<RawInputThread>,
     gamepad: Option<JoinHandle<()>>,
+    back_buttons: Option<RawInputThread>,
 }
 
 impl Runtime {
@@ -81,6 +85,10 @@ impl Runtime {
         if let Some(gamepad) = self.gamepad {
             gamepad.thread().unpark();
             let _ = gamepad.join();
+        }
+        if let Some(back_buttons) = self.back_buttons {
+            back_buttons.control.cancel();
+            let _ = back_buttons.handle.join();
         }
     }
 }
@@ -106,9 +114,15 @@ pub fn start(context: Arc<Context>, options: StartOptions) -> (Runtime, Platform
     let mut runtime = Runtime {
         keyboard: None,
         gamepad: None,
+        back_buttons: None,
     };
 
-    if options.keyboard {
+    // Dev-OS fork: Raw Input keyboard delivery goes to one window per
+    // process, so when the back buttons are remapped to keys their thread
+    // also serves the hotkey.
+    let shared_keyboard = options.back_buttons && options.back_button_keys.has_keys();
+
+    if options.keyboard && !shared_keyboard {
         let (ready, receiver) = mpsc::sync_channel(1);
         let control = Arc::new(RawInputControl::default());
         let thread_control = control.clone();
@@ -141,6 +155,17 @@ pub fn start(context: Arc<Context>, options: StartOptions) -> (Runtime, Platform
         {
             Ok(handle) => runtime.gamepad = Some(handle),
             Err(_) => status.gamepad = BackendResult::unavailable("thread-failed"),
+        }
+    }
+
+    if options.back_buttons {
+        runtime.back_buttons = ally::start_back_buttons(
+            &context,
+            options.back_button_keys,
+            options.keyboard && shared_keyboard,
+        );
+        if options.keyboard && shared_keyboard && runtime.back_buttons.is_none() {
+            status.keyboard = BackendResult::unavailable("raw-input-failed");
         }
     }
 
