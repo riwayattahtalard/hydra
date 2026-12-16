@@ -57,7 +57,7 @@ pub fn chip(
         .pl(px(8.))
         .pr(px(4.))
         .py(px(4.))
-        .rounded(px(8.))
+        .rounded_full() // Dev-OS fork: pill chips
         .border_1()
         .border_color(border)
         .bg(bg)
@@ -181,7 +181,7 @@ fn mode_toggle(page: &CataloguePage, cx: &mut Context<CataloguePage>) -> AnyElem
                 .justify_center()
                 .gap(px(8.))
                 .px(px(12.))
-                .rounded(px(6.))
+                .rounded_full()
                 .border_1()
                 .border_color(if active { theme::border() } else { white(0.0) })
                 .bg(if active { white(0.04) } else { white(0.0) })
@@ -238,7 +238,7 @@ fn mode_toggle(page: &CataloguePage, cx: &mut Context<CataloguePage>) -> AnyElem
         .bg(hex(theme::DARK_BACKGROUND))
         .border_1()
         .border_color(white(0.06))
-        .rounded(px(8.))
+        .rounded_full()
         // div.catalogue-mode-toggle
         .map(|d| {
             let slot = crate::custom_theme::slot::CATALOGUE_MODE_TOGGLE;
@@ -300,8 +300,8 @@ fn section_card(
         .py(px(20.))
         // the card's 12px corners inside its 1px border: GPUI clips the
         // card to a rectangle, so the hover fill needs its own corners
-        .rounded_t(px(11.))
-        .when(open_t <= 0.0, |d| d.rounded_b(px(11.)))
+        .rounded_t(px(15.))
+        .when(open_t <= 0.0, |d| d.rounded_b(px(15.)))
         .bg(hex(theme::BACKGROUND))
         // a themed .filter-section shows through its header
         .when(
@@ -396,7 +396,7 @@ fn section_card(
                         .min_w(px(24.))
                         .px(px(8.))
                         .py(px(4.))
-                        .rounded(px(6.))
+                        .rounded_full()
                         .bg(white(0.1))
                         .text_color(white(0.7))
                         .text_size(px(theme::SMALL_SIZE))
@@ -467,7 +467,7 @@ fn section_card(
     div()
         .relative()
         .w_full()
-        .rounded(px(12.))
+        .rounded(px(16.)) // Dev-OS fork
         .border_1()
         .border_color(white(0.05))
         .bg(hex(theme::BACKGROUND))
@@ -972,7 +972,7 @@ fn filter_section(
             .gap(px(4.))
             .p(px(4.))
             .mb(px(12.))
-            .rounded(px(8.))
+            .rounded_full()
             .bg(white(0.04))
             .children(groups.iter().map(|(label, value)| {
                 let active = active_group.as_deref() == Some(*value);
@@ -991,7 +991,7 @@ fn filter_section(
                     .gap(px(4.))
                     .px(px(12.))
                     .py(px(8.))
-                    .rounded(px(6.))
+                    .rounded_full()
                     .text_size(px(theme::SMALL_SIZE))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(hex(if active { theme::BODY } else { theme::MUTED }))

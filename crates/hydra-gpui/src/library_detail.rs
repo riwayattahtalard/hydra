@@ -78,10 +78,40 @@ pub struct LibraryDetail {
     hltb: HashMap<String, Option<Vec<crate::game::data::Hltb>>>,
     list_scroll: gpui::ScrollHandle,
     sheet_scroll: gpui::ScrollHandle,
+    /// Steam's details (genres, studios, trailer) by game.
+    details: HashMap<String, Option<Arc<hydra_store::steam::AppDetails>>>,
+    /// The selected game's trailer, and the one to free on the next draw.
+    player: Option<crate::game::media::Player>,
+    retired: Vec<crate::game::media::Player>,
+    /// The last draw: the trailer pauses once the view stops drawing.
+    drawn_at: std::rc::Rc<std::cell::Cell<std::time::Instant>>,
+    _watch: gpui::Task<()>,
 }
 
 impl LibraryDetail {
-    pub fn new(_cx: &mut Context<Self>) -> Self {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let drawn_at = std::rc::Rc::new(std::cell::Cell::new(std::time::Instant::now()));
+        // the page left or the grid back: pause the trailer
+        let watch = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(400))
+                    .await;
+                let alive = this.update(cx, |view, _| {
+                    let idle =
+                        view.drawn_at.get().elapsed() > std::time::Duration::from_millis(400);
+                    if idle
+                        && let Some(player) = view.player.as_mut()
+                        && player.playing
+                    {
+                        player.pause();
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        });
         Self {
             games: Vec::new(),
             selected: None,
@@ -90,6 +120,11 @@ impl LibraryDetail {
             hltb: HashMap::new(),
             list_scroll: gpui::ScrollHandle::new(),
             sheet_scroll: gpui::ScrollHandle::new(),
+            details: HashMap::new(),
+            player: None,
+            retired: Vec::new(),
+            drawn_at: drawn_at.clone(),
+            _watch: watch,
         }
     }
 
@@ -146,6 +181,155 @@ impl LibraryDetail {
         url.and_then(|u| self.images.get(u).cloned().flatten())
     }
 
+    /// Steam's details of a Steam game, then its trailer.
+    fn request_details(&mut self, game: &LibraryGame, cx: &mut Context<Self>) {
+        if let Some(old) = self.player.take() {
+            self.retired.push(old);
+        }
+        let key = game.identity_key();
+        if let Some(Some(details)) = self.details.get(&key).cloned() {
+            self.open_trailer(&details);
+            return;
+        }
+        if self.details.contains_key(&key) {
+            return;
+        }
+        let Some(app_id) = (game.shop() == "steam")
+            .then(|| game.object_id().parse::<u64>().ok())
+            .flatten()
+        else {
+            self.details.insert(key, None);
+            return;
+        };
+        self.details.insert(key.clone(), None);
+        let this = cx.entity().downgrade();
+        let locale = crate::app::i18n().language().to_string();
+        crate::ui_thread::spawn(
+            "library-detail-steam",
+            move || {
+                crate::game::data::load_details(&crate::app::db(), app_id, &locale).map(Arc::new)
+            },
+            move |details, cx| {
+                let _ = this.update(cx, |view, cx| {
+                    view.details.insert(key.clone(), details.clone());
+                    if view.selected.as_ref() == Some(&key)
+                        && let Some(details) = details
+                    {
+                        view.open_trailer(&details);
+                    }
+                    cx.notify();
+                });
+            },
+        );
+    }
+
+    fn open_trailer(&mut self, details: &hydra_store::steam::AppDetails) {
+        let Some(url) = details
+            .movies
+            .iter()
+            .find_map(|m| m.best_source().map(str::to_string))
+        else {
+            return;
+        };
+        let autoplay = crate::services::prefs::get()
+            .get("autoplayGameTrailers")
+            .and_then(serde_json::Value::as_bool)
+            != Some(false)
+            && !crate::theme::software_rendering();
+        self.player = Some(crate::game::media::Player::open(
+            0,
+            url,
+            Vec::new(),
+            720,
+            autoplay,
+        ));
+    }
+
+    fn trailer(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let player = self.player.as_ref()?;
+        let frame = player.frame.clone();
+        let fit = player.fit.clone();
+        let seen = player.seen.clone();
+        let playing = player.playing;
+        Some(
+            div()
+                .id("library-detail-trailer")
+                .relative()
+                .w_full()
+                .max_w(px(760.))
+                .h(px(400.))
+                .rounded(px(16.))
+                .overflow_hidden()
+                .bg(gpui::black())
+                .cursor_pointer()
+                .on_click(cx.listener(|view, _, _, cx| {
+                    if let Some(player) = view.player.as_mut() {
+                        player.toggle();
+                    }
+                    cx.notify();
+                }))
+                .child(
+                    gpui::canvas(
+                        |_, _, _| (),
+                        move |bounds, _, window, _| {
+                            crate::game::media::mark_seen(window, bounds, &seen);
+                            if let Some(frame) = frame {
+                                let s = frame.size();
+                                let aspect = s.width.0 as f32 / s.height.0.max(1) as f32;
+                                let (bw, bh) =
+                                    (f32::from(bounds.size.width), f32::from(bounds.size.height));
+                                let (w, h) = if bw / bh > aspect {
+                                    (bh * aspect, bh)
+                                } else {
+                                    (bw, bw / aspect)
+                                };
+                                let rect = gpui::Bounds::new(
+                                    gpui::point(
+                                        bounds.origin.x + px((bw - w) / 2.),
+                                        bounds.origin.y + px((bh - h) / 2.),
+                                    ),
+                                    gpui::size(px(w), px(h)),
+                                );
+                                crate::game::media::paint_frame(
+                                    window,
+                                    bounds,
+                                    rect,
+                                    gpui::Corners::all(px(16.)),
+                                    frame,
+                                    &fit,
+                                );
+                            }
+                        },
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
+                .when(!playing, |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .size(px(64.))
+                                    .rounded_full()
+                                    .bg(theme::cyan(0.9))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .text_size(px(26.))
+                                    .text_color(gpui::black())
+                                    .child("▶"),
+                            ),
+                    )
+                })
+                .into_any_element(),
+        )
+    }
+
     /// The selected game's art and HowLongToBeat times.
     fn request(&mut self, cx: &mut Context<Self>) {
         let Some(game) = self.selected_game() else {
@@ -159,6 +343,7 @@ impl LibraryDetail {
         let logo = game.str("logoImageUrl").map(str::to_string);
         self.load_image(logo.as_deref(), 420., cx);
         let key = game.identity_key();
+        self.request_details(&game, cx);
         if self.hltb.contains_key(&key) {
             return;
         }
@@ -366,7 +551,9 @@ impl LibraryDetail {
             )
     }
 
-    fn sheet(&self, game: LibraryGame) -> impl IntoElement {
+    fn sheet(&self, game: LibraryGame, cx: &mut Context<Self>) -> impl IntoElement {
+        let details = self.details.get(&game.identity_key()).cloned().flatten();
+        let trailer = self.trailer(cx);
         let hero = self.image(
             game.str("libraryHeroImageUrl")
                 .or(game.str("coverImageUrl")),
@@ -510,6 +697,36 @@ impl LibraryDetail {
                             ))
                             .child(Self::stat("trophy-13", "HowLongToBeat", hltb)),
                     )
+                    .children(trailer)
+                    .when_some(details.clone(), |d, details| {
+                        d.child(div().flex().flex_wrap().gap(px(8.)).children(
+                            details.genres.iter().map(|g| {
+                                div()
+                                    .px(px(12.))
+                                    .py(px(5.))
+                                    .rounded_full()
+                                    .bg(theme::cyan(0.12))
+                                    .border_1()
+                                    .border_color(theme::cyan(0.3))
+                                    .text_size(px(13.))
+                                    .text_color(hex(theme::BRAND_TEAL))
+                                    .child(g.clone())
+                            }),
+                        ))
+                        .when(
+                            !details.short_description.is_empty(),
+                            |d| {
+                                d.child(
+                                    div()
+                                        .max_w(px(760.))
+                                        .text_size(px(14.))
+                                        .line_height(gpui::relative(1.5))
+                                        .text_color(hex(theme::BODY))
+                                        .child(details.short_description.clone()),
+                                )
+                            },
+                        )
+                    })
                     .child(
                         div()
                             .max_w(px(620.))
@@ -529,19 +746,53 @@ impl LibraryDetail {
                             .child(Self::info_row(
                                 t("Added", "Ajouté le"),
                                 date(&game, "addedToLibraryAt"),
-                            )),
+                            ))
+                            .when_some(details, |d, details| {
+                                d.when(!details.developers.is_empty(), |d| {
+                                    d.child(Self::info_row(
+                                        t("Developer", "Développeur"),
+                                        details.developers.join(", "),
+                                    ))
+                                })
+                                .when(!details.publishers.is_empty(), |d| {
+                                    d.child(Self::info_row(
+                                        t("Publisher", "Éditeur"),
+                                        details.publishers.join(", "),
+                                    ))
+                                })
+                                .when(
+                                    !details.release_date.is_empty(),
+                                    |d| {
+                                        d.child(Self::info_row(
+                                            t("Release date", "Date de sortie"),
+                                            details.release_date.clone(),
+                                        ))
+                                    },
+                                )
+                            }),
                     ),
             )
     }
 }
 
 impl Render for LibraryDetail {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let sheet = self.selected_game().map(|g| self.sheet(g));
-        div()
-            .size_full()
-            .flex()
-            .child(self.list(cx))
-            .children(sheet)
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.drawn_at.set(std::time::Instant::now());
+        for mut old in self.retired.drain(..) {
+            old.release(window);
+        }
+        if let Some(player) = self.player.as_mut() {
+            player.tick();
+            player.drop_retired(window);
+            if player.playing || player.waiting {
+                window.request_animation_frame();
+            }
+        }
+        let sheet = match self.selected_game() {
+            Some(game) => Some(self.sheet(game, cx).into_any_element()),
+            None => None,
+        };
+        let list = self.list(cx).into_any_element();
+        div().size_full().flex().child(list).children(sheet)
     }
 }
