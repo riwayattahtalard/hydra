@@ -419,6 +419,8 @@ fn main() {
             services::decky::install(cx);
             services::realtime::init(cx);
             pages::recompilation::install(cx);
+            // Dev-OS fork: the RecompLauncher catalog, ready before its page
+            pages::recomp_catalog::warm();
             services::notifications::refresh_count(cx);
             // the update check (the sidebar's update card)
             services::app_update::init(cx);

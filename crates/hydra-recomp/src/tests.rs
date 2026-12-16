@@ -316,3 +316,20 @@ fn launcher_library_lists_installs_and_dirs() {
     assert_eq!(install.version.as_deref(), Some("0.1.25"));
     assert_eq!(parse("not json"), Default::default());
 }
+
+/// `RECOMP_CATALOG_FILE=… cargo test -p hydra-recomp catalog_timing -- --nocapture`
+#[test]
+fn catalog_timing() {
+    let Ok(path) = std::env::var("RECOMP_CATALOG_FILE") else {
+        return;
+    };
+    let t = std::time::Instant::now();
+    let bytes = std::fs::read(path).unwrap();
+    let raw: RawCatalog = serde_json::from_slice(&bytes).unwrap();
+    let t_json = t.elapsed();
+    let catalog = parse(&raw, false);
+    let t_parse = t.elapsed() - t_json;
+    let t2 = std::time::Instant::now();
+    let _ = run(&catalog, &HashMap::new(), &Query::default(), now());
+    eprintln!("json={t_json:?} parse={t_parse:?} query={:?}", t2.elapsed());
+}

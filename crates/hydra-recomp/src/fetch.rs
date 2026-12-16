@@ -94,3 +94,65 @@ pub fn load_catalog(
     }
     Ok(parse(&merged, false))
 }
+
+/// The cached catalog on disk, whatever its age, and whether it is older
+/// than [`CATALOG_TTL`]. Fast: no network.
+pub fn load_disk(cache_dir: &Path) -> Option<(Catalog, bool)> {
+    let raw: RawCatalog = read_json(&cache_dir.join("pc-catalog.json"))?;
+    let meta: Option<CacheMeta> = read_json(&cache_dir.join("pc-catalog.meta.json"));
+    let stale =
+        meta.is_none_or(|m| now_secs().saturating_sub(m.fetched_at) >= CATALOG_TTL.as_secs());
+    Some((parse(&raw, false), stale))
+}
+
+/// The catalog the whole app shares (loaded once, refreshed in place).
+fn shared_slot() -> &'static std::sync::Mutex<Option<(std::sync::Arc<Catalog>, bool)>> {
+    static SLOT: std::sync::OnceLock<std::sync::Mutex<Option<(std::sync::Arc<Catalog>, bool)>>> =
+        std::sync::OnceLock::new();
+    SLOT.get_or_init(Default::default)
+}
+
+/// The shared catalog and whether it is stale.
+pub fn shared() -> Option<(std::sync::Arc<Catalog>, bool)> {
+    shared_slot().lock().ok()?.clone()
+}
+
+pub fn set_shared(catalog: std::sync::Arc<Catalog>, stale: bool) {
+    if let Ok(mut slot) = shared_slot().lock() {
+        *slot = Some((catalog, stale));
+    }
+}
+
+/// The shared catalog, from memory or disk; `None` when neither has one.
+/// Blocking (disk): worker thread.
+pub fn shared_or_disk(cache_dir: &Path) -> Option<(std::sync::Arc<Catalog>, bool)> {
+    if let Some(found) = shared() {
+        return Some(found);
+    }
+    let t = std::time::Instant::now();
+    let (catalog, stale) = load_disk(cache_dir)?;
+    log::info!(
+        "[recomp-catalog] disk cache read in {:?} ({} ports)",
+        t.elapsed(),
+        catalog.items.len()
+    );
+    let catalog = std::sync::Arc::new(catalog);
+    set_shared(catalog.clone(), stale);
+    Some((catalog, stale))
+}
+
+/// Downloads the catalog now and shares it. Blocking: worker thread.
+pub fn refresh_shared(
+    client: &reqwest::blocking::Client,
+    cache_dir: &Path,
+) -> Result<std::sync::Arc<Catalog>, String> {
+    let t = std::time::Instant::now();
+    let catalog = std::sync::Arc::new(load_catalog(client, cache_dir, true)?);
+    log::info!(
+        "[recomp-catalog] downloaded in {:?} ({} ports)",
+        t.elapsed(),
+        catalog.items.len()
+    );
+    set_shared(catalog.clone(), catalog.offline);
+    Ok(catalog)
+}

@@ -359,6 +359,7 @@ pub fn parse(raw: &RawCatalog, offline: bool) -> Catalog {
         .collect();
 
     let mut items: Vec<CatalogItem> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for app in raw.apps.iter().flatten() {
         let (Some(id), Some(name), Some(repo)) = (
             non_empty(&app.id),
@@ -368,7 +369,7 @@ pub fn parse(raw: &RawCatalog, offline: bool) -> Catalog {
             continue;
         };
         let slug = sanitize_slug(&id);
-        if slug.is_empty() || items.iter().any(|item| item.slug == slug) {
+        if slug.is_empty() || !seen.insert(slug.clone()) {
             continue;
         }
         let origin = app.origin.clone();

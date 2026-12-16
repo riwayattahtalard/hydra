@@ -144,7 +144,7 @@ enum Action {
 
 enum Load {
     Loading,
-    Ready(Catalog),
+    Ready(Arc<Catalog>),
     Failed(String),
 }
 
@@ -272,41 +272,63 @@ impl RecompCatalogPage {
         }
     }
 
+    /// Shows the shared catalog at once (memory, else disk) and downloads
+    /// a fresh one in the background when it is stale, missing or `force`d.
     fn fetch(&mut self, force: bool, cx: &mut Context<Self>) {
-        self.load = Load::Loading;
+        if !matches!(self.load, Load::Ready(_)) {
+            self.load = Load::Loading;
+        }
         cx.notify();
         let page = cx.entity().downgrade();
+        let early = page.clone();
         ui_thread::spawn(
             "recomp-catalog",
             move || {
+                let dir = hydra_recomp::default_cache_dir();
+                let local = hydra_recomp::fetch::shared_or_disk(&dir);
+                let needs_download = force || local.as_ref().is_none_or(|(_, stale)| *stale);
+                if let Some((catalog, _)) = &local {
+                    let (catalog, installed) = (catalog.clone(), read_installed());
+                    let page = early.clone();
+                    ui_thread::invoke(move |cx| {
+                        let _ = page.update(cx, |page, cx| page.show(Ok(catalog), installed, cx));
+                    });
+                }
+                if !needs_download {
+                    return None;
+                }
                 let client = hydra_store::http_client();
-                hydra_recomp::fetch::load_catalog(
-                    &client,
-                    &hydra_recomp::default_cache_dir(),
-                    force,
-                )
-                .map(|catalog| {
-                    super::recomp_adopt::adopt_launcher_library(&catalog);
-                    (catalog, read_installed())
-                })
+                let fresh = hydra_recomp::fetch::refresh_shared(&client, &dir);
+                if let Ok(catalog) = &fresh {
+                    super::recomp_adopt::adopt_launcher_library(catalog);
+                }
+                // a failed refresh keeps the cached catalog on screen
+                (local.is_none() || fresh.is_ok()).then(|| (fresh, read_installed()))
             },
             move |result, cx| {
-                let _ = page.update(cx, |page, cx| {
-                    page.load = match result {
-                        Ok((catalog, installed)) => {
-                            page.installed = installed;
-                            page.cached = None;
-                            Load::Ready(catalog)
-                        }
-                        Err(error) => {
-                            log::warn!("[recomp-catalog] {error}");
-                            Load::Failed(error)
-                        }
-                    };
-                    cx.notify();
-                });
+                if let Some((fresh, installed)) = result {
+                    let _ = page.update(cx, |page, cx| page.show(fresh, installed, cx));
+                }
             },
         );
+    }
+
+    fn show(
+        &mut self,
+        catalog: Result<Arc<Catalog>, String>,
+        installed: HashMap<String, InstallInfo>,
+        cx: &mut Context<Self>,
+    ) {
+        self.installed = installed;
+        self.cached = None;
+        self.load = match catalog {
+            Ok(catalog) => Load::Ready(catalog),
+            Err(error) => {
+                log::warn!("[recomp-catalog] {error}");
+                Load::Failed(error)
+            }
+        };
+        cx.notify();
     }
 
     fn result(&self, catalog: &Catalog) -> QueryResult {
@@ -901,4 +923,26 @@ impl RecompCatalogPage {
             .child(content)
             .into_any_element()
     }
+}
+
+/// At startup: the catalog is read from disk (and refreshed when stale) so
+/// the page has it ready, and RecompLauncher's installs are adopted.
+pub fn warm() {
+    let _ = std::thread::Builder::new()
+        .name("recomp-catalog-warm".into())
+        .spawn(|| {
+            let dir = hydra_recomp::default_cache_dir();
+            let local = hydra_recomp::fetch::shared_or_disk(&dir);
+            let catalog = match local {
+                Some((catalog, false)) => catalog,
+                _ => match hydra_recomp::fetch::refresh_shared(&hydra_store::http_client(), &dir) {
+                    Ok(catalog) => catalog,
+                    Err(error) => {
+                        log::warn!("[recomp-catalog] warm: {error}");
+                        return;
+                    }
+                },
+            };
+            super::recomp_adopt::adopt_launcher_library(&catalog);
+        });
 }
