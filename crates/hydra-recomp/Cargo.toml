@@ -1,0 +1,15 @@
+[package]
+name = "hydra-recomp"
+description = "Dev-OS fork: RecompLauncher PC-port catalog (recompilations) for Hydra"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+log.workspace = true
+regex = "1"

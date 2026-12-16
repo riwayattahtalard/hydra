@@ -1,0 +1,152 @@
+use std::collections::HashMap;
+
+use chrono::TimeZone;
+
+use crate::filters::{RecompFeatureId, RecompStatus, feature_ids, has_update, is_recently_added};
+use crate::model::{RawCatalog, media_url, merge, parse, sanitize_slug};
+use crate::query::{InstallInfo, Query, SortBy, run};
+
+fn now() -> chrono::DateTime<chrono::Utc> {
+    chrono::Utc.with_ymd_and_hms(2026, 12, 16, 0, 0, 0).unwrap()
+}
+
+fn sample() -> RawCatalog {
+    serde_json::from_value(serde_json::json!({
+        "updated": "2026-12-15",
+        "origins": [{ "id": "n64", "name": "Nintendo 64" }, { "id": "ps2", "name": "PlayStation 2" }],
+        "apps": [
+            { "id": "Zelda64Recomp", "name": "Zelda 64", "repo": "Zelda64Recomp/Zelda64Recomp",
+              "origin": "n64", "tag": "v1.2.0", "downloads": 500, "stars": 10, "genre": "adventure",
+              "added": "2026-12-01", "systems": ["windows", "linux", "ios"],
+              "features": ["Widescreen support", "60 FPS", "Mod support"], "cover": "/covers/z.png",
+              "handheld": { "ok": true, "devices": ["Ally"], "n": 3 } },
+            { "id": "pack", "name": "Pack", "repo": "a/pack", "origin": "ps2", "version": "1.0", "downloads": 50,
+              "added": "2025-01-01", "status": "paused", "multiplayer": "2p",
+              "games": [{ "id": "one", "name": "One" }, { "id": "", "name": "Bad" }] },
+            { "id": "soon-game", "name": "Soon", "repo": "b/soon", "soon": true, "genre": "other" },
+            { "id": "zelda64recomp", "name": "Duplicate", "repo": "x/y" },
+            { "name": "No id", "repo": "c/d" }
+        ]
+    }))
+    .unwrap()
+}
+
+#[test]
+fn slugs_and_media_match_4x() {
+    assert_eq!(sanitize_slug("  Zelda 64: Recomp!! "), "zelda-64-recomp");
+    assert_eq!(
+        media_url(Some("/a.png")).as_deref(),
+        Some("https://recompstore.com/a.png")
+    );
+    assert_eq!(
+        media_url(Some("https://x/a.png")).as_deref(),
+        Some("https://x/a.png")
+    );
+    assert_eq!(media_url(Some("  ")), None);
+}
+
+#[test]
+fn parse_keeps_first_slug_and_derives_fields() {
+    let catalog = parse(&sample(), false);
+    assert_eq!(catalog.items.len(), 3);
+    let zelda = catalog.find("ZELDA64RECOMP").unwrap();
+    assert_eq!(zelda.object_id, "ext_zelda64recomp");
+    assert_eq!(zelda.version, "1.2.0");
+    assert_eq!(zelda.author, "Zelda64Recomp");
+    assert_eq!(zelda.origin_name.as_deref(), Some("Nintendo 64"));
+    assert_eq!(zelda.systems.len(), 2);
+    assert_eq!(
+        zelda.cover_url.as_deref(),
+        Some("https://recompstore.com/covers/z.png")
+    );
+    assert_eq!(
+        zelda.feature_ids,
+        vec![
+            RecompFeatureId::Widescreen,
+            RecompFeatureId::HighFramerate,
+            RecompFeatureId::Mods
+        ]
+    );
+    let pack = catalog.find("pack").unwrap();
+    assert_eq!(pack.status, Some(RecompStatus::Paused));
+    assert_eq!(pack.games.len(), 1);
+    let soon = catalog.find("soon-game").unwrap();
+    assert_eq!(soon.status, Some(RecompStatus::Soon));
+    assert_eq!(soon.genre, None);
+}
+
+#[test]
+fn merge_prefers_primary() {
+    let web: RawCatalog = serde_json::from_value(serde_json::json!({
+        "origins": [{ "id": "n64", "name": "Other name" }, { "id": "gc", "name": "GameCube" }],
+        "apps": [{ "id": "zelda64recomp", "name": "Web Zelda", "repo": "w/z" }, { "id": "new", "name": "New", "repo": "n/n" }]
+    }))
+    .unwrap();
+    let merged = merge(Some(sample()), Some(web));
+    let catalog = parse(&merged, false);
+    assert_eq!(catalog.find("zelda64recomp").unwrap().name, "Zelda 64");
+    assert!(catalog.find("new").is_some());
+    assert_eq!(catalog.origins.len(), 3);
+    assert_eq!(catalog.origins[0].name, "Nintendo 64");
+}
+
+#[test]
+fn rules_new_update_features() {
+    assert!(is_recently_added("2026-12-01", now()));
+    assert!(!is_recently_added("2026-10-01", now()));
+    assert!(!is_recently_added("garbage", now()));
+    assert!(has_update(Some("v1.0"), "1.1"));
+    assert!(!has_update(Some("V1.1"), "1.1"));
+    assert!(!has_update(Some("1.0"), "latest"));
+    assert!(!has_update(None, "1.1"));
+    assert_eq!(feature_ids(&["Gamepad + Keyboard".into()]).len(), 2);
+}
+
+#[test]
+fn query_filters_counts_and_sorts() {
+    let catalog = parse(&sample(), false);
+    let mut installed = HashMap::new();
+    installed.insert(
+        "pack".to_string(),
+        InstallInfo {
+            version: Some("0.9".into()),
+            adopted: true,
+        },
+    );
+
+    let all = run(&catalog, &installed, &Query::default(), now());
+    assert_eq!(all.total, 3);
+    assert_eq!(all.items[0].item.slug, "zelda64recomp");
+    assert_eq!(all.new_count, 1);
+    assert_eq!(all.genres.len(), 1);
+    assert_eq!(
+        all.features
+            .iter()
+            .find(|c| c.id == "mods")
+            .map(|c| c.count),
+        Some(1)
+    );
+    assert!(
+        all.items
+            .iter()
+            .any(|i| i.item.slug == "pack" && i.update_available && i.adopted)
+    );
+
+    let q = |f: fn(&mut Query)| {
+        let mut query = Query::default();
+        f(&mut query);
+        run(&catalog, &installed, &query, now())
+    };
+    assert_eq!(q(|q| q.hide_upcoming = true).total, 2);
+    assert_eq!(q(|q| q.multiplayer_only = true).total, 1);
+    assert_eq!(q(|q| q.updates_only = true).total, 1);
+    assert_eq!(q(|q| q.handheld_only = true).total, 1);
+    assert_eq!(q(|q| q.feature = Some(RecompFeatureId::Mods)).total, 1);
+    assert_eq!(q(|q| q.search = "nintendo".into()).total, 1);
+    let by_origin = q(|q| q.origin = Some("ps2".into()));
+    assert_eq!(by_origin.total, 1);
+    assert_eq!(by_origin.all_count, 3);
+    let by_name = q(|q| q.sort_by = SortBy::Name);
+    assert_eq!(by_name.items[0].item.name, "Pack");
+    assert_eq!(q(|q| q.limit = Some(0)).items.len(), 1);
+}

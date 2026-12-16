@@ -4068,6 +4068,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "hydra-recomp"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "log",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "hydra-safe-storage"
 version = "0.1.0"
 dependencies = [
