@@ -7,6 +7,7 @@
 //! page alive between visits.
 
 pub(crate) mod data;
+mod grid; // Dev-OS fork
 mod items;
 mod onboarding;
 mod rail;

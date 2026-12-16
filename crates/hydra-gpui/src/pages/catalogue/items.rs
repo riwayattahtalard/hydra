@@ -94,7 +94,7 @@ pub(super) fn load_cover(
     });
 }
 
-fn localized_genres(page: &CataloguePage, genres: &[String]) -> Vec<String> {
+pub(super) fn localized_genres(page: &CataloguePage, genres: &[String]) -> Vec<String> {
     let language = language();
     let en = page.genres.get("en");
     let local = page.genres.get(&language);
@@ -790,6 +790,10 @@ pub(super) fn results(
         }
     }
     let pagination = pagination(page, cx);
+    // Dev-OS fork: cover grid + side panel for the modern results
+    if !classics && !skeleton_on && !page.search_failed && !page.results.is_empty() {
+        return super::grid::render(page, pagination, cx);
+    }
     // div.catalogue__games-container(--classics)
     let games = |d: gpui::Div| {
         let d = crate::custom_theme::apply::surface(

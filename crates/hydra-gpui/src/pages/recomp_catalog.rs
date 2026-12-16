@@ -169,6 +169,9 @@ pub struct RecompCatalogPage {
     scroll: ScrollArea,
     search: gpui::Entity<gpui_elements::editable_text::EditableTextState>,
     _search_sub: gpui::Subscription,
+    /// Dev-OS fork: the port shown in the side panel, and folded groups.
+    selected: Option<String>,
+    collapsed: std::collections::HashSet<String>,
 }
 
 impl gpui::EventEmitter<NavEvent> for RecompCatalogPage {}
@@ -239,6 +242,8 @@ impl RecompCatalogPage {
             scroll: ScrollArea::new(),
             search,
             _search_sub: search_sub,
+            selected: None,
+            collapsed: Default::default(),
         };
         page.fetch(false, cx);
         page.take_pending_search(cx);
@@ -750,11 +755,53 @@ impl Render for RecompCatalogPage {
         }
 
         let now = chrono::Utc::now();
-        let rows: Vec<AnyElement> = result
-            .items
+        // Dev-OS fork: cover grid grouped by console, with a side panel.
+        let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
+        for (i, row) in result.items.iter().enumerate() {
+            let name = row.item.origin_name.clone().unwrap_or_else(|| "PC".into());
+            match groups.iter_mut().find(|(g, _)| *g == name) {
+                Some((_, v)) => v.push(i),
+                None => groups.push((name, vec![i])),
+            }
+        }
+        let selected = self
+            .selected
+            .as_ref()
+            .and_then(|s| result.items.iter().position(|r| &r.item.slug == s))
+            .unwrap_or(0);
+        let rows: Vec<AnyElement> = groups
             .iter()
-            .map(|row| self.row(row, now, cx))
+            .map(|(name, idx)| {
+                let folded = self.collapsed.contains(name);
+                let key = name.clone();
+                let head = div()
+                    .id(SharedString::from(format!("recomp-group-{name}")))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .cursor_pointer()
+                    .text_color(hex(theme::MUTED))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(if folded { "▸" } else { "▾" })
+                    .child(format!("{name} ({})", idx.len()))
+                    .on_click(cx.listener(move |page, _, _, cx| {
+                        if !page.collapsed.remove(&key) {
+                            page.collapsed.insert(key.clone());
+                        }
+                        cx.notify();
+                    }));
+                let mut g = div().flex().flex_col().gap(px(10.)).child(head);
+                if !folded {
+                    let tiles: Vec<AnyElement> = idx
+                        .iter()
+                        .map(|&i| self.tile(&result.items[i], i == selected, cx))
+                        .collect();
+                    g = g.child(div().flex().flex_wrap().gap(px(14.)).children(tiles));
+                }
+                g.into_any_element()
+            })
             .collect();
+        let panel = result.items.get(selected).map(|row| self.row(row, now, cx));
 
         let mut body = div()
             .flex()
@@ -780,7 +827,22 @@ impl Render for RecompCatalogPage {
         if rows.is_empty() {
             body = body.child(div().text_color(hex(theme::SUBTLE)).child(t("empty")));
         } else {
-            body = body.child(div().flex().flex_col().gap(px(8.)).children(rows));
+            body = body.child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(20.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(18.))
+                            .children(rows),
+                    )
+                    .children(panel),
+            );
         }
         if result.items.len() < result.total && !self.new_only {
             body = body.child(
@@ -878,21 +940,22 @@ impl RecompCatalogPage {
 
         div()
             .id(id)
+            .flex_none()
+            .w(px(340.))
             .flex()
-            .items_center()
-            .gap(px(16.))
-            .p(px(14.))
+            .flex_col()
+            .gap(px(14.))
+            .p(px(18.))
             .rounded(px(18.))
             .bg(hex(theme::SURFACE_CARD))
             .border_1()
             .border_color(theme::white(0.06))
-            .hover(|s| s.border_color(theme::white(0.5)))
             .child(
                 div()
                     .flex_none()
-                    .w(px(64.))
-                    .h(px(86.))
-                    .rounded(px(12.))
+                    .w_full()
+                    .h(px(400.))
+                    .rounded(px(14.))
                     .overflow_hidden()
                     .bg(hex(theme::SURFACE_ELEVATED))
                     .when_some(
@@ -900,19 +963,19 @@ impl RecompCatalogPage {
                             .as_ref()
                             .or(item.icon_url.as_ref())
                             .and_then(|url| self.images.get(url).cloned().flatten()),
-                        |d, image| d.child(crate::components::cover::cover_rounded(image, 6.)),
+                        |d, image| d.child(crate::components::cover::cover_rounded(image, 14.)),
                     ),
             )
             .child(
                 div()
-                    .flex_1()
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(4.))
+                    .gap(px(6.))
                     .child(
                         div()
                             .flex()
+                            .flex_wrap()
                             .items_center()
                             .gap(px(8.))
                             .child(
@@ -936,7 +999,7 @@ impl RecompCatalogPage {
                             div()
                                 .text_size(px(theme::SMALL_SIZE))
                                 .text_color(hex(theme::BODY))
-                                .line_clamp(2)
+                                .line_clamp(8)
                                 .child(blurb),
                         )
                     })
@@ -989,6 +1052,62 @@ impl RecompCatalogPage {
 }
 
 impl RecompCatalogPage {
+    /// Dev-OS fork: one cover in the grid; a click shows it in the panel.
+    fn tile(
+        &self,
+        row: &hydra_recomp::query::ResultItem,
+        selected: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let item = &row.item;
+        let slug = item.slug.clone();
+        div()
+            .id(SharedString::from(format!("recomp-tile-{}", item.slug)))
+            .w(px(132.))
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .cursor_pointer()
+            .on_click(cx.listener(move |page, _, _, cx| {
+                page.selected = Some(slug.clone());
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .w(px(132.))
+                    .h(px(176.))
+                    .rounded(px(14.))
+                    .overflow_hidden()
+                    .bg(hex(theme::SURFACE_ELEVATED))
+                    .border_2()
+                    .border_color(if selected {
+                        theme::white(0.95)
+                    } else {
+                        theme::white(0.0)
+                    })
+                    .hover(|s| s.border_color(theme::white(0.5)))
+                    .when_some(
+                        item.cover_url
+                            .as_ref()
+                            .or(item.icon_url.as_ref())
+                            .and_then(|url| self.images.get(url).cloned().flatten()),
+                        |d, image| d.child(crate::components::cover::cover_rounded(image, 12.)),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(theme::SMALL_SIZE))
+                    .text_color(hex(if row.installed {
+                        theme::BRAND_TEAL
+                    } else {
+                        theme::BODY
+                    }))
+                    .truncate()
+                    .child(item.name.clone()),
+            )
+            .into_any_element()
+    }
+
     /// The page: header and body in the shared scroller (wheel, scrollbar).
     fn page_shell(
         &mut self,
