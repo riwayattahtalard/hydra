@@ -61,6 +61,9 @@ fn t(key: &str) -> &'static str {
         "sort_stars" => ("Stars", "Étoiles"),
         "sort_name" => ("Name", "Nom"),
         "os_all" => ("All systems", "Tous les systèmes"),
+        "consoles_all" => ("All consoles", "Toutes les consoles"),
+        "consoles_more" => ("More consoles", "Plus de consoles"),
+        "consoles_less" => ("Fewer consoles", "Moins de consoles"),
         "this_pc" => ("This PC", "Ce PC"),
         "genre_all" => ("All genres", "Tous les genres"),
         "feature_all" => ("All features", "Toutes les fonctions"),
@@ -148,6 +151,7 @@ pub struct RecompCatalogPage {
     query: Query,
     new_only: bool,
     this_pc_only: bool,
+    all_origins: bool,
     installed: HashMap<String, InstallInfo>,
     actions: HashMap<String, Action>,
 }
@@ -187,6 +191,7 @@ impl RecompCatalogPage {
             },
             new_only: false,
             this_pc_only: true,
+            all_origins: false,
             installed: HashMap::new(),
             actions: HashMap::new(),
         };
@@ -518,6 +523,55 @@ impl Render for RecompCatalogPage {
                 ))
             }));
 
+        const TOP_ORIGINS: usize = 10;
+        let shown = if self.all_origins {
+            result.origins.len()
+        } else {
+            TOP_ORIGINS
+        };
+        let mut consoles = div().flex().flex_wrap().gap(px(8.)).child(
+            chip(
+                "recomp-origin-all",
+                t("consoles_all"),
+                self.query.origin.is_none(),
+            )
+            .on_click(cx.listener(|page, _, _, cx| page.set(cx, |p| p.query.origin = None))),
+        );
+        for origin in result.origins.iter().take(shown) {
+            let id = origin.id.clone();
+            let active = self.query.origin.as_deref() == Some(id.as_str());
+            consoles = consoles.child(
+                chip(
+                    format!("recomp-origin-{id}"),
+                    format!("{} ({})", origin.name, origin.count),
+                    active,
+                )
+                .on_click(cx.listener(move |page, _, _, cx| {
+                    let id = id.clone();
+                    page.set(cx, |p| {
+                        p.query.origin = if active { None } else { Some(id) }
+                    })
+                })),
+            );
+        }
+        if result.origins.len() > TOP_ORIGINS {
+            let label = if self.all_origins {
+                t("consoles_less").to_string()
+            } else {
+                format!(
+                    "{} (+{})",
+                    t("consoles_more"),
+                    result.origins.len() - TOP_ORIGINS
+                )
+            };
+            consoles = consoles.child(chip("recomp-origin-more", label, false).on_click(
+                cx.listener(|page, _, _, cx| {
+                    page.all_origins = !page.all_origins;
+                    cx.notify();
+                }),
+            ));
+        }
+
         let now = chrono::Utc::now();
         let rows: Vec<AnyElement> = result
             .items
@@ -525,21 +579,27 @@ impl Render for RecompCatalogPage {
             .map(|row| self.row(row, now, cx))
             .collect();
 
-        let mut body = div().flex().flex_col().gap(px(16.)).child(filters).child(
-            div()
-                .text_size(px(theme::HINT_SIZE))
-                .text_color(hex(theme::SUBTLE))
-                .child(format!(
-                    "{} / {}{}",
-                    result.total,
-                    result.all_count,
-                    if result.offline {
-                        format!(" · {}", t("offline"))
-                    } else {
-                        String::new()
-                    }
-                )),
-        );
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(consoles)
+            .child(filters)
+            .child(
+                div()
+                    .text_size(px(theme::HINT_SIZE))
+                    .text_color(hex(theme::SUBTLE))
+                    .child(format!(
+                        "{} / {}{}",
+                        result.total,
+                        result.all_count,
+                        if result.offline {
+                            format!(" · {}", t("offline"))
+                        } else {
+                            String::new()
+                        }
+                    )),
+            );
         if rows.is_empty() {
             body = body.child(div().text_color(hex(theme::SUBTLE)).child(t("empty")));
         } else {
@@ -649,6 +709,24 @@ impl RecompCatalogPage {
             .bg(hex(theme::DARK_BACKGROUND))
             .border_1()
             .border_color(hex(0x1f1f1f))
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(64.))
+                    .h(px(86.))
+                    .rounded(px(6.))
+                    .overflow_hidden()
+                    .bg(hex(0x1a1a1a))
+                    .when_some(
+                        item.cover_url.clone().or_else(|| item.icon_url.clone()),
+                        |d, url| {
+                            d.child(crate::components::cover::cover_rounded(
+                                SharedString::from(url),
+                                6.,
+                            ))
+                        },
+                    ),
+            )
             .child(
                 div()
                     .flex_1()

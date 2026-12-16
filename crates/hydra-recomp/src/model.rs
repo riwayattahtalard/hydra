@@ -8,78 +8,152 @@ use crate::filters::{RecompFeatureId, RecompStatus, feature_ids};
 
 pub const MEDIA_BASE_URL: &str = "https://recompstore.com";
 
+/// A field of the wrong type (the catalog is hand-edited: `assets` is
+/// sometimes `[]`) is dropped instead of failing the whole catalog.
+fn lenient<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+/// The apps that parse; a broken entry is skipped, not the catalog.
+fn lenient_apps<'de, D>(d: D) -> Result<Option<Vec<RawApp>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(value.as_array().map(|apps| {
+        apps.iter()
+            .filter_map(|app| serde_json::from_value(app.clone()).ok())
+            .collect()
+    }))
+}
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct RawOrigin {
+    #[serde(default, deserialize_with = "lenient")]
     pub id: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct RawHandheld {
+    #[serde(default, deserialize_with = "lenient")]
     pub ok: Option<bool>,
+    #[serde(default, deserialize_with = "lenient")]
     pub devices: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "lenient")]
     pub n: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct RawPackGame {
+    #[serde(default, deserialize_with = "lenient")]
     pub id: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub name: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub cover: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct RawAbout {
+    #[serde(default, deserialize_with = "lenient")]
     pub summary: Option<String>,
 }
 
 /// One `apps[]` entry. Every field is optional: the catalog is hand-edited.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct RawApp {
+    #[serde(default, deserialize_with = "lenient")]
     pub id: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub name: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub game: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub origin: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub repo: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub version: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub tag: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub released: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub released_at: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub size: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub downloads: Option<f64>,
+    #[serde(default, deserialize_with = "lenient")]
     pub stars: Option<f64>,
+    #[serde(default, deserialize_with = "lenient")]
     pub blurb: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub description: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub needs: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub author: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub icon: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub cover: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub hero: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub hero_4k: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub logo: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub systems: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "lenient")]
     pub assets: Option<BTreeMap<String, String>>,
+    #[serde(default, deserialize_with = "lenient")]
     pub tags: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "lenient")]
     pub features: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "lenient")]
     pub license: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub handheld: Option<RawHandheld>,
+    #[serde(default, deserialize_with = "lenient")]
     pub title_id: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub achievements_folder: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub genre: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub added: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub multiplayer: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub soon: Option<bool>,
+    #[serde(default, deserialize_with = "lenient")]
     pub archived: Option<bool>,
+    #[serde(default, deserialize_with = "lenient")]
     pub status: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub status_note: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub games: Option<Vec<RawPackGame>>,
+    #[serde(default, deserialize_with = "lenient")]
     pub about: Option<RawAbout>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct RawCatalog {
+    #[serde(default, deserialize_with = "lenient")]
     pub updated: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub origins: Option<Vec<RawOrigin>>,
+    #[serde(default, deserialize_with = "lenient_apps")]
     pub apps: Option<Vec<RawApp>>,
 }
 

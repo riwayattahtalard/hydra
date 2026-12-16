@@ -106,21 +106,100 @@ pub fn is_usable_asset(file_name: &str) -> bool {
     !ignored.iter().any(|s| lower.ends_with(s)) && installable.iter().any(|s| lower.ends_with(s))
 }
 
+/// Debug symbols, sources and checksums: never the game.
+fn is_side_file(file_name: &str) -> bool {
+    let lower = file_name.to_lowercase();
+    [
+        "pdb",
+        "debug",
+        "symbols",
+        "dbgsym",
+        "source",
+        "src.",
+        "sha256",
+        ".sig",
+        ".asc",
+        ".blockmap",
+    ]
+    .iter()
+    .any(|n| lower.contains(n))
+}
+
+/// The CPU a file is built for, from its name.
+fn asset_arch(file_name: &str) -> Option<&'static str> {
+    let lower = file_name.to_lowercase();
+    if lower.contains("arm64") || lower.contains("aarch64") {
+        Some("arm64")
+    } else if ["x64", "x86_64", "amd64", "win64"]
+        .iter()
+        .any(|n| lower.contains(n))
+    {
+        Some("x64")
+    } else if ["x86", "win32", "i686", "i386"]
+        .iter()
+        .any(|n| lower.contains(n))
+    {
+        Some("x86")
+    } else {
+        None
+    }
+}
+
+fn host_arch() -> &'static str {
+    if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else {
+        "x64"
+    }
+}
+
+/// Higher is better; `None`: this PC can't run it.
+fn asset_score(file_name: &str) -> Option<i32> {
+    let arch = asset_arch(file_name);
+    let host = host_arch();
+    let mut score = match arch {
+        Some(a) if a == host => 3,
+        None => 2,
+        // 32-bit x86 runs on x64 Windows
+        Some("x86") if host == "x64" => 1,
+        Some(_) => return None,
+    };
+    let lower = file_name.to_lowercase();
+    if lower.contains("installer") || lower.contains("setup") {
+        score -= 2;
+    }
+    if lower.contains("portable") {
+        score += 1;
+    }
+    Some(score)
+}
+
 pub fn pick_asset<'a>(
     item: &CatalogItem,
     assets: &'a [GitHubAsset],
     os: &RecompOs,
 ) -> Option<&'a GitHubAsset> {
-    if let Some(pattern) = item.assets.get(os_key(os))
-        && let Some(found) = assets
+    let candidates = |filter: &dyn Fn(&GitHubAsset) -> bool| {
+        assets
             .iter()
-            .find(|a| match_asset_pattern(pattern, &a.name))
+            .filter(|a| !is_side_file(&a.name) && filter(a))
+            .filter_map(|a| asset_score(&a.name).map(|score| (score, a)))
+            // first of the best: `max_by_key` keeps the last of equals
+            .fold(
+                None::<(i32, &'a GitHubAsset)>,
+                |best, (score, a)| match best {
+                    Some((b, _)) if b >= score => best,
+                    _ => Some((score, a)),
+                },
+            )
+            .map(|(_, a)| a)
+    };
+    if let Some(pattern) = item.assets.get(os_key(os))
+        && let Some(found) = candidates(&|a| match_asset_pattern(pattern, &a.name))
     {
         return Some(found);
     }
-    assets
-        .iter()
-        .find(|a| is_usable_asset(&a.name) && infer_asset_os(&a.name).as_ref() == Some(os))
+    candidates(&|a| is_usable_asset(&a.name) && infer_asset_os(&a.name).as_ref() == Some(os))
 }
 
 /// `owner/name` only: GitHub is the host the Rust port handles for now.

@@ -206,3 +206,52 @@ fn release_picks_pattern_then_guess() {
     assert!(crate::is_catalog_object_id("ext_zelda"));
     assert!(!crate::is_catalog_object_id("ext_") && !crate::is_catalog_object_id("123"));
 }
+
+#[test]
+fn catalog_survives_bad_fields_and_assets_skip_wrong_cpu() {
+    use crate::model::RecompOs;
+    use crate::release::{GitHubAsset, GitHubRelease, select};
+    let raw: RawCatalog = serde_json::from_value(serde_json::json!({
+        "apps": [
+            { "id": "a", "name": "A", "repo": "o/a", "assets": [], "downloads": "lots" },
+            { "id": "b", "name": "B", "repo": "o/b" },
+            "not an app"
+        ]
+    }))
+    .unwrap();
+    let catalog = parse(&raw, false);
+    assert_eq!(catalog.items.len(), 2);
+    assert!(catalog.find("a").unwrap().assets.is_empty());
+
+    let asset = |name: &str| GitHubAsset {
+        name: name.into(),
+        size: 1,
+        browser_download_url: format!("https://dl/{name}"),
+    };
+    let releases = vec![GitHubRelease {
+        tag_name: "v1".into(),
+        draft: false,
+        assets: vec![
+            asset("Game-windows-pdb.7z"),
+            asset("Game-windows-installer-arm64.exe"),
+            asset("Game-windows-installer-x64.exe"),
+            asset("Game-windows-portable-x64.zip"),
+        ],
+    }];
+    let item = &catalog.items[1];
+    let file = select(item, &releases, &RecompOs::Windows).unwrap();
+    assert_eq!(file.asset_name, "Game-windows-portable-x64.zip");
+}
+
+/// `RECOMP_CATALOG_FILE=<pc-catalog.json> cargo test -p hydra-recomp real_catalog`
+#[test]
+fn real_catalog_parses() {
+    let Ok(path) = std::env::var("RECOMP_CATALOG_FILE") else {
+        return;
+    };
+    let raw: RawCatalog = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let catalog = parse(&raw, false);
+    let covers = catalog.items.iter().filter(|i| i.cover_url.is_some()).count();
+    eprintln!("items={} covers={} origins={}", catalog.items.len(), covers, catalog.origins.len());
+    assert!(catalog.items.len() > 2000);
+}
