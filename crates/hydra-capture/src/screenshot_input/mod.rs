@@ -39,6 +39,8 @@ pub struct ScreenshotInputConfig {
     /// `None`: it still sends the ASUS report.
     pub back_button_m1_scan_code: Option<u16>,
     pub back_button_m2_scan_code: Option<u16>,
+    /// Dev-OS fork: listen to the ROG Ally / Xbox Ally Xbox (Guide) button (Windows).
+    pub xbox_button_enabled: bool,
 }
 
 pub struct ScreenshotInputEvent {
@@ -211,19 +213,30 @@ impl OverlayPreviewKeys {
 pub struct Context {
     stopped: AtomicBool,
     binding: RwLock<InputBinding>,
+    xbox_button: AtomicBool,
     emit: Box<dyn Fn(EventKind, TriggerSource, Backend) + Send + Sync>,
 }
 
 impl Context {
     pub fn new(
         binding: InputBinding,
+        xbox_button: bool,
         emit: Box<dyn Fn(EventKind, TriggerSource, Backend) + Send + Sync>,
     ) -> Self {
         Self {
             stopped: AtomicBool::new(false),
             binding: RwLock::new(binding),
+            xbox_button: AtomicBool::new(xbox_button),
             emit,
         }
+    }
+
+    pub fn xbox_button_enabled(&self) -> bool {
+        self.xbox_button.load(Ordering::Acquire)
+    }
+
+    fn set_xbox_button_enabled(&self, enabled: bool) {
+        self.xbox_button.store(enabled, Ordering::Release);
     }
 
     pub fn is_stopped(&self) -> bool {
@@ -272,6 +285,7 @@ pub struct StartOptions {
     pub gamepad: bool,
     pub back_buttons: bool,
     pub back_button_keys: ally_back_buttons::KeyMap,
+    pub xbox_button: bool,
 }
 
 struct ParsedConfig {
@@ -307,6 +321,7 @@ fn parse_config(config: &ScreenshotInputConfig) -> ParsedConfig {
                 m1: config.back_button_m1_scan_code.filter(|c| *c != 0),
                 m2: config.back_button_m2_scan_code.filter(|c| *c != 0),
             },
+            xbox_button: config.xbox_button_enabled,
         },
         keyboard_error: hotkey.is_none().then_some("unsupported-key"),
         gamepad_error: (config.gamepad_enabled && gamepad_mask == 0).then_some("invalid-combo"),
@@ -363,6 +378,7 @@ pub fn start_screenshot_input_with(
     let parsed = parse_config(config);
     let context = Arc::new(Context::new(
         parsed.binding,
+        parsed.options.xbox_button,
         Box::new(move |kind, source, backend| {
             emit(ScreenshotInputEvent {
                 kind: kind.as_str().to_string(),
@@ -387,7 +403,11 @@ pub fn update_screenshot_input_binding(config: ScreenshotInputConfig) -> bool {
     let Some(current) = guard.as_ref() else {
         return false;
     };
-    current.context.set_binding(parse_config(&config).binding);
+    let parsed = parse_config(&config);
+    current.context.set_binding(parsed.binding);
+    current
+        .context
+        .set_xbox_button_enabled(parsed.options.xbox_button);
     true
 }
 
@@ -408,6 +428,18 @@ pub fn has_ally_back_buttons() -> bool {
     #[cfg(target_os = "windows")]
     {
         windows::has_ally_back_buttons()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+}
+
+/// Dev-OS fork: true when running on an ASUS ROG Ally / ROG Xbox Ally.
+pub fn is_rog_ally() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        windows::is_rog_ally()
     }
     #[cfg(not(target_os = "windows"))]
     {

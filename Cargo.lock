@@ -3712,6 +3712,7 @@ dependencies = [
  "sysinfo 0.40.5",
  "windows 0.62.2",
  "windows-sys 0.61.2",
+ "winreg",
  "x11rb",
  "zbus 5.19.0",
 ]

@@ -2,8 +2,9 @@
 //! category list (220..320px, dark) and the scrolling panel.
 
 pub(crate) mod account;
-// Dev-OS fork: the ROG Ally M1/M2 settings
+// Dev-OS fork: the ROG Ally M1/M2 and Xbox button settings
 mod ally_back_buttons;
+mod ally_xbox;
 mod appearance;
 pub(crate) mod compat;
 mod debrid;
@@ -1112,6 +1113,9 @@ impl SettingsPage {
                         ))
                     }),
             )
+            .when(crate::screenshots::ally_xbox::is_rog_ally(), |d| {
+                d.child(self.ally_xbox_section(cx))
+            })
             .when(cfg!(target_os = "linux"), |d| {
                 d.child(
                     // no enableAutoInstall: the AppImage always installs

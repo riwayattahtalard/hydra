@@ -7,6 +7,8 @@ pub enum TriggerSource {
     BackButtonM1Long,
     BackButtonM2Short,
     BackButtonM2Long,
+    // Dev-OS fork: the ROG Ally / Xbox Ally dedicated Xbox (Guide) button
+    XboxButton,
 }
 
 impl TriggerSource {
@@ -18,6 +20,7 @@ impl TriggerSource {
             TriggerSource::BackButtonM1Long => "back-button-m1-long",
             TriggerSource::BackButtonM2Short => "back-button-m2-short",
             TriggerSource::BackButtonM2Long => "back-button-m2-long",
+            TriggerSource::XboxButton => "xbox-button",
         }
     }
 }

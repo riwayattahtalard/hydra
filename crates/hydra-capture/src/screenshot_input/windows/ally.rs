@@ -299,6 +299,27 @@ pub fn has_ally_back_buttons() -> bool {
     })
 }
 
+/// True when running on an ASUS ROG Ally / ROG Xbox Ally (either BIOS
+/// identity or the Ally HID collection).
+pub fn is_rog_ally() -> bool {
+    static BIOS_ALLY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let bios = *BIOS_ALLY.get_or_init(|| {
+        let Ok(key) = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
+            .open_subkey("HARDWARE\\DESCRIPTION\\System\\BIOS")
+        else {
+            return false;
+        };
+        let matches_ally = |name: &str| {
+            key.get_value::<String, _>(name).is_ok_and(|value| {
+                let lower = value.to_ascii_lowercase();
+                lower.contains("rog ally") || lower.contains("rog xbox ally")
+            })
+        };
+        matches_ally("SystemProductName") || matches_ally("SystemFamily")
+    });
+    bios || has_ally_back_buttons()
+}
+
 fn device_name(device: windows_sys::Win32::Foundation::HANDLE) -> Option<String> {
     let mut length = 0u32;
     unsafe { GetRawInputDeviceInfoW(device, RIDI_DEVICENAME, null_mut(), &mut length) };

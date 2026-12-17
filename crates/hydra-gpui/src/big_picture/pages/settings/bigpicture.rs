@@ -23,6 +23,7 @@ const BATTERY_SAVER: &str = "big-picture-battery-saver";
 const QUIT_COMBO: &str = "big-picture-quit-combo";
 const FPS_COUNTER: &str = "big-picture-fps-counter";
 const OLED_THEME: &str = "big-picture-oled-theme";
+const ALLY_XBOX_BUTTON: &str = "big-picture-ally-xbox-button";
 const POSITION_SELECT_ID: &str = "big-picture-diagnostics-position-select";
 
 fn set(key: &'static str, value: Value, cx: &mut gpui::App) {
@@ -155,72 +156,94 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             })
             .render()
     };
-    let input = group(
-        "big-picture-section-region",
-        vec![
-            checkbox(
-                ENABLE_VIRTUAL_KEYBOARD,
-                "settings_enable_virtual_keyboard",
-                keyboard,
-                item(ENABLE_SOUNDS),
-                item(BATTERY_SAVER),
-                "bigPictureVirtualKeyboardEnabled",
-            ),
-            fork_checkbox(
-                BATTERY_SAVER,
-                if fr {
-                    "Mode économie de batterie (coupe les animations et le flou)"
-                } else {
-                    "Battery saver (no animations or blur)"
-                },
-                flag(crate::big_picture::motion::BATTERY_SAVER_PREF, false),
-                ENABLE_VIRTUAL_KEYBOARD,
-                QUIT_COMBO,
-                crate::big_picture::motion::BATTERY_SAVER_PREF,
-            ),
-            fork_checkbox(
-                QUIT_COMBO,
-                if fr {
-                    "Raccourci universel pour quitter le jeu (Ctrl+Maj+Q / View+Menu)"
-                } else {
-                    "Universal quit-game shortcut (Ctrl+Shift+Q / View+Menu)"
-                },
-                flag(crate::screenshots::quit_combo::PREF, true),
-                BATTERY_SAVER,
-                FPS_COUNTER,
-                crate::screenshots::quit_combo::PREF,
-            ),
-            fork_checkbox(
-                FPS_COUNTER,
-                if fr {
-                    "Compteur de FPS en jeu (en haut à gauche)"
-                } else {
-                    "In-game FPS counter (top left)"
-                },
-                flag(crate::game_overlay::fps_counter::PREF, false),
-                QUIT_COMBO,
-                OLED_THEME,
-                crate::game_overlay::fps_counter::PREF,
-            ),
-            fork_checkbox(
-                OLED_THEME,
-                if fr {
-                    "Thème OLED (noir pur)"
-                } else {
-                    "OLED theme (true black)"
-                },
-                flag(crate::oled_theme::PREF, false),
-                FPS_COUNTER,
-                ENABLE_DIAGNOSTICS,
-                crate::oled_theme::PREF,
-            ),
-        ],
-    );
+    let is_ally = crate::screenshots::ally_xbox::is_rog_ally();
+    let after_oled = if is_ally {
+        ALLY_XBOX_BUTTON
+    } else {
+        ENABLE_DIAGNOSTICS
+    };
+    let mut input_items = vec![
+        checkbox(
+            ENABLE_VIRTUAL_KEYBOARD,
+            "settings_enable_virtual_keyboard",
+            keyboard,
+            item(ENABLE_SOUNDS),
+            item(BATTERY_SAVER),
+            "bigPictureVirtualKeyboardEnabled",
+        ),
+        fork_checkbox(
+            BATTERY_SAVER,
+            if fr {
+                "Mode économie de batterie (coupe les animations et le flou)"
+            } else {
+                "Battery saver (no animations or blur)"
+            },
+            flag(crate::big_picture::motion::BATTERY_SAVER_PREF, false),
+            ENABLE_VIRTUAL_KEYBOARD,
+            QUIT_COMBO,
+            crate::big_picture::motion::BATTERY_SAVER_PREF,
+        ),
+        fork_checkbox(
+            QUIT_COMBO,
+            if fr {
+                "Raccourci universel pour quitter le jeu (Ctrl+Maj+Q / View+Menu)"
+            } else {
+                "Universal quit-game shortcut (Ctrl+Shift+Q / View+Menu)"
+            },
+            flag(crate::screenshots::quit_combo::PREF, true),
+            BATTERY_SAVER,
+            FPS_COUNTER,
+            crate::screenshots::quit_combo::PREF,
+        ),
+        fork_checkbox(
+            FPS_COUNTER,
+            if fr {
+                "Compteur de FPS en jeu (en haut à gauche)"
+            } else {
+                "In-game FPS counter (top left)"
+            },
+            flag(crate::game_overlay::fps_counter::PREF, false),
+            QUIT_COMBO,
+            OLED_THEME,
+            crate::game_overlay::fps_counter::PREF,
+        ),
+        fork_checkbox(
+            OLED_THEME,
+            if fr {
+                "Thème OLED (noir pur)"
+            } else {
+                "OLED theme (true black)"
+            },
+            flag(crate::oled_theme::PREF, false),
+            FPS_COUNTER,
+            after_oled,
+            crate::oled_theme::PREF,
+        ),
+    ];
+    if is_ally {
+        input_items.push(fork_checkbox(
+            ALLY_XBOX_BUTTON,
+            if fr {
+                "Bouton Xbox pour ouvrir Hydra (à la place de Xbox)"
+            } else {
+                "Xbox button opens Hydra (instead of Xbox)"
+            },
+            flag(crate::screenshots::ally_xbox::PREF_ENABLED, false),
+            OLED_THEME,
+            ENABLE_DIAGNOSTICS,
+            crate::screenshots::ally_xbox::PREF_ENABLED,
+        ));
+    }
+    let input = group("big-picture-section-region", input_items);
     let mut diagnostics_items = vec![checkbox(
         ENABLE_DIAGNOSTICS,
         "settings_enable_diagnostics",
         diagnostics,
-        item(OLED_THEME),
+        item(if is_ally {
+            ALLY_XBOX_BUTTON
+        } else {
+            OLED_THEME
+        }),
         if diagnostics {
             item(POSITION_SELECT_ID)
         } else {

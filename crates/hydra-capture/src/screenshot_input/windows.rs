@@ -3,9 +3,9 @@ use super::binding::{
     Backend, ComboMatcher, HotkeyMatcher, Modifiers, TriggerSource, WindowsShiftTracker,
 };
 use super::{BackendResult, Context, PlatformStatus, StartOptions};
-// Dev-OS fork: the ROG Ally M1/M2 back buttons
+// Dev-OS fork: the ROG Ally M1/M2 back buttons and Ally detection
 mod ally;
-pub use ally::has_ally_back_buttons;
+pub use ally::{has_ally_back_buttons, is_rog_ally};
 use std::ffi::c_void;
 use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
@@ -35,6 +35,7 @@ const READY_TIMEOUT: Duration = Duration::from_secs(2);
 const XINPUT_POLL_INTERVAL: Duration = Duration::from_millis(16);
 const XINPUT_RECONNECT_INTERVAL: Duration = Duration::from_secs(1);
 const XINPUT_USER_COUNT: usize = 4;
+const XINPUT_GAMEPAD_GUIDE: u16 = 0x0400;
 const HID_USAGE_PAGE_GENERIC: u16 = 0x01;
 const HID_USAGE_GENERIC_KEYBOARD: u16 = 0x06;
 const KEYBOARD_OVERRUN_MAKE_CODE: u16 = 0xFF;
@@ -147,14 +148,17 @@ pub fn start(context: Arc<Context>, options: StartOptions) -> (Runtime, Platform
         }
     }
 
-    if options.gamepad {
+    if options.gamepad || options.xbox_button {
         let thread_context = context.clone();
         match thread::Builder::new()
             .name("hydra-screenshot-xinput".into())
             .spawn(move || run_xinput(&thread_context))
         {
             Ok(handle) => runtime.gamepad = Some(handle),
-            Err(_) => status.gamepad = BackendResult::unavailable("thread-failed"),
+            Err(_) if options.gamepad => {
+                status.gamepad = BackendResult::unavailable("thread-failed")
+            }
+            Err(_) => {}
         }
     }
 
@@ -446,30 +450,70 @@ fn handle_raw_input(context: &Context, state: &mut KeyboardState, lparam: LPARAM
     }
 }
 
+type XInputGetStateFn = unsafe extern "system" fn(u32, *mut XINPUT_STATE) -> u32;
+
+/// `XInputGetStateEx` (ordinal 100) reads the Guide/Xbox button (`0x0400`)
+/// that `XInputGetState` strips out.
+fn get_state_ex() -> XInputGetStateFn {
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    for dll in ["xinput1_4.dll", "xinput1_3.dll"] {
+        let name = wide(dll);
+        let module = unsafe { LoadLibraryW(name.as_ptr()) };
+        if module.is_null() {
+            continue;
+        }
+        if let Some(address) = unsafe { GetProcAddress(module, 100 as *const u8) } {
+            return unsafe {
+                std::mem::transmute::<unsafe extern "system" fn() -> isize, XInputGetStateFn>(
+                    address,
+                )
+            };
+        }
+    }
+    XInputGetState
+}
+
 fn run_xinput(context: &Context) {
+    let get_state = get_state_ex();
     let mut combos: [ComboMatcher; XINPUT_USER_COUNT] = Default::default();
+    let mut guide_matchers: [super::ally_back_buttons::PressMatcher; XINPUT_USER_COUNT] =
+        Default::default();
     let mut next_probe: [Option<Instant>; XINPUT_USER_COUNT] = [None; XINPUT_USER_COUNT];
 
     while !context.is_stopped() {
         let combo = context.binding().gamepad_mask;
+        let xbox_button = context.xbox_button_enabled();
         let now = Instant::now();
         for user in 0..XINPUT_USER_COUNT {
             if next_probe[user].is_some_and(|deadline| now < deadline) {
                 continue;
             }
             let mut state: XINPUT_STATE = unsafe { zeroed() };
-            if unsafe { XInputGetState(user as u32, &mut state) } != 0 {
+            if unsafe { get_state(user as u32, &mut state) } != 0 {
                 next_probe[user] = Some(now + XINPUT_RECONNECT_INTERVAL);
+                guide_matchers[user] = Default::default();
                 continue;
             }
             next_probe[user] = None;
-            let buttons = gamepad::xinput_mask(
-                state.Gamepad.wButtons,
-                state.Gamepad.bLeftTrigger,
-                state.Gamepad.bRightTrigger,
-            );
-            if combos[user].update(buttons, combo) {
-                context.emit(TriggerSource::Gamepad, Backend::XInput);
+            if combo != 0 {
+                let buttons = gamepad::xinput_mask(
+                    state.Gamepad.wButtons,
+                    state.Gamepad.bLeftTrigger,
+                    state.Gamepad.bRightTrigger,
+                );
+                if combos[user].update(buttons, combo) {
+                    context.emit(TriggerSource::Gamepad, Backend::XInput);
+                }
+            }
+            if xbox_button {
+                let pressed = (state.Gamepad.wButtons & XINPUT_GAMEPAD_GUIDE) != 0;
+                if let Some(super::ally_back_buttons::PressEvent::Short) =
+                    guide_matchers[user].on_state(pressed, now)
+                {
+                    context.emit(TriggerSource::XboxButton, Backend::XInput);
+                }
+            } else {
+                guide_matchers[user] = Default::default();
             }
         }
         thread::park_timeout(xinput_wait(&next_probe, Instant::now()));

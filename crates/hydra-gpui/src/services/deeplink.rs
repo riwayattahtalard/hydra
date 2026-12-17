@@ -77,17 +77,17 @@ pub fn take_pending() -> Vec<String> {
 pub fn show_main_window(cx: &mut App) {
     // Big Picture takes the focus while it is open
     if let Some(window) = crate::big_picture::window() {
-        let _ = window.update(cx, |_, window, _| window.activate());
+        let _ = window.update(cx, |_, window, cx| bring_to_front(window, cx));
         return;
     }
     let Some(window) = crate::shell::main_window(cx) else {
         return;
     };
-    let _ = window.update(cx, |_, window, _| {
+    let _ = window.update(cx, |_, window, cx| {
         if !show_in_place(window) {
             window.set_visible(true);
         }
-        window.activate();
+        bring_to_front(window, cx);
         crate::services::main_window::mark_shown();
     });
     // a shown window lost its overlay while hidden
@@ -124,8 +124,10 @@ fn show_in_place(_window: &gpui::Window) -> bool {
 pub fn bring_to_front(window: &gpui::Window, cx: &App) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        BringWindowToTop, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindow,
+        BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, IsIconic, SW_RESTORE,
+        SetForegroundWindow, ShowWindow,
     };
     let Ok(RawWindowHandle::Win32(h)) = HasWindowHandle::window_handle(window).map(|h| h.as_raw())
     else {
@@ -139,8 +141,21 @@ pub fn bring_to_front(window: &gpui::Window, cx: &App) {
                 if IsIconic(hwnd) != 0 {
                     ShowWindow(hwnd, SW_RESTORE);
                 }
+                let fg = GetForegroundWindow();
+                let fg_thread = if fg.is_null() {
+                    0
+                } else {
+                    GetWindowThreadProcessId(fg, std::ptr::null_mut())
+                };
+                let cur_thread = GetCurrentThreadId();
+                let attached = fg_thread != 0
+                    && fg_thread != cur_thread
+                    && AttachThreadInput(cur_thread, fg_thread, 1) != 0;
                 BringWindowToTop(hwnd);
                 SetForegroundWindow(hwnd);
+                if attached {
+                    AttachThreadInput(cur_thread, fg_thread, 0);
+                }
             }
         })
         .detach();

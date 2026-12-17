@@ -68,6 +68,8 @@ struct Settings {
     gamepad_combo: Vec<String>,
     /// Dev-OS fork: the ROG Ally M1/M2 back buttons.
     ally: super::ally::AllyConfig,
+    /// Dev-OS fork: the ROG Ally / Xbox Ally dedicated Xbox button.
+    ally_xbox: super::ally_xbox::XboxButtonConfig,
 }
 
 /// The settings from the user preferences.
@@ -79,6 +81,7 @@ fn settings_from(prefs: &Map<String, Value>) -> Settings {
         gamepad_enabled: resolved.gamepad_enabled,
         gamepad_combo: resolved.gamepad_combo,
         ally: super::ally::AllyConfig::from_prefs(prefs),
+        ally_xbox: super::ally_xbox::XboxButtonConfig::from_prefs(prefs),
     }
 }
 
@@ -95,6 +98,7 @@ fn native_config(settings: &Settings) -> ScreenshotInputConfig {
         back_buttons_enabled: settings.ally.enabled,
         back_button_m1_scan_code: settings.ally.m1.scan_code(),
         back_button_m2_scan_code: settings.ally.m2.scan_code(),
+        xbox_button_enabled: settings.ally_xbox.enabled && super::ally_xbox::is_rog_ally(),
     }
 }
 
@@ -269,6 +273,7 @@ pub fn trigger(source: TriggerSource) -> bool {
 /// The user preferences changed.
 pub fn sync_user_preferences(prefs: &Map<String, Value>) {
     let settings = settings_from(prefs);
+    super::ally_xbox::sync_os_setting(settings.ally_xbox.enabled);
     with_state(|state| {
         let previous = std::mem::replace(&mut state.settings, settings);
         if !state.initialized {
@@ -336,6 +341,7 @@ fn with_portal_hotkey_hint(
 
 /// Stop the backends (before quitting).
 pub fn shutdown() {
+    super::ally_xbox::on_shutdown();
     with_state(|state| {
         state.shutting_down = true;
         state.restart_token += 1;
@@ -403,8 +409,9 @@ fn should_listen(state: &State) -> bool {
         && !state.shutting_down
         && ((state.games_running
             && ((state.feature_enabled && state.settings.enabled) || overlay_requested()))
-            // Dev-OS fork: M1/M2 also open Hydra or Big Picture outside games
-            || (state.settings.ally.enabled && ally_present()))
+            // Dev-OS fork: M1/M2 and the Xbox button also open Hydra or Big Picture outside games
+            || (state.settings.ally.enabled && ally_present())
+            || (state.settings.ally_xbox.enabled && super::ally_xbox::is_rog_ally()))
 }
 
 /// Dev-OS fork: the ROG Ally back-button collection, checked until found.
@@ -430,7 +437,10 @@ fn reconcile(state: &mut State, previous: &Settings) {
         start_listening(state);
         return;
     }
-    if previous.gamepad_enabled != state.settings.gamepad_enabled {
+    let uses_xinput = |s: &Settings| {
+        s.gamepad_enabled || (s.ally_xbox.enabled && super::ally_xbox::is_rog_ally())
+    };
+    if uses_xinput(previous) != uses_xinput(&state.settings) {
         stop_listening(state);
         start_listening(state);
         return;
@@ -712,6 +722,14 @@ fn handle_native_event(generation: u64, event: ScreenshotInputEvent) {
             log::info!("[ally] {} -> {action:?}", event.source);
             return Some(Dispatch::Ally(action));
         }
+        // Dev-OS fork: the Xbox button opens Hydra or Big Picture
+        if event.source == "xbox-button" {
+            return state
+                .settings
+                .ally_xbox
+                .enabled
+                .then_some(Dispatch::XboxButton(state.settings.ally_xbox.action));
+        }
         match event.source.as_str() {
             "keyboard" => Some(Dispatch::Trigger(TriggerSource::Keyboard)),
             "gamepad" => Some(Dispatch::Trigger(TriggerSource::Gamepad)),
@@ -727,6 +745,9 @@ fn handle_native_event(generation: u64, event: ScreenshotInputEvent) {
         Some(Dispatch::Ally(action)) => {
             crate::ui_thread::invoke(move |cx| super::ally::run(action, cx))
         }
+        Some(Dispatch::XboxButton(action)) => {
+            crate::ui_thread::invoke(move |cx| super::ally_xbox::run(action, cx))
+        }
         _ => {}
     }
 }
@@ -734,6 +755,7 @@ fn handle_native_event(generation: u64, event: ScreenshotInputEvent) {
 enum Dispatch {
     Trigger(TriggerSource),
     Ally(super::ally::Action),
+    XboxButton(super::ally_xbox::XboxAction),
     ToggleOverlay,
     Preview(native::OverlayPreview),
 }

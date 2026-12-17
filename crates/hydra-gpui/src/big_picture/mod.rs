@@ -147,7 +147,9 @@ fn open_with(startup: bool, cx: &mut App) {
     if let Some(open) = OPEN.with(|o| o.borrow().clone()) {
         if open
             .window
-            .update(cx, |_, window, _| window.activate())
+            .update(cx, |_, window, cx| {
+                crate::services::deeplink::bring_to_front(window, cx)
+            })
             .is_ok()
         {
             return;
