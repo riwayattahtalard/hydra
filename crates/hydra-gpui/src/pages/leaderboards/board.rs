@@ -186,13 +186,14 @@ fn you_pill() -> Div {
         .h(px(18.))
         .px(px(8.))
         .flex_none()
-        .rounded(px(9.))
-        .bg(hex(0xffffff))
+        // Dev-OS fork: a citron tag
+        .rounded(px(6.))
+        .bg(hex(crate::marelle::CITRON))
         .flex()
         .items_center()
         .text_size(px(theme::TINY_SIZE))
         .font_weight(FontWeight::BOLD)
-        .text_color(hex(0x000000))
+        .text_color(hex(crate::marelle::ON_ACCENT))
         .child(tr("leaderboard.you"))
 }
 
@@ -581,6 +582,7 @@ impl LeaderboardsPage {
                     .child(
                         div()
                             .text_size(px(30.))
+                            .font_family(crate::marelle::title_font())
                             .line_height(px(36.))
                             .font_weight(FontWeight::EXTRA_BOLD)
                             .text_color(hex(0xffffff))
@@ -810,6 +812,7 @@ impl LeaderboardsPage {
                     .items_center()
                     .justify_center()
                     .text_size(px(28.))
+                    .font_family(crate::marelle::title_font())
                     .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(hex(0xffffff))
                     .child(rival::TOP_SIZE.to_string())
@@ -869,6 +872,7 @@ impl LeaderboardsPage {
             .child(
                 div()
                     .text_size(px(44.))
+                    .font_family(crate::marelle::title_font())
                     .line_height(px(48.))
                     .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(hex(0xffffff))

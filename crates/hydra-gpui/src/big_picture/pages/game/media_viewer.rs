@@ -1222,6 +1222,7 @@ fn render_chrome(
                 .whitespace_nowrap()
                 .text_ellipsis()
                 .text_size(px(22.))
+                .font_family(crate::marelle::title_font())
                 .line_height(theme::normal_line_height(22.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(theme::primary())

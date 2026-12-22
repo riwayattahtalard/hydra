@@ -634,7 +634,7 @@ impl RestoreModal {
                     let access = props.access.clone();
                     let mut b = Button::new(props.pick_id, tr("settings.cloud_restore_pick_file"))
                         .variant(Variant::Secondary)
-                        .ring_color(theme::primary())
+                        .ring_color(theme::ring())
                         .disabled(busy)
                         .on_click(Handler::new(move |_, cx| pick_file(&access, cx)));
                     if let Some(o) = overrides.clone() {
@@ -650,7 +650,7 @@ impl RestoreModal {
                         "settings.cloud_restore_emulator_confirm"
                     }),
                 )
-                .ring_color(theme::primary())
+                .ring_color(theme::ring())
                 .loading(busy)
                 .disabled(!can_restore)
                 .on_click({

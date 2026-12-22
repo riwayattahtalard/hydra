@@ -1,4 +1,4 @@
-//! The home page: the featured game's hero, "Popular on Hydra" (weekly,
+//! The home page: the last games' path (or the featured game's hero), "Popular this week" (weekly,
 //! vertical cards), "Trending Right Now" (hot, horizontal cards) and the
 //! hard platinums grid, with the store game menu, the download modals and
 //! the library's remove confirmation.
@@ -10,6 +10,8 @@
 //! menu), favorites, Uninstall / Remove from Library (the confirmation's
 //! confirm). Share opens the Steam store page.
 
+// Dev-OS fork: Marelle's hopscotch path
+pub mod court;
 mod data;
 mod hero;
 
@@ -18,7 +20,8 @@ use std::time::Instant;
 
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div, px,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
+    prelude::*, px,
 };
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use hydra_core::library::LibraryGame;
@@ -103,6 +106,7 @@ pub struct HomePage {
     hard_platinums: Vec<HomeGame>,
     scroll: ScrollHandle,
     hero: super::library::hero::HeroState,
+    court: court::Court,
     hero_adding: bool,
     weekly_carousel: FocusCarouselState,
     trending_carousel: FocusCarouselState,
@@ -214,6 +218,7 @@ impl HomePage {
             hard_platinums: Vec::new(),
             scroll: ScrollHandle::new(),
             hero: Default::default(),
+            court: Default::default(),
             hero_adding: false,
             weekly_carousel: Default::default(),
             trending_carousel: Default::default(),
@@ -296,7 +301,7 @@ impl HomePage {
 
     fn available_sections(&self) -> Vec<Section> {
         let mut sections = Vec::new();
-        if self.featured.is_some() {
+        if self.featured.is_some() || !self.court.games().is_empty() {
             sections.push(Section::Hero);
         }
         if !self.weekly.is_empty() {
@@ -597,11 +602,21 @@ impl HomePage {
         // the carousels and the challenge section: 64px sides
         let inner_w = (page_w - 2. * theme::spacing(16.)).max(1.);
         let library = crate::big_picture::library::games();
+        // Dev-OS fork: the last games' path takes the featured game's place
+        let has_court = self.court.sync(&library);
+        let top_region = if has_court {
+            court::REGION_ID
+        } else {
+            hero::ACTIONS_REGION_ID
+        };
 
         // the hero's effect: focusing one of its actions shows it whole
         let focus = nav::current_focus_id().or_else(|| self.last_focus.clone());
         if focus != self.last_focus {
-            if focus.as_deref().is_some_and(hero::is_action) {
+            if focus
+                .as_deref()
+                .is_some_and(|id| hero::is_action(id) || court::is_cell(id))
+            {
                 nav::scroll::animate(
                     SCROLL_ID,
                     hydra_bp_nav::auto_scroll::ScrollOffsets { left: 0., top: 0. },
@@ -633,7 +648,7 @@ impl HomePage {
             region_target(next, FocusDirection::Right)
         };
         let hero_actions_target = FocusOverrideTarget::Region {
-            region_id: hero::ACTIONS_REGION_ID.into(),
+            region_id: top_region.into(),
             entry_direction: Some(FocusDirection::Right),
             initial_focus_id: None,
             prefer_remembered_focus: None,
@@ -651,7 +666,7 @@ impl HomePage {
         let content = nav::elements::in_scroll(SCROLL_ID, || {
             Group::vertical(PAGE_REGION_ID).scope(|| {
                 // the hero
-                let hero = self.featured.clone().map(|game| {
+                let hero = self.featured.clone().filter(|_| !has_court).map(|game| {
                     let state = hydra_bp_data::helpers::library_game_state::library_game_state(
                         &library,
                         &game.shop,
@@ -664,7 +679,7 @@ impl HomePage {
                     let up = FocusOverrideTarget::Region {
                         region_id: nav_ids::BIG_PICTURE_HEADER_REGION_ID.into(),
                         entry_direction: Some(FocusDirection::Down),
-                        initial_focus_id: None,
+                        initial_focus_id: crate::big_picture::layout::header::entry_focus_id(),
                         prefer_remembered_focus: None,
                     };
                     let open = navigate_handler(hydra_bp_data::helpers::game::game_details_path(
@@ -717,8 +732,62 @@ impl HomePage {
                     element
                 });
 
+                let court = has_court.then(|| {
+                    let actions = self
+                        .court
+                        .games()
+                        .iter()
+                        .enumerate()
+                        .map(|(index, group)| {
+                            let game = group.game.clone();
+                            let path = hydra_bp_data::helpers::game::game_details_path(
+                                game.shop(),
+                                game.object_id(),
+                                Some(game.title()),
+                            );
+                            let store = HomeGame {
+                                object_id: game.object_id().to_string(),
+                                shop: game.shop().to_string(),
+                                title: game.title().to_string(),
+                                description: None,
+                                genres: Vec::new(),
+                                download_sources: Vec::new(),
+                                obj: (*game.0).clone(),
+                            };
+                            let open = navigate_handler(path);
+                            court::Actions {
+                                play: if hydra_bp_data::library_page::is_playable(&game) {
+                                    Handler::new(move |_, cx| {
+                                        crate::big_picture::layout::sidebar::launch_library_game(
+                                            &game, cx,
+                                        )
+                                    })
+                                } else {
+                                    open.clone()
+                                },
+                                open,
+                                menu: self
+                                    .menu_opener(&store, &format!("{}-{index}", court::REGION_ID)),
+                            }
+                        })
+                        .collect();
+                    let down = sections
+                        .iter()
+                        .find(|s| **s != Section::Hero)
+                        .and_then(|s| region_target(*s, FocusDirection::Right));
+                    let up = FocusOverrideTarget::Region {
+                        region_id: nav_ids::BIG_PICTURE_HEADER_REGION_ID.into(),
+                        entry_direction: Some(FocusDirection::Down),
+                        initial_focus_id: crate::big_picture::layout::header::entry_focus_id(),
+                        prefer_remembered_focus: None,
+                    };
+                    let page_h = f32::from(viewport.height) - theme::BOTTOM_BAR_HEIGHT;
+                    self.court
+                        .render(actions, down, up, (page_w, page_h.max(420.)), window)
+                });
+
                 let weekly = self.render_carousel(
-                    "Popular on Hydra",
+                    crate::marelle::say("Popular this week", "Populaire cette semaine"),
                     CardVariant::Vertical,
                     WEEKLY_GAMES_CAROUSEL_REGION_ID,
                     Section::Weekly,
@@ -740,7 +809,7 @@ impl HomePage {
                 let challenge = (!self.hard_platinums.is_empty()).then(|| {
                     let up = match previous_above(Section::Challenge) {
                         FocusOverrideTarget::Region { region_id, .. } => region_id,
-                        _ => hero::ACTIONS_REGION_ID.into(),
+                        _ => top_region.into(),
                     };
                     self.render_challenge(&up, inner_w, window)
                 });
@@ -752,6 +821,8 @@ impl HomePage {
                     .w(px(page_w))
                     .child(nav::elements::region_probe(PAGE_REGION_ID))
                     .children(hero)
+                    .children(court)
+                    .when(has_court, |d| d.child(div().h(px(theme::spacing(8.)))))
                     .children(weekly)
                     .children(trending)
                     .children(challenge)
@@ -1029,6 +1100,7 @@ impl HomePage {
             .child(
                 div()
                     .text_size(px(24.))
+                    .font_family(crate::marelle::title_font())
                     .font_weight(FontWeight::BOLD)
                     .line_height(px(26.4))
                     .text_color(theme::text())
@@ -1170,6 +1242,13 @@ impl HomePage {
             },
             description: if action.remove_files {
                 "This deletes the downloaded game files from disk.".into()
+            } else if crate::marelle::french() {
+                // Dev-OS fork
+                format!(
+                    "Retirer {title} de votre bibliothèque. \
+                     Les fichiers téléchargés ne seront pas supprimés."
+                )
+                .into()
             } else {
                 format!("Remove {title} from your library. Downloaded files will not be deleted.")
                     .into()

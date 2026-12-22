@@ -247,9 +247,9 @@ impl DropdownSelect {
             (white(0.075), None)
         } else if open {
             // color-mix(primary 55%, secondary-border), 0 0 0 1px primary 25%
-            (white(0.595), Some(white(0.25)))
+            (theme::ring(), Some(theme::with_alpha(theme::ring(), 0.25)))
         } else if focus_visible {
-            (white(0.505), Some(white(0.35)))
+            (theme::ring(), Some(theme::with_alpha(theme::ring(), 0.35)))
         } else {
             (theme::secondary_border(), None)
         };

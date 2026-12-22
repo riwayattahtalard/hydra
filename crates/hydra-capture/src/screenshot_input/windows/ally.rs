@@ -6,9 +6,8 @@ use super::super::ally_back_buttons;
 use super::super::binding::{windows_scan_code, Backend, HotkeyMatcher, WindowsShiftTracker};
 use super::super::Context;
 use super::{
-    handle_raw_input, key_down, register_keyboard, scan_code_from_virtual_key, wide,
-    KeyboardState, ModifierReleases, RawInputControl, RawInputThread, KEYBOARD_OVERRUN_MAKE_CODE,
-    READY_TIMEOUT,
+    handle_raw_input, key_down, register_keyboard, scan_code_from_virtual_key, wide, KeyboardState,
+    ModifierReleases, RawInputControl, RawInputThread, KEYBOARD_OVERRUN_MAKE_CODE, READY_TIMEOUT,
 };
 use std::collections::HashMap;
 use std::ffi::c_void;

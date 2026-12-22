@@ -72,6 +72,10 @@ pub(crate) fn drag_area(bar: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::
 }
 use gpui_elements::editable_text::{EditableTextState, StringStorage, TextChanged, text_input};
 
+// Dev-OS fork: Marelle's bar
+#[path = "titlebar_marelle.rs"]
+mod marelle_bar;
+
 use crate::assets::icon;
 use crate::cloud_mark::{self, CloudMark};
 use crate::custom_theme::{apply, slot};
@@ -165,11 +169,15 @@ impl TitleBar {
         let session = crate::app::session(cx);
         subs.push(cx.observe(&session, |this: &mut Self, session, cx| {
             let signed_in = session.read(cx).signed_in;
-            if this.signed_in != signed_in {
-                this.signed_in = signed_in;
-                cx.notify();
-            }
+            // Dev-OS fork: the bar shows the avatar, the unread counts and the
+            // running game too
+            this.signed_in = signed_in;
+            cx.notify();
         }));
+        // Dev-OS fork: and the live download's progress
+        if let Some(downloads) = crate::services::downloads::state(cx) {
+            subs.push(cx.observe(&downloads, |_, _, cx| cx.notify()));
+        }
         let signed_in = session.read(cx).signed_in;
         // Only a size or maximize change redraws the bar. Moves fire this
         // too, and a redraw per move made dragging the window lag.
@@ -710,7 +718,10 @@ impl Render for TitleBar {
             .child(
                 text_input("title-bar-search")
                     .state(search.downgrade())
-                    .placeholder(if self.on_library {
+                    .placeholder(if crate::sidebar::rail::on() {
+                        // Dev-OS fork
+                        marelle_bar::search_hint(self.on_library).into()
+                    } else if self.on_library {
                         self.shared.tr("header.search_library")
                     } else {
                         self.shared.tr("header.search")
@@ -756,6 +767,11 @@ impl Render for TitleBar {
                         })),
                 )
             });
+
+        // Dev-OS fork
+        if crate::sidebar::rail::on() {
+            return self.marelle_bar(field, focused, window, cx);
+        }
 
         div()
             .id("title-bar")
@@ -932,5 +948,6 @@ impl Render for TitleBar {
                 )
             })
             .map(|bar| apply::over(bar, slot::TITLE_BAR, 0.))
+            .into_any_element()
     }
 }

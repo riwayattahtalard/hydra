@@ -41,7 +41,7 @@ use crate::components::text_field::{FieldTheme, text_field, text_state};
 use crate::components::{ButtonTheme, ScrollArea, button};
 use crate::nav::NavEvent;
 use crate::services::prefs;
-use crate::theme::{self, black, ease, hex, white};
+use crate::theme::{self, ease, hex, white};
 use crate::ui_thread;
 use logic::pref_bool;
 
@@ -1019,7 +1019,13 @@ impl SettingsPage {
             .filter(|s| !s.is_empty())
             .map(str::to_string)
             .unwrap_or_else(prefs::default_downloads_path);
-        let language = logic::resolve_language(p.get("language").and_then(Value::as_str));
+        // Dev-OS fork: none chosen, the one shown (the system's)
+        let shown = crate::app::i18n();
+        let language = logic::resolve_language(
+            p.get("language")
+                .and_then(Value::as_str)
+                .or(Some(shown.resolved_language())),
+        );
         // the languages, ordered by native name
         let options = language_options();
         let language_select = self.language.render_with(
@@ -2217,7 +2223,14 @@ impl Render for SettingsPage {
                 // inherit the button's (a theme's
                 // `.settings__sidebar-button { color }`)
                 let button_color = crate::custom_theme::apply::text_color(button_slot)
-                    .unwrap_or_else(|| hex(theme::MUTED));
+                    .unwrap_or_else(|| {
+                        // Dev-OS fork: on Marelle's citron
+                        hex(if active {
+                            crate::marelle::ON_ACCENT
+                        } else {
+                            theme::MUTED
+                        })
+                    });
                 // …and its `:hover` color, unless the label has its own
                 let hover_color = crate::custom_theme::with_style(
                     button_slot,
@@ -2286,26 +2299,16 @@ impl Render for SettingsPage {
                             .id(group.clone())
                             .group(group.clone())
                             .map(crate::components::focus::keyboard_button)
-                            .h(px(14. * 1.2 + 16.))
-                            .px(px(12.))
-                            // Dev-OS fork (4.x): 10px corners, the active
-                            // tab in a cyan to blue gradient with a cyan border
-                            .rounded(px(10.))
+                            // Dev-OS fork: Marelle's citron cell
+                            .h(px(42.))
+                            .px(px(14.))
+                            .rounded(px(12.))
                             .flex()
                             .items_center()
-                            .gap(px(8.))
-                            .border_1()
-                            .border_color(if active {
-                                theme::cyan(0.42)
-                            } else {
-                                white(0.0)
-                            })
+                            .gap(px(12.))
                             .when(active, |d| {
-                                d.bg(gpui::linear_gradient(
-                                    90.,
-                                    gpui::linear_color_stop(theme::cyan(0.16), 0.),
-                                    gpui::linear_color_stop(theme::rgba8(224, 83, 61, 0.08), 1.),
-                                ))
+                                d.bg(hex(crate::marelle::CITRON))
+                                    .font_weight(FontWeight::BOLD)
                             })
                             .when(!active, |d| d.bg(white(0.0)))
                             .relative()
@@ -2325,7 +2328,11 @@ impl Render for SettingsPage {
                             })
                             .hover(move |s| {
                                 crate::custom_theme::apply::hover(
-                                    s.bg(theme::rgba8(244, 248, 252, 0.06)),
+                                    s.bg(if active {
+                                        hex(crate::marelle::CITRON)
+                                    } else {
+                                        hex(crate::marelle::RAISED)
+                                    }),
                                     button_slot,
                                 )
                             })
@@ -2338,7 +2345,7 @@ impl Render for SettingsPage {
                                     .path(icon(category_icon(id)))
                                     .size(px(16.))
                                     .flex_none()
-                                    .text_color(if active { hex(theme::ACCENT_CYAN) } else { theme::with_alpha(button_color, 0.9) })
+                                    .text_color(theme::with_alpha(button_color, 0.9))
                                     .when_some(hover_color, |d, c| {
                                         d.group_hover(group.clone(), move |s| {
                                             s.text_color(theme::with_alpha(c, 0.9))
@@ -2388,6 +2395,7 @@ impl Render for SettingsPage {
                         .flex()
                         .items_center()
                         .text_size(px(21.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::BOLD)
                         .text_color(hex(theme::BODY))
                         // .settings__panel > h2

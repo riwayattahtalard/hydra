@@ -410,7 +410,7 @@ fn radio_row(
                         1.,
                         2.,
                         theme::spacing(2.),
-                        theme::primary(),
+                        theme::ring(),
                     ))
                 }),
         )

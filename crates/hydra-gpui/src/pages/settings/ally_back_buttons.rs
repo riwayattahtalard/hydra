@@ -26,7 +26,7 @@ fn action_label(action: Action) -> &'static str {
         Action::None => t("Nothing", "Rien"),
         Action::Screenshot => t("Screenshot", "Capture d'écran"),
         Action::QuitGame => t("Quit the game", "Quitter le jeu"),
-        Action::OpenHydra => t("Open Hydra", "Ouvrir Hydra"),
+        Action::OpenHydra => t("Open Marelle", "Ouvrir Marelle"),
         Action::OpenBigPicture => t("Open Big Picture", "Ouvrir Big Picture"),
     }
 }
@@ -157,8 +157,8 @@ impl SettingsPage {
                 )
                 .small(true)
                 .label(t(
-                    "Open the Hydra captures folder",
-                    "Ouvrir le dossier des captures Hydra",
+                    "Open the captures folder",
+                    "Ouvrir le dossier des captures",
                 ))
                 .on_click(|_, _, _| open_hydra_captures()),
             )
@@ -218,7 +218,7 @@ impl SettingsPage {
     }
 }
 
-/// The "Hydra" captures folder (screenshots of the Hydra window), created
+/// The "Marelle" captures folder (screenshots of the Hydra window), created
 /// in the first screenshots folder that works.
 fn open_hydra_captures() {
     let name = hydra_core::screenshots::paths::screenshot_folder_name("Hydra");

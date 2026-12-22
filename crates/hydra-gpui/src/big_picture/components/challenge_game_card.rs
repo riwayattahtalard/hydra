@@ -190,7 +190,7 @@ impl ChallengeGameCard {
                     3.,
                     theme::spacing(2.),
                     1.,
-                    theme::primary(),
+                    theme::ring(),
                 ))
             })
             .into_any_element()

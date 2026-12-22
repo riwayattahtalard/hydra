@@ -38,13 +38,14 @@ fn find_catalog_item(object_id: &str, slug: &str) -> Option<hydra_recomp::model:
     let dir = hydra_recomp::default_cache_dir();
     let catalog = hydra_recomp::fetch::shared_or_disk(&dir)
         .map(|(c, _)| c)
-        .or_else(|| {
-            hydra_recomp::fetch::refresh_shared(&hydra_store::http_client(), &dir).ok()
-        })?;
-    catalog
-        .find(slug)
-        .cloned()
-        .or_else(|| catalog.items.iter().find(|i| i.object_id == object_id).cloned())
+        .or_else(|| hydra_recomp::fetch::refresh_shared(&hydra_store::http_client(), &dir).ok())?;
+    catalog.find(slug).cloned().or_else(|| {
+        catalog
+            .items
+            .iter()
+            .find(|i| i.object_id == object_id)
+            .cloned()
+    })
 }
 
 fn repo_info(repo: &str) -> (String, String) {

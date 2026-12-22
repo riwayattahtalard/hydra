@@ -515,7 +515,7 @@ fn card(
                             .child(count.to_string()),
                     )
                     .when(nav::is_focus_visible(&id), |d| {
-                        d.child(outline(2., 4., 8., white(1.)))
+                        d.child(outline(2., 4., 8., crate::big_picture::theme::ring()))
                     }),
             )
     };

@@ -414,6 +414,15 @@ pub fn set_scroll_top(id: &str, top: f32) -> Option<(f32, f32)> {
     })
 }
 
+/// Dev-OS fork: how far a mounted scroll area is scrolled down.
+pub fn scroll_top(id: &str) -> Option<f32> {
+    with(|nav| {
+        nav.scrolls
+            .get(id)
+            .map(|entry| -f32::from(entry.handle.offset().y))
+    })
+}
+
 /// Clicks a mounted focus item (the test script's `press`).
 pub fn click_item(id: &str, window: &mut Window, cx: &mut App) -> bool {
     let Some(click) = click_handler(id) else {
@@ -841,6 +850,15 @@ pub fn has_region(region_id: &str) -> bool {
 /// The active layer.
 pub fn active_layer_id() -> Option<String> {
     with(|nav| nav.service.active_layer_id().map(str::to_string))
+}
+
+/// Dev-OS fork: the page itself has the focus, with no modal, dropdown or
+/// on-screen keyboard over it (the whole app is a layer of its own, so the
+/// root layer alone never is the active one).
+pub fn page_layer_active() -> bool {
+    active_layer_id().is_none_or(|layer| {
+        layer == ROOT_NAVIGATION_LAYER_ID || layer == hydra_bp_nav::layout::BIG_PICTURE_APP_LAYER_ID
+    })
 }
 
 /// The actions meta of a registered item.

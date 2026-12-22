@@ -15,6 +15,8 @@ use hydra_recomp::query::{Query, SortBy};
 use crate::theme::{self, hex};
 
 const LIMIT: usize = 8;
+/// Marelle's grid of covers (home_marelle.rs) shows full rows of them.
+const GRID_LIMIT: usize = 24;
 
 fn t(key: &str) -> &'static str {
     let fr = crate::app::i18n().language().starts_with("fr");
@@ -43,7 +45,12 @@ pub struct HomeRecomp {
 impl HomeRecomp {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let mut section = HomeRecomp {
-            sort: SortBy::Popular,
+            // Marelle's chip asks for the new ones
+            sort: if crate::sidebar::rail::on() {
+                SortBy::Recent
+            } else {
+                SortBy::Popular
+            },
             items: None,
             images: HashMap::new(),
         };
@@ -53,6 +60,11 @@ impl HomeRecomp {
 
     fn load(&mut self, cx: &mut Context<Self>) {
         let sort = self.sort;
+        let limit = if crate::sidebar::rail::on() {
+            GRID_LIMIT
+        } else {
+            LIMIT
+        };
         let this = cx.entity().downgrade();
         crate::ui_thread::spawn(
             "home-recomp",
@@ -66,7 +78,7 @@ impl HomeRecomp {
                 let query = Query {
                     sort_by: sort,
                     hide_upcoming: true,
-                    limit: Some(LIMIT),
+                    limit: Some(limit),
                     ..Query::default()
                 };
                 let result =
@@ -97,7 +109,7 @@ impl HomeRecomp {
             self.images.insert(url.clone(), None);
             let this = cx.entity().downgrade();
             let key = url.clone();
-            let device_w = (180.0 * crate::app::scale()).ceil() as u32;
+            let device_w = (220.0 * crate::app::scale()).ceil() as u32;
             crate::images::load_max_width(url, device_w, move |image, cx| {
                 let _ = this.update(cx, |section, cx| {
                     section.images.insert(key, Some(image));
@@ -208,8 +220,50 @@ impl HomeRecomp {
     }
 }
 
+impl HomeRecomp {
+    /// Marelle's grid of covers.
+    fn covers(&self) -> gpui::AnyElement {
+        use super::home::marelle_view::{columns, cover_grid, cover_tile};
+        let Some(items) = &self.items else {
+            return div()
+                .text_color(hex(theme::SUBTLE))
+                .child(t("loading"))
+                .into_any_element();
+        };
+        let (_, width) = columns();
+        let tiles = items
+            .iter()
+            .map(|item| {
+                let image = item
+                    .cover_url
+                    .as_ref()
+                    .or(item.icon_url.as_ref())
+                    .and_then(|url| self.images.get(url).cloned().flatten());
+                let search = item.name.clone();
+                cover_tile(
+                    gpui::ElementId::Name(format!("home-recomp-cover-{}", item.slug).into()),
+                    width,
+                    [image, None],
+                    crate::marelle::Kind::Recomp,
+                    item.name.clone().into(),
+                    item.origin_name
+                        .clone()
+                        .unwrap_or_else(|| "Recomp".into())
+                        .into(),
+                )
+                .on_click(move |_, _, cx| super::recomp_catalog::open_with_search(&search, cx))
+                .into_any_element()
+            })
+            .collect();
+        cover_grid(tiles).into_any_element()
+    }
+}
+
 impl Render for HomeRecomp {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if crate::sidebar::rail::on() {
+            return self.covers();
+        }
         let header = div()
             .flex()
             .items_end()
@@ -289,5 +343,6 @@ impl Render for HomeRecomp {
             .bg(hex(theme::DARK_BACKGROUND))
             .child(header)
             .child(body)
+            .into_any_element()
     }
 }

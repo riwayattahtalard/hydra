@@ -43,7 +43,8 @@ pub(super) fn load_cover(
             return;
         };
         let (cover, backdrop) = if classics {
-            let height = (135.0 * scale).ceil() as u32;
+            // Dev-OS fork: the grid shows it full size, not 135px tall
+            let height = (312.0 * scale).ceil() as u32;
             let cover = if img.height() > height {
                 img.resize(u32::MAX, height, FilterType::CatmullRom)
             } else {

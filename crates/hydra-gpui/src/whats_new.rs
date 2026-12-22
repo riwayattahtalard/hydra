@@ -1117,7 +1117,7 @@ fn avatar(size: f32, team: bool, picture: Option<gpui::ImageSource>) -> AnyEleme
             ),
             (true, None) => d.child(
                 svg()
-                    .path(icon("hydra-logo"))
+                    .path(icon("marelle-logo"))
                     .size(px(size * 0.5))
                     .text_color(hex(theme::MUTED)),
             ),

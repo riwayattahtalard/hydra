@@ -31,8 +31,8 @@ pub fn with_alpha(c: Rgba, a: f32) -> Rgba {
 }
 
 /// `--font-space-grotesk`
-// Dev-OS fork: RecompLauncher's Figtree
-pub const FONT: &str = "Figtree";
+// Dev-OS fork: Marelle's Onest
+pub const FONT: &str = "Onest";
 
 /// The fonts behind Space Grotesk: the platform's sans-serif (Arial on
 /// Windows, Helvetica on macOS, the fontconfig default elsewhere), then the
@@ -100,8 +100,8 @@ pub fn normal_line_height_for(text: &str, size: f32) -> gpui::Pixels {
     base.max(gpui::px(segoe))
 }
 
-/// The window's background, `#0b1119`.
-pub const WINDOW_BACKGROUND: u32 = 0x0b1119;
+/// The window's background.
+pub const WINDOW_BACKGROUND: u32 = crate::marelle::GROUND;
 
 /// `--primary`
 pub fn primary() -> Rgba {
@@ -110,9 +110,9 @@ pub fn primary() -> Rgba {
 /// `--secondary`
 pub fn secondary() -> Rgba {
     if crate::oled_theme::enabled() {
-        rgba8(19, 20, 23, 1.0)
+        rgba8(24, 15, 29, 1.0)
     } else {
-        rgba8(22, 31, 44, 0.88)
+        rgba8(55, 38, 63, 0.92)
     }
 }
 /// `--tertiary`
@@ -156,45 +156,49 @@ pub fn error_background() -> Rgba {
     rgba8(225, 29, 72, 0.08)
 }
 /// `--background`
-// Dev-OS fork: RecompLauncher deep ocean slate-navy (true black with the OLED theme)
+// Dev-OS fork: Marelle's plum (true black with the OLED theme)
 pub fn background() -> Rgba {
     if crate::oled_theme::enabled() {
         rgba8(0, 0, 0, 1.0)
     } else {
-        rgba8(11, 17, 25, 1.0)
+        rgba8(27, 17, 32, 1.0)
     }
 }
 /// `--surface`
 pub fn surface() -> Rgba {
     if crate::oled_theme::enabled() {
-        rgba8(11, 11, 13, 0.94)
+        rgba8(14, 8, 17, 0.94)
     } else {
-        rgba8(16, 23, 34, 0.84)
+        rgba8(40, 26, 46, 0.9)
     }
 }
 /// Translucent glass surface for the top pill bar and floating panels.
 pub fn glass() -> Rgba {
     if crate::oled_theme::enabled() {
-        rgba8(10, 10, 12, 0.88)
+        rgba8(12, 7, 15, 0.9)
     } else {
-        rgba8(14, 21, 31, 0.82)
+        rgba8(40, 26, 46, 0.88)
     }
 }
-/// Teal accent (download count pill, parameter eyebrow).
+/// The accent, citron (upstream's name for it).
 pub fn accent_teal() -> Rgba {
-    rgba8(20, 184, 166, 1.0)
+    rgba8(232, 241, 91, 1.0)
 }
-/// Warm coral/peach accent (primary CTA on game details).
+/// The main action on a game's page: citron too, the one color to press.
 pub fn accent_coral() -> Rgba {
-    rgba8(229, 152, 128, 1.0)
+    rgba8(232, 241, 91, 1.0)
+}
+/// The focus ring: citron.
+pub fn ring() -> Rgba {
+    accent_teal()
 }
 /// `--text`
 pub fn text() -> Rgba {
-    rgba8(244, 246, 249, 1.0)
+    rgba8(249, 243, 251, 1.0)
 }
 /// `--text-secondary`
 pub fn text_secondary() -> Rgba {
-    rgba8(155, 166, 182, 1.0)
+    rgba8(191, 175, 199, 1.0)
 }
 /// `--text-error`
 pub fn text_error() -> Rgba {
@@ -254,9 +258,9 @@ pub fn error_hover() -> Rgba {
 /// Elevated translucent glass card surface.
 pub fn glass_strong() -> Rgba {
     if crate::oled_theme::enabled() {
-        rgba8(22, 26, 32, 0.94)
+        rgba8(29, 19, 34, 0.95)
     } else {
-        rgba8(26, 37, 52, 0.92)
+        rgba8(55, 38, 63, 0.95)
     }
 }
 
@@ -268,4 +272,4 @@ pub const fn spacing(n: f32) -> f32 {
 }
 /// `--big-picture-header-height`
 pub const HEADER_HEIGHT: f32 = 76.0;
-pub const BOTTOM_BAR_HEIGHT: f32 = 44.0;
+pub const BOTTOM_BAR_HEIGHT: f32 = 52.0;

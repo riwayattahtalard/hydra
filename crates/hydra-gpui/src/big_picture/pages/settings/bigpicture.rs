@@ -94,7 +94,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
     let header = FocusOverrideTarget::Region {
         region_id: nav_ids::BIG_PICTURE_HEADER_REGION_ID.into(),
         entry_direction: Some(FocusDirection::Down),
-        initial_focus_id: None,
+        initial_focus_id: crate::big_picture::layout::header::entry_focus_id(),
         prefer_remembered_focus: None,
     };
 
@@ -224,9 +224,9 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
         input_items.push(fork_checkbox(
             ALLY_XBOX_BUTTON,
             if fr {
-                "Bouton Xbox pour ouvrir Hydra (à la place de Xbox)"
+                "Bouton Xbox pour ouvrir Marelle (à la place de Xbox)"
             } else {
-                "Xbox button opens Hydra (instead of Xbox)"
+                "Xbox button opens Marelle (instead of Xbox)"
             },
             flag(crate::screenshots::ally_xbox::PREF_ENABLED, false),
             OLED_THEME,

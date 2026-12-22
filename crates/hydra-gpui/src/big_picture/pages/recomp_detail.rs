@@ -72,18 +72,90 @@ fn format_release_date(raw: &str) -> String {
     let date_part = trimmed.split('T').next().unwrap_or(trimmed);
     if let Ok(date) = chrono::NaiveDate::parse_from_str(date_part, "%Y-%m-%d") {
         let month = match date.month0() {
-            0 => if fr() { "janv." } else { "Jan" },
-            1 => if fr() { "févr." } else { "Feb" },
-            2 => if fr() { "mars" } else { "Mar" },
-            3 => if fr() { "avr." } else { "Apr" },
-            4 => if fr() { "mai" } else { "May" },
-            5 => if fr() { "juin" } else { "Jun" },
-            6 => if fr() { "juil." } else { "Jul" },
-            7 => if fr() { "août" } else { "Aug" },
-            8 => if fr() { "sept." } else { "Sep" },
-            9 => if fr() { "oct." } else { "Oct" },
-            10 => if fr() { "nov." } else { "Nov" },
-            _ => if fr() { "déc." } else { "Dec" },
+            0 => {
+                if fr() {
+                    "janv."
+                } else {
+                    "Jan"
+                }
+            }
+            1 => {
+                if fr() {
+                    "févr."
+                } else {
+                    "Feb"
+                }
+            }
+            2 => {
+                if fr() {
+                    "mars"
+                } else {
+                    "Mar"
+                }
+            }
+            3 => {
+                if fr() {
+                    "avr."
+                } else {
+                    "Apr"
+                }
+            }
+            4 => {
+                if fr() {
+                    "mai"
+                } else {
+                    "May"
+                }
+            }
+            5 => {
+                if fr() {
+                    "juin"
+                } else {
+                    "Jun"
+                }
+            }
+            6 => {
+                if fr() {
+                    "juil."
+                } else {
+                    "Jul"
+                }
+            }
+            7 => {
+                if fr() {
+                    "août"
+                } else {
+                    "Aug"
+                }
+            }
+            8 => {
+                if fr() {
+                    "sept."
+                } else {
+                    "Sep"
+                }
+            }
+            9 => {
+                if fr() {
+                    "oct."
+                } else {
+                    "Oct"
+                }
+            }
+            10 => {
+                if fr() {
+                    "nov."
+                } else {
+                    "Nov"
+                }
+            }
+            _ => {
+                if fr() {
+                    "déc."
+                } else {
+                    "Dec"
+                }
+            }
         };
         use chrono::Datelike;
         if fr() {
@@ -150,7 +222,12 @@ fn notify_bp(cx: &mut App) {
     }
 }
 
-fn toast_msg(toast_type: ToastType, title: impl Into<String>, message: impl Into<String>, cx: &mut App) {
+fn toast_msg(
+    toast_type: ToastType,
+    title: impl Into<String>,
+    message: impl Into<String>,
+    cx: &mut App,
+) {
     let mut opts = ToastOptions::default();
     opts.message = Some(message.into());
     opts.fallback_visual = Some(FallbackVisual::Hydra);
@@ -226,12 +303,11 @@ fn load_details(object_id: String, slug: String, force_refresh: bool) {
                 let rom = recomp::rom_state(&h.db, &r, &downloads);
                 let running = recomp::is_running(&r);
                 let key = hydra_db::keys::game("launchbox", &r.object_id);
-                let in_library = h
-                    .db
-                    .get_in::<serde_json::Value>(hydra_db::keys::GAMES, &key)
-                    .is_some_and(|g| {
-                        g.get("isDeleted").and_then(serde_json::Value::as_bool) != Some(true)
-                    });
+                let in_library =
+                    h.db.get_in::<serde_json::Value>(hydra_db::keys::GAMES, &key)
+                        .is_some_and(|g| {
+                            g.get("isDeleted").and_then(serde_json::Value::as_bool) != Some(true)
+                        });
                 (install, rom, running, in_library)
             }
             None => (
@@ -383,7 +459,10 @@ fn action_install(item: CatalogItem, cx: &mut App) {
     toast_msg(
         ToastType::Success,
         item.name.clone(),
-        t("Installing recompilation port...", "Installation du port en cours..."),
+        t(
+            "Installing recompilation port...",
+            "Installation du port en cours...",
+        ),
         cx,
     );
     notify_bp(cx);
@@ -392,7 +471,8 @@ fn action_install(item: CatalogItem, cx: &mut App) {
     let item_clone = item.clone();
     std::thread::spawn(move || {
         add_catalog_item_to_library(&h.db, &h.api, &item_clone);
-        let result = crate::pages::recompilation::with_ctx(&h, |ctx| recomp::install(ctx, &r, None));
+        let result =
+            crate::pages::recompilation::with_ctx(&h, |ctx| recomp::install(ctx, &r, None));
         crate::ui_thread::invoke(move |cx| {
             crate::big_picture::library::reload(cx);
             crate::shell::reload_library(cx);
@@ -408,7 +488,10 @@ fn action_install(item: CatalogItem, cx: &mut App) {
                 toast_msg(
                     ToastType::Error,
                     item_clone.name,
-                    format!("{}: {reason}", t("Installation failed", "Échec de l'installation")),
+                    format!(
+                        "{}: {reason}",
+                        t("Installation failed", "Échec de l'installation")
+                    ),
                     cx,
                 );
             }
@@ -440,7 +523,9 @@ fn action_play(item: CatalogItem, pack_game: Option<String>, cx: &mut App) {
             if !result.ok {
                 let reason = result.reason.as_deref().unwrap_or("play_failed");
                 let msg = match reason {
-                    "already_running" | "running" => t("Game is already running.", "Le jeu est déjà lancé."),
+                    "already_running" | "running" => {
+                        t("Game is already running.", "Le jeu est déjà lancé.")
+                    }
                     "rom_required" | "rom_not_found" => t(
                         "Game files or ROM required — click Locate installation.",
                         "ROM ou dossier de jeu requis — cliquez sur Localiser l'installation.",
@@ -465,7 +550,12 @@ fn action_close(item: CatalogItem, cx: &mut App) {
     });
 }
 
-fn action_locate(item: CatalogItem, rom: recomp::RomState, install: recomp::InstallState, _cx: &mut App) {
+fn action_locate(
+    item: CatalogItem,
+    rom: recomp::RomState,
+    install: recomp::InstallState,
+    _cx: &mut App,
+) {
     let Some(r) = recomp::Ref::parse(&item.object_id, &item.slug) else {
         return;
     };
@@ -497,14 +587,19 @@ fn action_locate(item: CatalogItem, rom: recomp::RomState, install: recomp::Inst
                     toast_msg(
                         ToastType::Success,
                         item.name,
-                        t("Game files linked successfully!", "Fichiers du jeu associés !"),
+                        t(
+                            "Game files linked successfully!",
+                            "Fichiers du jeu associés !",
+                        ),
                         cx,
                     );
                 } else {
                     toast_msg(
                         ToastType::Error,
                         item.name,
-                        res.reason.unwrap_or_else(|| t("Invalid ROM or folder", "ROM ou dossier invalide").into()),
+                        res.reason.unwrap_or_else(|| {
+                            t("Invalid ROM or folder", "ROM ou dossier invalide").into()
+                        }),
                         cx,
                     );
                 }
@@ -540,7 +635,10 @@ fn action_locate(item: CatalogItem, rom: recomp::RomState, install: recomp::Inst
                 toast_msg(
                     ToastType::Success,
                     item.name,
-                    t("Installation folder linked!", "Dossier d'installation lié !"),
+                    t(
+                        "Installation folder linked!",
+                        "Dossier d'installation lié !",
+                    ),
                     cx,
                 );
                 refresh_live_state();
@@ -703,15 +801,13 @@ fn focus_pill_button(
                 .rounded(px(14.))
                 .bg(bg)
                 .border(px(if focused { 3. } else { 1. }))
-                .border_color(if focused { theme::primary() } else { border })
+                .border_color(if focused { theme::ring() } else { border })
                 .text_color(fg)
                 .flex()
                 .items_center()
                 .gap(px(10.))
                 .whitespace_nowrap()
-                .when(pointer, |d| {
-                    d.cursor_pointer().hover(|s| s.opacity(0.92))
-                })
+                .when(pointer, |d| d.cursor_pointer().hover(|s| s.opacity(0.92)))
                 .children(leading)
                 .child(
                     div()
@@ -776,12 +872,7 @@ fn about_field(label: &'static str, value: impl Into<SharedString>) -> gpui::Div
         )
 }
 
-pub fn render(
-    object_id: &str,
-    slug: &str,
-    window: &mut Window,
-    _cx: &mut App,
-) -> AnyElement {
+pub fn render(object_id: &str, slug: &str, window: &mut Window, _cx: &mut App) -> AnyElement {
     let eff_slug = effective_slug(object_id, slug);
     let eff_obj = effective_object_id(object_id, &eff_slug);
     let route_key = format!("{eff_obj}:{eff_slug}");
@@ -801,8 +892,9 @@ pub fn render(
             s.error = None;
             s.needs_entry_focus = true;
         }
-        let active_poll = (s.install.is_installing || s.install.is_preparing || s.running || s.busy)
-            && s.last_poll.elapsed() > Duration::from_millis(650);
+        let active_poll =
+            (s.install.is_installing || s.install.is_preparing || s.running || s.busy)
+                && s.last_poll.elapsed() > Duration::from_millis(650);
         let focus = s.needs_entry_focus;
         (route_changed, active_poll, focus)
     });
@@ -854,8 +946,8 @@ pub fn render(
 
     if needs_entry_focus && item.is_some() && !options_open && !delete_confirm_open {
         STATE.with(|s| s.borrow_mut().needs_entry_focus = false);
-        let focused_here = nav::current_focus_id()
-            .is_some_and(|id| id.starts_with("recomp-detail-"));
+        let focused_here =
+            nav::current_focus_id().is_some_and(|id| id.starts_with("recomp-detail-"));
         if !focused_here {
             nav::set_focus(PRIMARY_BTN_ID, window);
         }
@@ -882,7 +974,10 @@ pub fn render(
             .justify_center()
             .text_size(px(16.))
             .text_color(theme::text_secondary())
-            .child(t("Loading game details...", "Chargement des détails du jeu..."))
+            .child(t(
+                "Loading game details...",
+                "Chargement des détails du jeu...",
+            ))
             .into_any_element();
     }
 
@@ -902,6 +997,7 @@ pub fn render(
                     .child(
                         div()
                             .text_size(px(22.))
+                            .font_family(crate::marelle::title_font())
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme::text())
                             .child(error.unwrap_or_else(|| {
@@ -931,15 +1027,12 @@ pub fn render(
         .as_deref()
         .or(item.cover_url.as_deref())
         .unwrap_or("");
-    let hero_img = ensure_image(hero_src, ((vw * window.scale_factor()).round() as u32).max(1280));
-    let logo_img = item
-        .logo_url
-        .as_deref()
-        .and_then(|u| ensure_image(u, 640));
-    let icon_img = item
-        .icon_url
-        .as_deref()
-        .and_then(|u| ensure_image(u, 128));
+    let hero_img = ensure_image(
+        hero_src,
+        ((vw * window.scale_factor()).round() as u32).max(1280),
+    );
+    let logo_img = item.logo_url.as_deref().and_then(|u| ensure_image(u, 640));
+    let icon_img = item.icon_url.as_deref().and_then(|u| ensure_image(u, 128));
 
     let hero_h = (vh * 0.85).max(520.);
     let backdrop = div()
@@ -958,36 +1051,23 @@ pub fn render(
                 .object_fit(ObjectFit::Cover)
         }))
         // Horizontal scrim so left headline & right glass card both pop cleanly
-        .child(
-            div()
-                .absolute()
-                .inset_0()
-                .bg(linear_gradient(
-                    90.,
-                    linear_color_stop(theme::with_alpha(theme::background(), 0.94), 0.),
-                    linear_color_stop(theme::with_alpha(theme::background(), 0.42), 1.),
-                )),
-        )
+        .child(div().absolute().inset_0().bg(linear_gradient(
+            90.,
+            linear_color_stop(theme::with_alpha(theme::background(), 0.94), 0.),
+            linear_color_stop(theme::with_alpha(theme::background(), 0.42), 1.),
+        )))
         // Vertical fade to deep slate ground
-        .child(
-            div()
-                .absolute()
-                .inset_0()
-                .bg(linear_gradient(
-                    180.,
-                    linear_color_stop(theme::with_alpha(theme::background(), 0.35), 0.),
-                    linear_color_stop(theme::background(), 1.),
-                )),
-        );
+        .child(div().absolute().inset_0().bg(linear_gradient(
+            180.,
+            linear_color_stop(theme::with_alpha(theme::background(), 0.35), 0.),
+            linear_color_stop(theme::background(), 1.),
+        )));
 
     let update_available =
         install.installed && has_update(install.version.as_deref(), &item.version);
     let current_os = hydra_recomp::release::current_os();
     let supports_this_os = item.systems.is_empty() || item.systems.contains(&current_os);
-    let is_soon = matches!(
-        item.status,
-        Some(hydra_recomp::filters::RecompStatus::Soon)
-    );
+    let is_soon = matches!(item.status, Some(hydra_recomp::filters::RecompStatus::Soon));
 
     let (primary_label, primary_bg, primary_fg): (String, gpui::Rgba, gpui::Rgba) = if running {
         (
@@ -1103,7 +1183,8 @@ pub fn render(
 
     // Focus graph along the action bar
     let has_folder_btn = install.installed && install.install_path.is_some();
-    let header_up = FocusOverrideTarget::item(crate::big_picture::layout::header::HEADER_BACK_BUTTON_ID);
+    let header_up =
+        FocusOverrideTarget::item(crate::big_picture::layout::header::HEADER_BACK_BUTTON_ID);
     let primary_btn = focus_pill_button(
         PRIMARY_BTN_ID,
         primary_label,
@@ -1113,7 +1194,10 @@ pub fn render(
         primary_bg,
         FocusOverrides::new()
             .with(FocusDirection::Up, header_up.clone())
-            .with(FocusDirection::Right, FocusOverrideTarget::item(LOCATE_BTN_ID)),
+            .with(
+                FocusDirection::Right,
+                FocusOverrideTarget::item(LOCATE_BTN_ID),
+            ),
         primary_handler,
     );
 
@@ -1131,8 +1215,14 @@ pub fn render(
         theme::secondary_border(),
         FocusOverrides::new()
             .with(FocusDirection::Up, header_up.clone())
-            .with(FocusDirection::Left, FocusOverrideTarget::item(PRIMARY_BTN_ID))
-            .with(FocusDirection::Right, FocusOverrideTarget::item(locate_next)),
+            .with(
+                FocusDirection::Left,
+                FocusOverrideTarget::item(PRIMARY_BTN_ID),
+            )
+            .with(
+                FocusDirection::Right,
+                FocusOverrideTarget::item(locate_next),
+            ),
         locate_handler,
     );
 
@@ -1146,13 +1236,23 @@ pub fn render(
             theme::secondary_border(),
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up.clone())
-                .with(FocusDirection::Left, FocusOverrideTarget::item(LOCATE_BTN_ID))
-                .with(FocusDirection::Right, FocusOverrideTarget::item(LIBRARY_BTN_ID)),
+                .with(
+                    FocusDirection::Left,
+                    FocusOverrideTarget::item(LOCATE_BTN_ID),
+                )
+                .with(
+                    FocusDirection::Right,
+                    FocusOverrideTarget::item(LIBRARY_BTN_ID),
+                ),
             folder_handler,
         )
     });
 
-    let lib_prev = if has_folder_btn { FOLDER_BTN_ID } else { LOCATE_BTN_ID };
+    let lib_prev = if has_folder_btn {
+        FOLDER_BTN_ID
+    } else {
+        LOCATE_BTN_ID
+    };
     let library_btn = focus_pill_button(
         LIBRARY_BTN_ID,
         library_label,
@@ -1178,7 +1278,10 @@ pub fn render(
         FocusOverrides::new()
             .with(FocusDirection::Up, header_up.clone())
             .with(FocusDirection::Left, FocusOverrideTarget::item(lib_prev))
-            .with(FocusDirection::Right, FocusOverrideTarget::item(OPTIONS_BTN_ID)),
+            .with(
+                FocusDirection::Right,
+                FocusOverrideTarget::item(OPTIONS_BTN_ID),
+            ),
         library_handler,
     );
 
@@ -1191,7 +1294,10 @@ pub fn render(
         theme::secondary_border(),
         FocusOverrides::new()
             .with(FocusDirection::Up, header_up.clone())
-            .with(FocusDirection::Left, FocusOverrideTarget::item(LIBRARY_BTN_ID)),
+            .with(
+                FocusDirection::Left,
+                FocusOverrideTarget::item(LIBRARY_BTN_ID),
+            ),
         options_handler,
     );
 
@@ -1205,7 +1311,10 @@ pub fn render(
             theme::with_alpha(hex(0xef4444), 0.35),
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up)
-                .with(FocusDirection::Left, FocusOverrideTarget::item(OPTIONS_BTN_ID)),
+                .with(
+                    FocusDirection::Left,
+                    FocusOverrideTarget::item(OPTIONS_BTN_ID),
+                ),
             Handler::new(|window, cx| {
                 STATE.with(|s| {
                     let mut s = s.borrow_mut();
@@ -1248,7 +1357,7 @@ pub fn render(
             div()
                 .px(px(12.))
                 .py(px(6.))
-                .rounded_full()
+                .rounded(px(8.))
                 .bg(theme::glass())
                 .border_1()
                 .border_color(white(0.10))
@@ -1265,7 +1374,7 @@ pub fn render(
             div()
                 .px(px(12.))
                 .py(px(6.))
-                .rounded_full()
+                .rounded(px(8.))
                 .bg(theme::glass())
                 .border_1()
                 .border_color(theme::with_alpha(theme::accent_teal(), 0.35))
@@ -1302,6 +1411,7 @@ pub fn render(
     } else {
         div()
             .text_size(px(42.))
+            .font_family(crate::marelle::title_font())
             .line_height(px(46.))
             .font_weight(FontWeight::BOLD)
             .text_color(theme::text())
@@ -1315,8 +1425,8 @@ pub fn render(
         .or_else(|| item.status_note.clone())
         .unwrap_or_else(|| {
             t(
-                "Native PC recompilation port managed by Hydra. Bring your own legally dumped game files.",
-                "Portage PC natif géré par Hydra. Fournissez vos propres fichiers de jeu.",
+                "Native PC recompilation port managed by Marelle. Bring your own legally dumped game files.",
+                "Portage PC natif géré par Marelle. Fournissez vos propres fichiers de jeu.",
             )
             .to_string()
         });
@@ -1357,7 +1467,10 @@ pub fn render(
                     t("Genre", "Genre"),
                     item.genre.clone().unwrap_or_else(|| "—".into()),
                 ))
-                .child(about_field(t("Repository", "Dépôt GitHub"), item.repo.clone()))
+                .child(about_field(
+                    t("Repository", "Dépôt GitHub"),
+                    item.repo.clone(),
+                ))
                 .child(about_field(
                     t("Required", "Fichiers requis"),
                     item.needs
@@ -1573,7 +1686,11 @@ pub fn render(
         t("Not installed", "Non installé").to_string()
     };
 
-    let card_width = if vw >= 980. { 360. } else { (vw - 96.).max(280.) };
+    let card_width = if vw >= 980. {
+        360.
+    } else {
+        (vw - 96.).max(280.)
+    };
     let metadata_card = div()
         .w(px(card_width))
         .flex_none()
@@ -1669,11 +1786,7 @@ pub fn render(
             item.size_label.clone().unwrap_or_else(|| "—".into()),
             false,
         ))
-        .child(meta_row(
-            t("Status", "Statut"),
-            status_text,
-            true,
-        ));
+        .child(meta_row(t("Status", "Statut"), status_text, true));
 
     let side_by_side = vw >= 980.;
     let body_row = div()

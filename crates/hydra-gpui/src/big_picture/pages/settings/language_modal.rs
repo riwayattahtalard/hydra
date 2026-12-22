@@ -251,7 +251,7 @@ pub fn render(state: &LanguageModalState, window: &mut Window, cx: &App) -> Opti
                         .text_size(px(14.))
                         .text_center()
                         .text_color(theme::text_secondary())
-                        .child("No languages found.")
+                        .child(crate::big_picture::components::exact("No languages found."))
                         .into_any_element()
                 } else {
                     Group::grid(GRID_REGION_ID).scope(|| {

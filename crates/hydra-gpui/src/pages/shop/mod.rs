@@ -592,6 +592,7 @@ impl ShopPage {
             .child(
                 div()
                     .text_size(px(24.))
+                    .font_family(crate::marelle::title_font())
                     .line_height(px(32.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(hex(INK))
@@ -650,6 +651,7 @@ impl ShopPage {
             .child(
                 div()
                     .text_size(px(32.))
+                    .font_family(crate::marelle::title_font())
                     .line_height(px(40.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(hex(INK))
@@ -1294,7 +1296,7 @@ impl ShopPage {
                                     .flex()
                                     .items_center()
                                     .gap(px(8.))
-                                    .rounded_full()
+                                    .rounded(px(8.)) // Dev-OS fork
                                     .border_1()
                                     .border_color(theme::border())
                                     .bg(rgba8(13, 13, 13, 0.6))

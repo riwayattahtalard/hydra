@@ -679,7 +679,7 @@ impl GameAchievementsPage {
                     div()
                         .p(px(24.))
                         .text_color(white(1.))
-                        .child("Loading...")
+                        .child(crate::big_picture::components::exact("Loading..."))
                         .into_any_element()
                 })
             });
@@ -1305,7 +1305,9 @@ fn summary(unlocked: usize, total: usize, bar_width: f32, has_navigated: bool) -
                         )
                         .child(bar(None, bar_width)),
                 )
-                .when(focus_visible, |d| d.child(outline(2., 4., 12., white(1.)))),
+                .when(focus_visible, |d| {
+                    d.child(outline(2., 4., 12., crate::big_picture::theme::ring()))
+                }),
         )
         .into_any_element()
 }

@@ -106,8 +106,13 @@ impl Checkbox {
             .size(px(16.))
             .rounded(px(2.))
             .border_1()
-            .border_color(theme::primary())
-            .when(checked, |d| d.bg(theme::primary()))
+            // Dev-OS fork: citron when checked
+            .border_color(if checked {
+                theme::ring()
+            } else {
+                theme::primary()
+            })
+            .when(checked, |d| d.bg(theme::ring()))
             .transitions(|t| t.bg(css(200, crate::theme::ease_in_out)))
             .when(checked, |d| {
                 // the 14px check icon in --background
@@ -206,7 +211,7 @@ impl Checkbox {
                 })
                 .border(px(if focus_visible { 2. } else { 1. }))
                 .border_color(if focus_visible {
-                    theme::primary()
+                    theme::ring()
                 } else {
                     crate::theme::white(0.08)
                 })
@@ -217,7 +222,7 @@ impl Checkbox {
             .child(input)
             .children(copy)
             .when(focus_visible && !block, |d| {
-                d.child(outline(1., 2., theme::spacing(2.), theme::primary()))
+                d.child(outline(1., 2., theme::spacing(2.), theme::ring()))
             })
             .when(!self.disabled, |d| {
                 d.cursor_pointer().when(block, |d| {

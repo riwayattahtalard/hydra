@@ -1,4 +1,4 @@
-# Dev-OS fork: the Windows installer (Hydra-Neo-<version>-setup.exe) from
+# Dev-OS fork: the Windows installer (Marelle-<version>-setup.exe) from
 # the newest package package-windows.ps1 made, with Inno Setup 6 (ISCC.exe).
 #   powershell -File tools/package/installer-windows.ps1 [-PackageDir <dir>]
 param([string]$PackageDir = "")
@@ -19,4 +19,4 @@ if (-not $iscc) { throw "Inno Setup 6 not found (winget install JRSoftware.InnoS
 $version = (Get-Content (Join-Path $repo "VERSION") -Raw).Trim()
 & $iscc "/DSourceDir=$source" "/DAppVersion=$version" "/DOutputDir=$out" (Join-Path $repo "packaging\windows\hydra-neo.iss")
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
-Get-Item (Join-Path $out "Hydra-Neo-$version-setup.exe")
+Get-Item (Join-Path $out "Marelle-$version-setup.exe")

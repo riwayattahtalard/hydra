@@ -47,6 +47,8 @@ mod library;
 // Dev-OS fork
 mod library_detail;
 mod library_modals;
+// Dev-OS fork
+mod marelle;
 mod nav;
 mod overlay;
 mod pace;
@@ -502,7 +504,7 @@ fn main() {
             let mut options = WindowOptions::new()
                 .window_bounds(Some(window_bounds))
                 .titlebar(Some(TitlebarOptions {
-                    title: Some("Hydra".into()),
+                    title: Some(marelle::NAME.into()),
                     appears_transparent: true,
                     // macOS: the lights centered on the 40px title bar, the
                     // first dot 14px in (the origin is the 16px-tall button
@@ -790,9 +792,9 @@ fn main() {
     std::process::exit(0);
 }
 
-/// Hydra's icon (resources/hydra.png) at 128px, RGBA.
+/// Marelle's icon (resources/marelle.png) at 128px, RGBA.
 fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
-    static ICON: &[u8] = include_bytes!("../resources/hydra.png");
+    static ICON: &[u8] = include_bytes!("../resources/marelle.png");
     let image = image::load_from_memory(ICON).ok()?;
     Some(std::sync::Arc::new(
         image

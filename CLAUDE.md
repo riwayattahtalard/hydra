@@ -1,6 +1,6 @@
 # Hydra Neo 5 (Dev-OS fork)
 
-Fork of `hydralauncher/hydra` Neo 5: a Rust backend with a GPUI CE UI (one Cargo workspace), plus `web/` (Vite + React, Hydra in the browser). The fork adds RecompLauncher's PC-port catalog, its own look (graphite + amber, Figtree) and a Big Picture tuned for handhelds (ROG Xbox Ally X).
+Fork of `hydralauncher/hydra` Neo 5: a Rust backend with a GPUI CE UI (one Cargo workspace), plus `web/` (Vite + React, Hydra in the browser). The fork adds RecompLauncher's PC-port catalog, its own name and look (Marelle: plum + citron, Gabarito + Onest) and a Big Picture tuned for handhelds (ROG Xbox Ally X).
 
 The Electron 4.x app is frozen on branch `electron-4.x`. All work happens on `Dev-OS` (`neo5-port` is an older name for the same line). Full build guide: `docs/development.md`.
 
@@ -31,7 +31,7 @@ Commit messages follow Conventional Commits. `VERSION` holds the app version (`5
 - **Recompilations catalog**: `crates/hydra-recomp` (catalog `recomplauncher.com/pc-catalog.json`, filters, cache, folder matcher, RecompLauncher `library.json` reader). A catalog slug is RecompLauncher's app id; its objectId is `ext_<slug>`. UI: `pages/recomp_catalog.rs`, `pages/recomp_adopt.rs`, `pages/catalogue_recomp.rs`, `pages/home_recomp.rs`, `big_picture/pages/recomp_catalog.rs`, `big_picture/pages/recomp_detail.rs`.
 - **Big Picture**: tabs « Jeux PC » / « Jeux Émulation », emulators page, bottom bar, catalogue side panel, offline cache (`services/offline_cache.rs`).
 - **ROG Ally**: M1/M2 back buttons and the quit combo (`hydra-capture/src/screenshot_input/ally_back_buttons.rs`, `quit_combo.rs`, `windows/ally.rs`), the Xbox button opening Hydra (`screenshots/ally_xbox.rs`), and their settings (`pages/settings/ally_*.rs`).
-- **Look**: graphite grounds (#121316, panels #1b1d22), amber accent (#F5A524), coral (#E0533D), Figtree font, optional OLED theme (`oled_theme.rs`). `theme::BRAND_TEAL` / `theme::cyan()` are amber despite their names. Never reintroduce RecompLauncher's navy + cyan.
+- **Look and name (Marelle)**: the app is shown as « Marelle ». `hydra-i18n/src/brand.rs` renames Hydra in the texts at run time (Hydra Cloud and the account keep their name); the exe, install folder, AppId and data folders keep « Hydra Neo » so updates and data carry on. Palette, fonts and shared tiles are in `crates/hydra-gpui/src/marelle.rs`: plum grounds (#1b1120, panels #281a2e), citron accent (#e8f15b, text on it #1b1120), peach for emulation, lilac for recomps, coral for danger; Gabarito for titles, Onest for text. `marelle::map` turns upstream's greys and teals into the palette, so upstream colours can stay as they are. Shapes: square cells with 11-14px corners, and a dome for what is active; no pills. Fork files: `sidebar_rail.rs`, `titlebar_marelle.rs`, `pages/home_marelle.rs`, `pages/home_path.rs`, `big_picture/pages/home/court.rs`, `big_picture/layout/battery.rs`. The rail and the new home step aside when a custom CSS theme is on. In Big Picture, focus outlines use `theme::ring()` (citron). `theme::BRAND_TEAL` / `theme::cyan()` are citron despite their names. Never reintroduce RecompLauncher's navy + cyan.
 - Others: FPS counter in the overlay, HowLongToBeat search, run as admin, diagnostics settings, library list + details view.
 
 ## Fork hygiene

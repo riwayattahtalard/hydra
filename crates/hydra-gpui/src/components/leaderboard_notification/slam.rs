@@ -279,18 +279,22 @@ fn button(
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(8.))
+            .rounded(px(12.)) // Dev-OS fork: the primary button
             .border_1()
-            .border_color(hex(theme::MUTED))
+            .border_color(if primary {
+                hex(crate::marelle::CITRON)
+            } else {
+                hex(theme::MUTED)
+            })
             .whitespace_nowrap()
             .text_size(px(theme::BODY_SIZE))
             .cursor_pointer()
             .map(|d| {
                 if primary {
-                    d.bg(hex(theme::MUTED))
-                        .text_color(hex(theme::DARK_BACKGROUND))
+                    d.bg(hex(crate::marelle::CITRON))
+                        .text_color(hex(crate::marelle::ON_ACCENT))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .hover(|s| s.bg(hex(0xdadbe1)))
+                        .hover(|s| s.bg(hex(crate::marelle::CITRON_LIGHT)))
                 } else {
                     d.bg(rgba8(13, 13, 13, 0.4))
                         .text_color(hex(theme::MUTED))

@@ -58,6 +58,7 @@ fn format_time(seconds: f64) -> String {
 pub fn section_title(text: SharedString) -> impl IntoElement {
     div()
         .text_size(px(20.))
+        .font_family(crate::marelle::title_font())
         .font_weight(FontWeight::BOLD)
         .text_color(hex(theme::BODY))
         .map(|d| crate::custom_theme::apply::text(d, crate::custom_theme::slot::CONTENT_H2))
@@ -872,6 +873,7 @@ impl GamePage {
                 DescBlock::Heading(text) => div()
                     .py(px(16.))
                     .text_size(px(21.))
+                    .font_family(crate::marelle::title_font())
                     .line_height(px(28.))
                     .font_weight(FontWeight::BOLD)
                     .child(text.clone())

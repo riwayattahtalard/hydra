@@ -43,7 +43,7 @@ pub fn render(edges: &[Edge], focus_id: impl Fn(&str) -> String) -> Option<AnyEl
         div()
             .px(px(10.))
             .py(px(3.))
-            .rounded_full()
+            .rounded(px(8.))
             .bg(theme::secondary_border())
             .text_size(px(14.))
             .text_color(theme::text())
@@ -61,6 +61,7 @@ pub fn render(edges: &[Edge], focus_id: impl Fn(&str) -> String) -> Option<AnyEl
             .child(
                 div()
                     .text_size(px(26.))
+                    .font_family(crate::marelle::title_font())
                     .font_weight(FontWeight::BOLD)
                     .text_color(theme::text())
                     .child(edge.title.clone()),
@@ -98,7 +99,7 @@ pub fn render(edges: &[Edge], focus_id: impl Fn(&str) -> String) -> Option<AnyEl
                     .mt(px(8.))
                     .px(px(16.))
                     .py(px(10.))
-                    .rounded_full()
+                    .rounded(px(12.))
                     .bg(theme::primary())
                     .text_color(gpui::rgb(0x121316))
                     .font_weight(FontWeight::SEMIBOLD)

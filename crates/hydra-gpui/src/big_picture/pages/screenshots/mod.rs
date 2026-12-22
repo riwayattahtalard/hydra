@@ -716,7 +716,7 @@ impl Card<'_> {
             .when(self.meta == MetaPlacement::Below, |d| d.child(meta))
             // hovered or focused: 2px white, 4px out, 12px corners
             .when(lit || (hovered && nav::pointer_events()), |d| {
-                d.child(outline(2., 4., 12., white(1.)))
+                d.child(outline(2., 4., 12., crate::big_picture::theme::ring()))
             });
         let body = crate::big_picture::components::fx::track_hover(body, hover_key);
         // A: through the sensitive gate, then the caller's handler

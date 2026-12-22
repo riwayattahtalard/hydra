@@ -1,4 +1,5 @@
-//! A white pill with a controller button's name (LB, RB, Y, B).
+//! A controller button's name (LB, RB, Y, B). Dev-OS fork: a bumper is a
+//! raised cell with a rounder top, a face button (`round`) a white disc.
 
 use gpui::{Div, FontWeight, ParentElement, SharedString, Styled, div, px};
 
@@ -18,11 +19,20 @@ pub fn bumper_badge(label: impl Into<SharedString>, round: bool) -> Div {
             } else {
                 d.min_w(px(28.))
                     .px(px(theme::spacing(2.)))
-                    .rounded(px(theme::spacing(1.5)))
+                    .rounded_t(px(8.))
+                    .rounded_b(px(4.))
             }
         })
-        .bg(theme::primary())
-        .text_color(theme::background())
+        .bg(if round {
+            theme::primary()
+        } else {
+            crate::theme::hex(crate::marelle::RAISED)
+        })
+        .text_color(if round {
+            theme::background()
+        } else {
+            theme::text()
+        })
         .text_size(px(11.))
         .line_height(theme::normal_line_height(11.))
         .font_weight(FontWeight::BOLD)

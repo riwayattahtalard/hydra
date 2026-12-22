@@ -1,4 +1,4 @@
-//! Dev-OS fork: RecompLauncher's OLED theme. The graphite grounds become true
+//! Dev-OS fork: the OLED theme. The plum grounds become true
 //! black (cheaper on the ROG Ally's OLED-like panels), behind the
 //! `oledThemeEnabled` setting, applied at startup and when it changes.
 
@@ -24,16 +24,17 @@ pub fn sync() {
         .unwrap_or(false));
 }
 
-/// The OLED stand-in for a navy ground, if the theme is on.
+/// The OLED stand-in for a plum ground, if the theme is on.
 pub fn map(rgb: u32) -> Option<u32> {
     if !enabled() {
         return None;
     }
+    use crate::marelle::{GROUND, PANEL, RAISED, RAISED_HOVER, SINK};
     Some(match rgb {
-        0x0b1119 | 0x080d14 | 0x121316 | 0x0d0e10 => 0x000000,
-        0x101722 | 0x1b1d22 => 0x0a0b0d,
-        0x162030 | 0x22252b => 0x121418,
-        0x1d2a3d | 0x262931 => 0x1a1c22,
+        GROUND | SINK => 0x000000,
+        PANEL => 0x110a14,
+        RAISED => 0x1d1322,
+        RAISED_HOVER => 0x2a1d31,
         _ => return None,
     })
 }

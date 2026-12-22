@@ -84,10 +84,11 @@ fn heading(label: impl Into<SharedString>) -> gpui::Div {
     div()
         .text_color(theme::text())
         .text_size(px(24.))
+        .font_family(crate::marelle::title_font())
         .line_height(px(26.4))
         .font_weight(FontWeight::BOLD)
         .whitespace_nowrap()
-        .child(label.into())
+        .child(exact(&label.into()))
 }
 
 /// The souvenirs and screenshots titles: 24px, 600.
@@ -95,10 +96,11 @@ fn title_600(label: impl Into<SharedString>) -> gpui::Div {
     div()
         .text_color(theme::text())
         .text_size(px(24.))
+        .font_family(crate::marelle::title_font())
         .line_height(theme::normal_line_height(24.))
         .font_weight(FontWeight::SEMIBOLD)
         .whitespace_nowrap()
-        .child(label.into())
+        .child(exact(&label.into()))
 }
 
 /// The souvenirs and screenshots count.
@@ -344,7 +346,7 @@ pub fn souvenir_cleanup_modal(window: &mut Window) -> Option<AnyElement> {
                                 .child(row)
                                 // focused: a 2px primary outline, 2px inside
                                 .when(lit, |d| {
-                                    d.child(outline(2., -2., theme::spacing(1.5), theme::primary()))
+                                    d.child(outline(2., -2., theme::spacing(1.5), theme::ring()))
                                 });
                             FocusItem::new(id).wrap(body).into_any_element()
                         })
@@ -950,7 +952,7 @@ fn activity_item(
                 3.,
                 theme::spacing(2.),
                 1.,
-                theme::primary(),
+                theme::ring(), // Dev-OS fork
             ))
         });
     let body = crate::big_picture::components::fx::track_hover(body, hover_key);
@@ -1150,8 +1152,7 @@ pub fn social(s: Social, window: &mut Window) -> AnyElement {
     let show_view_all = s.total_friends > s.friends.len() as i64;
     let language = crate::app::i18n().language().to_string();
     let now = chrono::Utc::now().timestamp_millis() as f64;
-    let content_w =
-        (f32::from(window.viewport_size().width) - 2. * theme::spacing(16.)).max(1.);
+    let content_w = (f32::from(window.viewport_size().width) - 2. * theme::spacing(16.)).max(1.);
     // 1360px wide or less: one column
     let narrow = f32::from(window.viewport_size().width) <= 1360.;
     let column_w = if narrow {
@@ -1213,7 +1214,7 @@ pub fn social(s: Social, window: &mut Window) -> AnyElement {
                                     .child(content),
                             )
                             .when(nav::is_focus_visible(&id), |d| {
-                                d.child(outline(2., 3., theme::spacing(2.), theme::primary()))
+                                d.child(outline(2., 3., theme::spacing(2.), theme::ring()))
                             });
                         FocusItem::new(id)
                             .navigation_overrides(overrides)
@@ -1771,7 +1772,11 @@ fn achievement_group_content(
                         .ml_auto()
                         .whitespace_nowrap()
                         .text_color(theme::text_secondary())
-                        .child(small(format!("Earned {when}"))),
+                        .child(small(if crate::marelle::french() {
+                            format!("Obtenu {when}")
+                        } else {
+                            format!("Earned {when}")
+                        })),
                 )
         });
     div()
@@ -1787,6 +1792,18 @@ fn achievement_group_content(
 /// How long a session lasted, in words.
 fn session_duration(seconds: Option<f64>) -> String {
     let safe = seconds.unwrap_or(0.).max(0.);
+    // Dev-OS fork: in French
+    if crate::marelle::french() {
+        let (count, unit) = if safe < 60. {
+            ((safe.floor() as i64).max(1), "seconde")
+        } else if safe < 3600. {
+            ((safe / 60.).floor() as i64, "minute")
+        } else {
+            ((safe / 3600.).floor() as i64, "heure")
+        };
+        let plural = if count > 1 { "s" } else { "" };
+        return format!("En jeu depuis {count} {unit}{plural}");
+    }
     if safe < 60. {
         let s = (safe.floor() as i64).max(1);
         return format!(
@@ -1900,7 +1917,7 @@ fn friend_row(
         )
         .children(game_el)
         .when(nav::is_focus_visible(id), |d| {
-            d.child(outline(2., 3., theme::spacing(2.), theme::primary()))
+            d.child(outline(2., 3., theme::spacing(2.), theme::ring()))
         });
     FocusItem::new(id.to_string())
         .navigation_overrides(overrides)
@@ -1963,7 +1980,7 @@ fn view_all(last_friend: Option<&str>, first_achievement: Option<&str>) -> AnyEl
         })
         .child(exact("View All"))
         .when(focus_visible, |d| {
-            d.child(outline(2., 3., theme::spacing(2.), theme::primary()))
+            d.child(outline(2., 3., theme::spacing(2.), theme::ring()))
         });
     FocusItem::new(FRIENDS_VIEW_ALL_ID)
         .navigation_overrides(overrides)

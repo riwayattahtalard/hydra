@@ -333,9 +333,9 @@ pub fn mission_text_key(mission: &Mission, field: &str) -> String {
 
 // ---- colors -----------------------------------------------------------------------
 
-/// The palette's color stops.
+/// The palette's color stops. Dev-OS fork: lilac, peach, citron (Marelle).
 pub const STOPS: [u32; 7] = [
-    0x0e6b86, 0x16b2d6, 0x3ad1ff, 0x6a8cff, 0x8a6cff, 0xb05cff, 0xe3a8ff,
+    0x5c3f8a, 0x9a78dd, 0xc9aaff, 0xe3a6c4, 0xffa27c, 0xf6c86e, 0xe8f15b,
 ];
 pub const PALETTE_COIN: u32 = 0x2f9bff;
 pub const PALETTE_CLOUD: u32 = 0x16b195;

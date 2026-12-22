@@ -105,7 +105,7 @@ pub fn menu_trigger(el: Stateful<Div>) -> Stateful<Div> {
 }
 
 /// The focus ring's color.
-pub const FOCUS_RING: u32 = 0xe59700;
+pub const FOCUS_RING: u32 = crate::marelle::CITRON; // Dev-OS fork
 
 /// The keyboard focus style: a ring in [`FOCUS_RING`] with a white outer
 /// ring, painted over the element.

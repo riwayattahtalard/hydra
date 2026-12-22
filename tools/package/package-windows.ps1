@@ -179,6 +179,9 @@ Copy-Item (Join-Path $repo "crates\hydra-torrent\bridge\prebuilt\x64-windows-sta
 # the fonts embedded in the executable (SIL Open Font License)
 Copy-Item (Join-Path $repo "crates\hydra-gpui\assets\fonts\OFL.txt") (Join-Path $licenses "OFL-NotoSans.txt")
 Copy-Item (Join-Path $repo "crates\hydra-gpui\assets\fonts\OFL-SpaceGrotesk.txt") $licenses
+# Dev-OS fork: Marelle's fonts
+Copy-Item (Join-Path $repo "crates\hydra-gpui\assets\fonts\OFL-Onest.txt") $licenses
+Copy-Item (Join-Path $repo "crates\hydra-gpui\assets\fonts\OFL-Gabarito.txt") $licenses
 # The DLLs in vcpkg's bin\ (FFmpeg, dav1d and anything else there), with
 # vcpkg's copyright file for the port of each as <port>-copyright.txt. The
 # owners come from vcpkg's installed\vcpkg\info\<port>_<version>_<triplet>.list.

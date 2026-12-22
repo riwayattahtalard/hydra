@@ -246,12 +246,12 @@ fn render_rename(r: &Rename, system: &str, window: &mut Window) -> Option<AnyEle
             .render(window);
             let cancel = Button::new(RENAME_CANCEL_ID, exact("Cancel"))
                 .variant(Variant::Secondary)
-                .ring_color(theme::primary())
+                .ring_color(theme::ring())
                 .disabled(busy)
                 .on_click(Handler::new(|_, cx| close_rename(cx)))
                 .render(window);
             let confirm = Button::new(RENAME_CONFIRM_ID, tr("settings.cloud_rename_confirm"))
-                .ring_color(theme::primary())
+                .ring_color(theme::ring())
                 .loading(busy)
                 .disabled(empty)
                 .on_click(Handler::new(move |_, cx| {

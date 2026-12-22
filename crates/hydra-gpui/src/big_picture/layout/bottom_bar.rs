@@ -1,6 +1,8 @@
-//! Dev-OS fork: bottom controller button-hints bar (RecompLauncher style).
+//! Dev-OS fork: the bar of controller hints at the bottom.
 
-use gpui::{AnyElement, FontWeight, IntoElement, ParentElement, Styled, div, px};
+use gpui::{
+    AnyElement, FontWeight, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder, px,
+};
 
 use crate::big_picture::components::bumper_badge;
 use crate::big_picture::router::Route;
@@ -16,13 +18,13 @@ fn t(en: &'static str, fr_text: &'static str) -> &'static str {
 
 fn keycap(label: &'static str) -> gpui::Div {
     div()
-        .min_w(px(22.))
-        .h(px(22.))
+        .min_w(px(26.))
+        .h(px(26.))
         .px(px(6.))
         .rounded_full()
         .bg(theme::primary())
         .text_color(theme::background())
-        .text_size(px(12.))
+        .text_size(px(13.))
         .font_weight(FontWeight::BOLD)
         .flex()
         .items_center()
@@ -30,59 +32,58 @@ fn keycap(label: &'static str) -> gpui::Div {
         .child(label)
 }
 
+fn words(label: &'static str) -> gpui::Div {
+    div()
+        .text_size(px(15.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::text())
+        .child(label)
+}
+
 fn hint(button: &'static str, label: &'static str) -> gpui::Div {
     div()
         .flex()
         .items_center()
-        .gap(px(8.))
+        .gap(px(9.))
         .child(keycap(button))
-        .child(
-            div()
-                .text_size(px(13.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme::text())
-                .child(label),
-        )
+        .child(words(label))
+}
+
+/// What each button does on the page (only what it really does there).
+fn hints(route: &Route) -> Vec<(&'static str, &'static str)> {
+    let options = ("Y", t("Options", "Options"));
+    let back = ("B", t("Back", "Retour"));
+    let on_path = crate::big_picture::nav::current_focus_id()
+        .is_some_and(|id| crate::big_picture::pages::home::court::is_cell(&id));
+    match route {
+        Route::Home if on_path => vec![
+            ("A", t("Play", "Jouer")),
+            ("X", t("Game page", "Page du jeu")),
+            options,
+            ("↓", t("Discover", "À découvrir")),
+        ],
+        Route::Home | Route::Library => vec![("A", t("Open", "Ouvrir")), options],
+        Route::Catalogue | Route::EmulationGames => vec![
+            ("A", t("Open", "Ouvrir")),
+            ("Y", t("Sort and filter", "Trier et filtrer")),
+        ],
+        Route::RecompCatalog => vec![
+            ("A", t("Open", "Ouvrir")),
+            ("X", t("Install or play", "Installer ou jouer")),
+        ],
+        Route::Emulators => vec![("A", t("Open", "Ouvrir"))],
+        Route::Downloads => vec![("A", t("Select", "Sélectionner")), options],
+        Route::Recompilation { .. } => vec![
+            ("A", t("Select", "Sélectionner")),
+            ("X", t("Options", "Options")),
+            back,
+        ],
+        Route::Settings => vec![("A", t("Edit", "Modifier")), back],
+        _ => vec![("A", t("Select", "Sélectionner")), back],
+    }
 }
 
 pub fn render(route: &Route) -> AnyElement {
-    let mut items: Vec<gpui::Div> = Vec::new();
-    match route {
-        Route::Home => {
-            items.push(hint("A", t("Select", "Sélectionner")));
-            items.push(hint("X", t("Options", "Options")));
-            items.push(hint("Y", t("Game page", "Page du jeu")));
-        }
-        Route::Catalogue | Route::EmulationGames | Route::RecompCatalog | Route::Emulators => {
-            items.push(hint("A", t("Open", "Ouvrir")));
-            items.push(hint("X", t("Options", "Options")));
-            items.push(hint("Y", t("Game page", "Page du jeu")));
-        }
-        Route::Library => {
-            items.push(hint("A", t("Open", "Ouvrir")));
-            items.push(hint("X", t("Options", "Options")));
-        }
-        Route::Game { .. }
-        | Route::Recompilation { .. }
-        | Route::GameAchievements { .. }
-        | Route::Profile { .. } => {
-            items.push(hint("A", t("Select", "Sélectionner")));
-            items.push(hint("X", t("Options", "Options")));
-            items.push(hint("B", t("Back", "Retour")));
-        }
-        Route::Settings => {
-            items.push(hint("A", t("Edit", "Modifier")));
-            items.push(hint("B", t("Back", "Retour")));
-        }
-        Route::Downloads => {
-            items.push(hint("A", t("Select", "Sélectionner")));
-        }
-        _ => {
-            items.push(hint("A", t("Select", "Sélectionner")));
-            items.push(hint("B", t("Back", "Retour")));
-        }
-    }
-
     let is_top_level = matches!(
         route,
         Route::Home
@@ -94,46 +95,37 @@ pub fn render(route: &Route) -> AnyElement {
             | Route::Downloads
             | Route::Settings
     );
-    if is_top_level {
-        items.push(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .child(bumper_badge::bumper_badge("LB", false))
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme::text_secondary())
-                        .child("+"),
-                )
-                .child(bumper_badge::bumper_badge("RB", false))
-                .child(
-                    div()
-                        .ml(px(2.))
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme::text())
-                        .child(t("Sections", "Sections")),
-                ),
-        );
-    }
-
     div()
         .w_full()
         .h(px(theme::BOTTOM_BAR_HEIGHT))
         .flex_none()
-        .px(px(32.))
+        .px(px(theme::spacing(16.)))
         .flex()
         .items_center()
-        .gap(px(24.))
-        .bg(if crate::oled_theme::enabled() {
-            theme::rgba8(0, 0, 0, 0.92)
-        } else {
-            theme::rgba8(9, 14, 21, 0.90)
+        .gap(px(28.))
+        .bg(crate::theme::hex(crate::marelle::SINK))
+        .children(
+            hints(route)
+                .into_iter()
+                .map(|(button, label)| hint(button, label)),
+        )
+        .when(is_top_level, |d| {
+            d.child(div().flex_1()).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .child(bumper_badge::bumper_badge("LB", false))
+                    .child(bumper_badge::bumper_badge("RB", false))
+                    .child(
+                        words(if matches!(route, Route::Settings) {
+                            t("Tabs", "Onglets")
+                        } else {
+                            t("Sections", "Sections")
+                        })
+                        .ml(px(2.)),
+                    ),
+            )
         })
-        .border_t_1()
-        .border_color(theme::white(0.07))
-        .children(items)
         .into_any_element()
 }

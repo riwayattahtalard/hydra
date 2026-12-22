@@ -40,7 +40,8 @@ pub fn animating() {
     ANIMATING.with(|a| a.set(true));
 }
 
-pub const TITLE_BAR_HEIGHT: f32 = 40.0;
+// Dev-OS fork: 60px, for Marelle's bar (upstream's is 40px)
+pub const TITLE_BAR_HEIGHT: f32 = 60.0;
 
 pub struct Shell {
     /// The window's own focus (the document body): the keys reach the
@@ -166,10 +167,10 @@ thread_local! {
     static WINDOW_TITLE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
-/// The window title: "Hydra — <game>" on a game page with its title, else
-/// "Hydra". Set only when it changes.
+/// The window title: "Marelle — <game>" on a game page with its title, else
+/// "Marelle". Set only when it changes.
 pub fn set_window_title(game: Option<&str>, window: &mut Window) {
-    let base = "Hydra";
+    let base = crate::marelle::NAME;
     let title = match game.filter(|g| !g.is_empty()) {
         Some(game) => format!("{base} — {game}"),
         None => base.to_string(),
@@ -436,6 +437,10 @@ pub fn send(event: NavEvent, cx: &mut gpui::App) {
 impl Shell {
     /// The sidebar's width under a theme's `.sidebar` width limits.
     fn themed_sidebar_width(&self) -> f32 {
+        // Dev-OS fork
+        if crate::sidebar::rail::on() {
+            return crate::sidebar::rail::WIDTH;
+        }
         crate::custom_theme::apply::themed_width(
             crate::custom_theme::slot::SIDEBAR,
             self.sidebar_width,
@@ -754,8 +759,11 @@ impl Shell {
         let route = location.route();
         if route == RouteName::Game
             && let Some(g) = location.game()
-            && let Some(recomp_path) =
-                crate::pages::recomp_adopt::recompilation_path_for_id(&g.shop, &g.object_id, &g.title)
+            && let Some(recomp_path) = crate::pages::recomp_adopt::recompilation_path_for_id(
+                &g.shop,
+                &g.object_id,
+                &g.title,
+            )
         {
             self.history[self.index] = recomp_path;
         }
@@ -1360,22 +1368,6 @@ impl Render for Shell {
             .text_color(theme::hex(theme::MUTED))
             // a custom theme's window background (html, body, #root, main)
             .children(crate::custom_theme::root_layer())
-            // Dev-OS fork: subtle RecompLauncher ocean-teal ambient glow at top of desktop shell
-            .when(!crate::oled_theme::enabled(), |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .right_0()
-                        .h(px(340.))
-                        .bg(gpui::linear_gradient(
-                            180.,
-                            gpui::linear_color_stop(theme::rgba8(13, 72, 82, 0.28), 0.),
-                            gpui::linear_color_stop(theme::rgba8(11, 17, 25, 0.0), 1.),
-                        )),
-                )
-            })
             // Chromium's middle-click autoscroll (Windows)
             .when(crate::autoscroll::Autoscroll::enabled(), |d| {
                 d.on_mouse_down(

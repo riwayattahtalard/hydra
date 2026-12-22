@@ -842,13 +842,14 @@ impl ChatWindow {
             .justify_center()
             // disabled: white .06 behind a .4 icon (no whole-button fade)
             .bg(if can_send && cooldown.is_none() {
-                hex(theme::MUTED)
+                hex(crate::marelle::CITRON) // Dev-OS fork
             } else {
                 white(0.06)
             })
             .transitions(|t| t.bg(millis(200).with_easing(ease)))
             .when(can_send && cooldown.is_none(), |d| {
-                d.cursor_pointer().hover(|s| s.bg(hex(0xdadbe1)))
+                d.cursor_pointer()
+                    .hover(|s| s.bg(hex(crate::marelle::CITRON_LIGHT)))
             })
             .on_click(cx.listener(|w, _, _, cx| w.try_send(cx)))
             .map(|d| match cooldown {
@@ -914,7 +915,7 @@ impl ChatWindow {
                     .transitions(|t| t.border_color(millis(200).with_easing(ease)))
                     .when(!red, |d| {
                         d.hover(|s| s.border_color(white(0.5)))
-                            .focus(|s| s.border_color(hex(0xdadbe1)))
+                            .focus(|s| s.border_color(hex(crate::marelle::CITRON_LIGHT)))
                     })
                     .bg(hex(theme::DARK_BACKGROUND))
                     .overflow_hidden()
@@ -1026,7 +1027,9 @@ impl ChatWindow {
                                                     hex(theme::BODY),
                                                     0.6,
                                                 ))
-                                                .caret_color(theme::hsla(hex(0xdadbe1)))
+                                                .caret_color(theme::hsla(hex(
+                                                    crate::marelle::CITRON_LIGHT,
+                                                )))
                                                 .caret_w(px(1.))
                                                 .w_full()
                                                 .max_h(px(DRAFT_MAX_TEXT_HEIGHT))

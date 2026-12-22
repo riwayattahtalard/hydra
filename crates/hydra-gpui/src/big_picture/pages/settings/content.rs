@@ -216,7 +216,7 @@ pub fn render(subscribed: bool, window: &mut Window) -> AnyElement {
                 .py(px(theme::spacing(2.)))
                 .border_1()
                 .border_color(if focus_visible && can_manage {
-                    theme::white(0.6)
+                    theme::ring()
                 } else {
                     theme::secondary_border()
                 })

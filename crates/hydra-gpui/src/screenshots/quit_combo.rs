@@ -31,9 +31,9 @@ pub fn start() {
             crate::services::notify::show_silent(
                 if fr { "Jeu fermé" } else { "Game closed" }.into(),
                 if fr {
-                    "Retour à Hydra"
+                    "Retour à Marelle"
                 } else {
-                    "Back to Hydra"
+                    "Back to Marelle"
                 }
                 .into(),
             );

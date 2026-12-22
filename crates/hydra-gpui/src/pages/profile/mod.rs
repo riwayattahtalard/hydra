@@ -1150,7 +1150,7 @@ impl ProfilePage {
                                                 .h(px(18.))
                                                 .min_w(px(18.))
                                                 .px(px(4.))
-                                                .rounded_full()
+                                                .rounded(px(6.)) // Dev-OS fork
                                                 .bg(theme::white(0.15))
                                                 .flex()
                                                 .items_center()
@@ -1177,7 +1177,7 @@ impl ProfilePage {
                     .left(px(ix))
                     .w(px(iw))
                     .h(px(2.))
-                    .bg(hex(0xffffff))
+                    .bg(hex(crate::marelle::CITRON)) // Dev-OS fork
                     // div.profile-content__tab-underline (its width follows
                     // the active tab)
                     .map(|d| {
@@ -1256,6 +1256,7 @@ impl Render for ProfilePage {
                     .child(
                         div()
                             .text_size(px(21.))
+                            .font_family(crate::marelle::title_font())
                             .font_weight(FontWeight::BOLD)
                             .text_color(hex(theme::BODY))
                             .child(tr("user_profile.locked_profile")),

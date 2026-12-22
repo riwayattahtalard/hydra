@@ -428,6 +428,7 @@ fn header(title: SharedString, description: Option<SharedString>) -> AnyElement 
                 .flex()
                 .items_center()
                 .text_size(px(21.))
+                .font_family(crate::marelle::title_font())
                 .font_weight(gpui::FontWeight::BOLD)
                 .text_color(hex(theme::BODY))
                 .child(title),

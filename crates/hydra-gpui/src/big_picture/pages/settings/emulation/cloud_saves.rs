@@ -378,7 +378,7 @@ fn render_card(
                             if lit { bright() } else { muted() },
                         )),
                 )
-                .when(visible, |d| d.child(outline(1., 2., 4., theme::primary()))),
+                .when(visible, |d| d.child(outline(1., 2., 4., theme::ring()))),
         );
 
     let context = s

@@ -1054,7 +1054,7 @@ impl ReviewsState {
     }
 }
 
-/// The primary button: white with black text (disabled at .5).
+/// The primary button, citron (Dev-OS fork; disabled at .5).
 fn primary_button(
     id: &'static str,
     label: SharedString,
@@ -1064,16 +1064,20 @@ fn primary_button(
         .id(id)
         .h(px(40.))
         .px(px(17.))
-        .rounded(px(8.))
+        .rounded(px(12.))
         .flex()
         .items_center()
         .justify_center()
-        .bg(if enabled { white(1.0) } else { white(0.5) })
+        .bg(theme::with_alpha(
+            hex(crate::marelle::CITRON),
+            if enabled { 1.0 } else { 0.5 },
+        ))
         .text_size(px(theme::BUTTON_SIZE))
-        .text_color(black(1.0))
+        .text_color(hex(crate::marelle::ON_ACCENT))
         .transitions(|t| t.bg(millis(200).with_easing(ease)))
         .when(enabled, |d| {
-            d.cursor_pointer().hover(|s| s.bg(hex(0xdadbe1)))
+            d.cursor_pointer()
+                .hover(|s| s.bg(hex(crate::marelle::CITRON_LIGHT)))
         })
         .child(label)
 }
@@ -1667,6 +1671,7 @@ impl ReviewsState {
             .child(
                 div()
                     .text_size(px(20.))
+                    .font_family(crate::marelle::title_font())
                     .font_weight(FontWeight::BOLD)
                     .text_color(hex(theme::MUTED))
                     // h3.game-details__reviews-title
@@ -2422,6 +2427,7 @@ impl ReviewsState {
                 .child(
                     div()
                         .text_size(px(20.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::BOLD)
                         .text_color(hex(theme::MUTED))
                         // h3.game-details__reviews-title

@@ -480,27 +480,22 @@ fn chip(
         .id(gpui::ElementId::Name(id))
         .px(px(12.))
         .py(px(6.))
-        .rounded(px(999.))
-        .border_1()
-        // Dev-OS fork: amber pills (graphite when off)
-        .border_color(if active {
-            theme::cyan(0.55)
-        } else {
-            theme::white(0.12)
-        })
+        .rounded(px(10.))
+        // Dev-OS fork: Marelle's choices, white when on
         .bg(if active {
-            theme::cyan(0.16)
+            hex(crate::marelle::INK)
         } else {
-            theme::white(0.05)
+            hex(crate::marelle::PANEL)
         })
         .text_size(px(theme::SMALL_SIZE))
+        .font_weight(FontWeight::MEDIUM)
         .text_color(if active {
-            hex(theme::BRAND_TEAL)
+            hex(crate::marelle::GROUND)
         } else {
-            hex(theme::MUTED)
+            hex(crate::marelle::INK)
         })
         .cursor_pointer()
-        .hover(|s| s.bg(theme::white(0.1)))
+        .when(!active, |d| d.hover(|s| s.bg(hex(crate::marelle::RAISED))))
         .child(label.into())
 }
 
@@ -542,6 +537,7 @@ impl Render for RecompCatalogPage {
                     .child(
                         div()
                             .text_size(px(24.))
+                            .font_family(crate::marelle::title_font())
                             .font_weight(FontWeight::BOLD)
                             .text_color(hex(theme::MUTED))
                             .child(t("title")),
@@ -755,11 +751,7 @@ impl Render for RecompCatalogPage {
         }
 
         // Full-width portrait cover grid (matching Big Picture Recompilations)
-        let tiles: Vec<AnyElement> = result
-            .items
-            .iter()
-            .map(|row| self.tile(row, cx))
-            .collect();
+        let tiles: Vec<AnyElement> = result.items.iter().map(|row| self.tile(row, cx)).collect();
 
         let mut body = div()
             .flex()
@@ -1012,11 +1004,7 @@ impl RecompCatalogPage {
 }
 
 impl RecompCatalogPage {
-    fn tile(
-        &self,
-        row: &hydra_recomp::query::ResultItem,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn tile(&self, row: &hydra_recomp::query::ResultItem, cx: &mut Context<Self>) -> AnyElement {
         let item = &row.item;
         let detail_path = format!("/recompilation/{}/{}", item.object_id, item.slug);
         let easy = item
@@ -1025,14 +1013,12 @@ impl RecompCatalogPage {
             .is_none_or(|n| n.trim().is_empty() || n.to_lowercase().contains("nothing"))
             || item.tags.iter().any(|t| t.eq_ignore_ascii_case("easy"));
         let pack_count = item.games.len();
-        let subtitle = item
-            .origin_name
-            .clone()
-            .unwrap_or_else(|| "PC".to_string());
+        let tile_w = crate::marelle::page_tile();
+        let subtitle = item.origin_name.clone().unwrap_or_else(|| "PC".to_string());
 
         div()
             .id(SharedString::from(format!("recomp-tile-{}", item.slug)))
-            .w(px(172.))
+            .w(px(tile_w))
             .flex()
             .flex_col()
             .gap(px(8.))
@@ -1043,9 +1029,9 @@ impl RecompCatalogPage {
             .child(
                 div()
                     .relative()
-                    .w(px(172.))
-                    .h(px(244.))
-                    .rounded(px(16.))
+                    .w(px(tile_w))
+                    .h(px((tile_w * 1.4).round()))
+                    .rounded(px(14.))
                     .overflow_hidden()
                     .bg(hex(theme::SURFACE_CARD))
                     .border_1()
@@ -1056,7 +1042,7 @@ impl RecompCatalogPage {
                             .as_ref()
                             .or(item.icon_url.as_ref())
                             .and_then(|url| self.images.get(url).cloned().flatten()),
-                        |d, image| d.child(crate::components::cover::cover_rounded(image, 16.)),
+                        |d, image| d.child(crate::components::cover::cover_rounded(image, 14.)),
                     )
                     .child(
                         div()
@@ -1097,15 +1083,13 @@ impl RecompCatalogPage {
                                             .flex()
                                             .items_center()
                                             .justify_center()
-                                            .child(
-                                                div().w(px(7.)).h(px(7.)).rounded_full().bg(hex(
-                                                    if row.installed {
-                                                        theme::BRAND_TEAL
-                                                    } else {
-                                                        theme::ACCENT_CYAN
-                                                    },
-                                                )),
-                                            ),
+                                            .child(div().w(px(7.)).h(px(7.)).rounded_full().bg(
+                                                if row.installed {
+                                                    hex(theme::BRAND_TEAL)
+                                                } else {
+                                                    crate::marelle::Kind::Recomp.color()
+                                                },
+                                            )),
                                     )
                                     .when(easy, |d| {
                                         d.child(

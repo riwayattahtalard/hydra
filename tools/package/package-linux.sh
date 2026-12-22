@@ -199,6 +199,8 @@ cp "$REPO/crates/hydra-torrent/bridge/prebuilt/x64-linux/THIRD_PARTY_NOTICES.txt
 # the fonts embedded in the executable (SIL Open Font License)
 cp "$REPO/crates/hydra-gpui/assets/fonts/OFL.txt" "$PAYLOAD/licenses/OFL-NotoSans.txt"
 cp "$REPO/crates/hydra-gpui/assets/fonts/OFL-SpaceGrotesk.txt" "$PAYLOAD/licenses/"
+# Dev-OS fork: Marelle's fonts
+cp "$REPO/crates/hydra-gpui/assets/fonts/OFL-Onest.txt" "$REPO/crates/hydra-gpui/assets/fonts/OFL-Gabarito.txt" "$PAYLOAD/licenses/"
 # the Rust crates' licenses (cargo-about with about.toml and about.hbs). CI
 # must have it; a local run without it only warns.
 # keep in sync with ABOUT_VERSION in .github/workflows/build.yml
@@ -278,7 +280,7 @@ MimeType=x-scheme-handler/hydralauncher;
 Categories=Game;
 DESKTOP
 }
-ICON="$REPO/crates/hydra-gpui/resources/hydra.png"
+ICON="$REPO/crates/hydra-gpui/resources/marelle.png"
 results=()
 
 # ---- AppImage --------------------------------------------------------------

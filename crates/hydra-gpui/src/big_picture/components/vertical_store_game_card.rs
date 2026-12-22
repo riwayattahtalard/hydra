@@ -159,13 +159,7 @@ impl VerticalStoreGameCard {
             )
             .child(body)
             .when(self.focus_visible, |d| {
-                d.child(outline_around_border(
-                    2.5,
-                    3.,
-                    14.,
-                    1.,
-                    theme::primary(),
-                ))
+                d.child(outline_around_border(2.5, 3., 14., 1., theme::ring()))
             })
             .into_any_element()
     }

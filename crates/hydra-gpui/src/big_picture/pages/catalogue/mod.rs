@@ -24,8 +24,8 @@ use gpui::{
     ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, WeakEntity,
     Window, div, img, point, prelude::*, px,
 };
-use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use hydra_bp_nav::screen_actions::ScreenActionDefinition;
+use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 
 use self::data::{Edge, FilterType, Metadata, Mode, SearchKey, Update, Values};
 use self::header::{HeaderEvent, HeaderState};
@@ -624,7 +624,10 @@ impl CataloguePage {
                 );
             }
             if i > 0 {
-                o = o.with(FocusDirection::Left, FocusOverrideTarget::item(&grid_ids[i - 1]));
+                o = o.with(
+                    FocusDirection::Left,
+                    FocusOverrideTarget::item(&grid_ids[i - 1]),
+                );
             }
             if i + 1 < len {
                 o = o.with(
@@ -689,7 +692,10 @@ impl CataloguePage {
                         collapsed: false,
                     }
                     .render(window);
-                    div().pt(px(2.)).max_w(px(inner_w.min(540.))).child(input_el)
+                    div()
+                        .pt(px(2.))
+                        .max_w(px(inner_w.min(540.)))
+                        .child(input_el)
                 });
                 let grid = self.render_grid(columns, column_w, window);
                 div()
@@ -811,13 +817,12 @@ impl CataloguePage {
                 })
             };
 
-            let cover_img = edge
-                .library_image_url
-                .as_deref()
-                .and_then(|url| match cover_art(url, column_w, cover_h, scale) {
+            let cover_img = edge.library_image_url.as_deref().and_then(|url| {
+                match cover_art(url, column_w, cover_h, scale) {
                     Art::Ready { image, .. } => Some(image),
                     _ => None,
-                });
+                }
+            });
             let classics = edge.shop == "launchbox";
             let mut unique_sources = Vec::new();
             for src in &edge.download_sources {
@@ -845,11 +850,7 @@ impl CataloguePage {
                         .overflow_hidden()
                         .bg(theme::glass())
                         .border(px(if focused { 3. } else { 1. }))
-                        .border_color(if focused {
-                            theme::primary()
-                        } else {
-                            white(0.08)
-                        })
+                        .border_color(if focused { theme::ring() } else { white(0.08) })
                         .children(cover_img.map(|img_src| {
                             img(ImageSource::Render(img_src))
                                 .absolute()
@@ -902,15 +903,13 @@ impl CataloguePage {
                                         .flex()
                                         .items_center()
                                         .justify_center()
-                                        .child(
-                                            div().w(px(8.)).h(px(8.)).rounded_full().bg(
-                                                if classics {
-                                                    theme::primary()
-                                                } else {
-                                                    theme::accent_teal()
-                                                },
-                                            ),
-                                        ),
+                                        .child(div().w(px(8.)).h(px(8.)).rounded_full().bg(
+                                            if classics {
+                                                theme::primary()
+                                            } else {
+                                                theme::accent_teal()
+                                            },
+                                        )),
                                 )
                                 .when(sources_count > 0, |d| {
                                     d.child(
@@ -990,6 +989,24 @@ impl CataloguePage {
         }
         let status = |id: &'static str, text: SharedString, overrides: Option<FocusOverrides>| {
             let mut item = FocusItem::new(id);
+            // Dev-OS fork: A tries again after an error
+            if id == ERROR_STATE_ID {
+                let this = self.this.clone();
+                let retry = Handler::new(move |_, cx| {
+                    let this = this.clone();
+                    cx.defer(move |cx| {
+                        let _ = this.update(cx, |root, cx| {
+                            let page = &mut root.pages.catalogue;
+                            page.search.error = None;
+                            page.fetch(0, false, cx);
+                        });
+                    });
+                });
+                item = item
+                    .primary(retry.clone())
+                    .on_click(retry)
+                    .accept_mouse_in_gamepad_mode();
+            }
             if let Some(o) = overrides {
                 item = item.navigation_overrides(o);
             }
@@ -998,11 +1015,15 @@ impl CataloguePage {
                     .id(id)
                     .flex()
                     .items_center()
-                    .w(px(column_w))
-                    .min_h(px(theme::spacing(8.)))
-                    .text_size(px(14.))
-                    .line_height(theme::normal_line_height(14.))
-                    .text_color(theme::text_secondary())
+                    .min_w(px(column_w))
+                    .whitespace_nowrap()
+                    .min_h(px(theme::spacing(11.)))
+                    .px(px(theme::spacing(4.)))
+                    .rounded(px(12.))
+                    .bg(theme::glass())
+                    .text_size(px(16.))
+                    .line_height(theme::normal_line_height(16.))
+                    .text_color(theme::text())
                     // a focused status shows the default focus ring
                     .when(nav::is_focus_visible(id), |mut d| {
                         d.style().focus_ring =
@@ -1016,14 +1037,19 @@ impl CataloguePage {
         if !s.loading && s.error.is_none() && s.is_empty() {
             cells.push(status(
                 EMPTY_STATE_ID,
-                crate::big_picture::components::exact("No results found"),
+                crate::marelle::say("No results found", "Aucun jeu trouvé").into(),
                 self.grid_overrides.get(EMPTY_STATE_ID).cloned(),
             ));
         }
         if !s.loading && s.error.is_some() && !has_items {
             cells.push(status(
                 ERROR_STATE_ID,
-                s.error.clone().unwrap_or_default().into(),
+                // the reason is in the log
+                crate::marelle::say(
+                    "The catalogue did not answer. Press A to try again.",
+                    "Le catalogue ne répond pas. Appuyez sur A pour réessayer.",
+                )
+                .into(),
                 self.grid_overrides.get(ERROR_STATE_ID).cloned(),
             ));
         }
@@ -1039,7 +1065,10 @@ impl CataloguePage {
                     .text_size(px(14.))
                     .line_height(theme::normal_line_height(14.))
                     .text_color(theme::text_secondary())
-                    .child(s.error.clone().unwrap_or_default())
+                    .child(crate::marelle::say(
+                        "The next games did not load.",
+                        "La suite n'a pas pu se charger.",
+                    ))
                     .into_any_element(),
             );
         }

@@ -222,6 +222,7 @@ impl GamePage {
                         .flex()
                         .items_center()
                         .text_size(px(21.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::BOLD)
                         .text_color(hex(theme::BODY))
                         .child(tr("game_details.transfer_game")),

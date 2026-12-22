@@ -1,6 +1,6 @@
-//! Dev-OS fork: the home page's "Continue" section (RecompLauncher look):
-//! the last game played in large, over its art, with Play, then the next
-//! recently played games.
+//! Dev-OS fork: the home page's last played games: Marelle's hopscotch path
+//! (home_path.rs), or a "Continue" banner and a row while a custom theme is
+//! on.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -10,10 +10,11 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, linear_color_stop, linear_gradient,
     prelude::*, px,
 };
-use hydra_db::keys;
-use serde_json::Value;
 
 use crate::theme::{self, hex, white};
+
+#[path = "home_path.rs"]
+mod path;
 
 const RECENT: usize = 6;
 
@@ -35,84 +36,60 @@ struct Recent {
     shop: String,
     object_id: String,
     title: String,
-    played_ms: u64,
+    /// When it was last played, unix ms.
+    last_ms: i64,
+    played_ms: f64,
     hero: Option<String>,
     cover: Option<String>,
 }
 
+impl Recent {
+    fn path(&self) -> String {
+        format!(
+            "/game/{}/{}?title={}",
+            self.shop,
+            self.object_id,
+            crate::nav::encode(&self.title)
+        )
+    }
+}
+
 pub struct HomeResume {
     games: Vec<Recent>,
+    /// The library was read once.
+    loaded: bool,
     images: HashMap<String, Option<Arc<gpui::RenderImage>>>,
 }
 
-fn millis(value: &Value) -> Option<i64> {
-    match value {
-        Value::String(s) => chrono::DateTime::parse_from_rfc3339(s)
-            .ok()
-            .map(|d| d.timestamp_millis()),
-        Value::Number(n) => n.as_i64(),
-        _ => None,
-    }
-}
-
 fn recent_games() -> Vec<Recent> {
-    let db = crate::app::db();
-    let games: Vec<(String, Value)> = db.entries(keys::GAMES).unwrap_or_default();
-    let mut list: Vec<(i64, Recent)> = games
+    let library = hydra_core::library::load_library(
+        &crate::app::db(),
+        hydra_core::library::Collection::All,
+        hydra_core::library_sync::auth_context(&crate::app::db()).as_ref(),
+    )
+    .unwrap_or_default();
+    crate::marelle::recent_games(&library, RECENT)
         .into_iter()
-        .filter(|(_, g)| g.get("isDeleted").and_then(Value::as_bool) != Some(true))
-        .filter_map(|(_, g)| {
-            let last = millis(g.get("lastTimePlayed")?)?;
-            let shop = g.get("shop")?.as_str()?.to_string();
-            let object_id = g.get("objectId")?.as_str()?.to_string();
-            let assets: Option<Value> =
-                db.get_in(keys::GAME_SHOP_ASSETS, &keys::game(&shop, &object_id));
-            let pick = |k: &str| {
-                assets
-                    .as_ref()
-                    .and_then(|a| a.get(k))
-                    .or_else(|| g.get(k))
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_string)
-            };
-            Some((
-                last,
-                Recent {
-                    title: g
-                        .get("title")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string(),
-                    played_ms: g
-                        .get("playTimeInMilliseconds")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0),
-                    hero: pick("libraryHeroImageUrl").or_else(|| pick("libraryImageUrl")),
-                    cover: pick("coverImageUrl").or_else(|| pick("iconUrl")),
-                    shop,
-                    object_id,
-                },
-            ))
+        .map(|group| {
+            let game = &group.game;
+            Recent {
+                shop: game.shop().to_string(),
+                object_id: game.object_id().to_string(),
+                title: game.title().to_string(),
+                last_ms: crate::marelle::last_played_ms(game).unwrap_or(0),
+                played_ms: game.displayed_play_time(),
+                hero: crate::marelle::wide_url(game),
+                cover: crate::marelle::portrait_url(game),
+            }
         })
-        .collect();
-    list.sort_by(|a, b| b.0.cmp(&a.0));
-    list.into_iter().take(RECENT).map(|(_, r)| r).collect()
-}
-
-fn hours(ms: u64) -> String {
-    let minutes = ms / 60_000;
-    if minutes < 60 {
-        format!("{minutes} min")
-    } else {
-        format!("{:.1} h", minutes as f64 / 60.0)
-    }
+        .collect()
 }
 
 impl HomeResume {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let mut section = HomeResume {
             games: Vec::new(),
+            loaded: false,
             images: HashMap::new(),
         };
         section.reload(cx);
@@ -124,6 +101,7 @@ impl HomeResume {
         crate::ui_thread::spawn("home-resume", recent_games, move |games, cx| {
             let _ = this.update(cx, |section, cx| {
                 section.games = games;
+                section.loaded = true;
                 section.request_images(cx);
                 cx.notify();
             });
@@ -138,7 +116,7 @@ impl HomeResume {
                     wanted.push((url, 1200.));
                 }
             } else if let Some(url) = g.cover.clone() {
-                wanted.push((url, 180.));
+                wanted.push((url, 420.));
             }
         }
         for (url, width) in wanted {
@@ -216,6 +194,7 @@ impl HomeResume {
                         div()
                             .max_w(px(640.))
                             .text_size(px(44.))
+                            .font_family(crate::marelle::title_font())
                             .line_height(gpui::relative(1.05))
                             .font_weight(FontWeight::EXTRA_BOLD)
                             .text_color(hex(theme::MUTED))
@@ -230,7 +209,11 @@ impl HomeResume {
                                 .bg(white(0.1))
                                 .text_size(px(13.))
                                 .text_color(hex(theme::MUTED))
-                                .child(format!("{} {}", hours(game.played_ms), t("played"))),
+                                .child(format!(
+                                    "{} {}",
+                                    crate::marelle::hours(game.played_ms),
+                                    t("played")
+                                )),
                         ),
                     )
                     .child(
@@ -308,9 +291,12 @@ impl HomeResume {
 }
 
 impl Render for HomeResume {
-    fn render(&mut self, _: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if crate::sidebar::rail::on() {
+            return self.path(cx);
+        }
         let Some(first) = self.games.first().cloned() else {
-            return div();
+            return div().into_any_element();
         };
         let rest: Vec<_> = self
             .games
@@ -330,11 +316,13 @@ impl Render for HomeResume {
                 d.child(
                     div()
                         .text_size(px(20.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .text_color(hex(theme::MUTED))
                         .child(t("recent")),
                 )
                 .child(div().flex().gap(px(18.)).children(rest))
             })
+            .into_any_element()
     }
 }

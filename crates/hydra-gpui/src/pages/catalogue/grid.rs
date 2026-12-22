@@ -24,8 +24,8 @@ pub(super) fn render(
 ) -> AnyElement {
     let library = app::library_keys();
     let fr = is_fr();
-    let card_w = 172.0_f32;
-    let cover_h = 244.0_f32;
+    let card_w = crate::marelle::page_tile();
+    let cover_h = (card_w * 1.4).round();
 
     let tiles = page.results.iter().enumerate().map(|(i, it)| {
         let classics = page.results_mode == Mode::Classics || it.shop == "launchbox";
@@ -72,17 +72,23 @@ pub(super) fn render(
                     .relative()
                     .w(px(card_w))
                     .h(px(cover_h))
-                    .rounded(px(16.))
+                    .rounded(px(14.))
                     .overflow_hidden()
                     .bg(hex(theme::SURFACE_CARD))
                     .border_1()
                     .border_color(white(0.08))
                     .hover(|s| s.border_color(hex(theme::BRAND_TEAL)))
                     .when_some(it.backdrop.clone(), |d, backdrop| {
-                        d.child(crate::components::cover::cover_rounded(backdrop, 16.))
+                        d.child(crate::components::cover::cover_rounded(backdrop, 14.))
                     })
                     .when_some(it.cover.clone(), |d, c| {
-                        d.child(crate::components::cover::cover_rounded(c, 16.))
+                        // over the blurred backdrop, not after it
+                        d.child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .child(crate::components::cover::cover_rounded(c, 14.)),
+                        )
                     })
                     .when(it.cover.is_none(), |d| {
                         d.child(
@@ -179,13 +185,13 @@ pub(super) fn render(
                                     .flex()
                                     .items_center()
                                     .gap(px(5.))
-                                    .child(div().w(px(6.)).h(px(6.)).rounded_full().bg(hex(
+                                    .child(div().w(px(6.)).h(px(6.)).rounded_full().bg(
                                         if classics {
-                                            theme::ACCENT_CYAN
+                                            crate::marelle::Kind::Emulation.color()
                                         } else {
-                                            theme::BRAND_TEAL
+                                            crate::marelle::Kind::Pc.color()
                                         },
-                                    )))
+                                    ))
                                     .child(
                                         div()
                                             .text_size(px(10.))

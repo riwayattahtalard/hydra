@@ -1210,7 +1210,9 @@ impl BigPicture {
             KeyKind::Character(_) if layer == KeyLayer::Alphabetic && shift => {
                 key.label.to_uppercase().into()
             }
-            _ => key.label.clone().into(),
+            KeyKind::Character(_) => key.label.clone().into(),
+            // Dev-OS fork: the named keys in the app's language
+            _ => super::exact(&key.label),
         };
         let shortcut = vk::shortcut_label(&key.kind, layer);
         let active = key.kind == KeyKind::Shift && shift;
@@ -1340,7 +1342,7 @@ impl BigPicture {
                     .child(shortcut)
             }))
             .when(focus_visible, |d| {
-                d.child(outline(1., 2., theme::SPACING_UNIT, theme::primary()))
+                d.child(outline(1., 2., theme::SPACING_UNIT, theme::ring()))
             });
         let mut item = FocusItem::new(id.clone())
             .label(label.to_string())

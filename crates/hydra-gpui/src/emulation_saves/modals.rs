@@ -819,6 +819,7 @@ fn scan_body(scan: &mut Scan, now: Instant, window: &mut Window) -> AnyElement {
             .child(
                 div()
                     .text_size(px(20.))
+                    .font_family(crate::marelle::title_font())
                     .font_weight(FontWeight::BOLD)
                     .letter_spacing(px(-0.21))
                     .text_color(hex(theme::MUTED))
@@ -941,6 +942,7 @@ fn scan_body(scan: &mut Scan, now: Instant, window: &mut Window) -> AnyElement {
                 .child(
                     div()
                         .text_size(px(20.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::SEMIBOLD)
                         .letter_spacing(px(-0.21))
                         .text_color(hex(theme::MUTED))

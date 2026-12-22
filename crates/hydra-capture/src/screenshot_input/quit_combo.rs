@@ -42,7 +42,7 @@ impl Hold {
 fn read() -> Pressed {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
     use windows_sys::Win32::UI::Input::XboxController::{
-        XINPUT_GAMEPAD_BACK, XINPUT_GAMEPAD_START, XINPUT_STATE, XInputGetState,
+        XInputGetState, XINPUT_GAMEPAD_BACK, XINPUT_GAMEPAD_START, XINPUT_STATE,
     };
     let both = (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START) as u16;
     let pad_combo = (0..4).any(|user| {

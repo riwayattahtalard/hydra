@@ -366,15 +366,15 @@ impl Render for LevelUp {
                                 .px(px(16.))
                                 .flex()
                                 .items_center()
-                                .rounded(px(8.))
+                                .rounded(px(12.)) // Dev-OS fork: the primary button
                                 .border_1()
-                                .border_color(hex(theme::MUTED))
-                                .bg(hex(theme::MUTED))
-                                .text_color(hex(theme::DARK_BACKGROUND))
+                                .border_color(hex(crate::marelle::CITRON))
+                                .bg(hex(crate::marelle::CITRON))
+                                .text_color(hex(crate::marelle::ON_ACCENT))
                                 .text_size(px(theme::BODY_SIZE))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .cursor_pointer()
-                                .hover(|s| s.bg(hex(0xdadbe1)))
+                                .hover(|s| s.bg(hex(crate::marelle::CITRON_LIGHT)))
                                 .transitions(|t| t.bg(millis(200).with_easing(theme::ease)))
                                 .on_hover(cx.listener(|state, hovered: &bool, _, cx| {
                                     // entering the button leaves the canvas under it

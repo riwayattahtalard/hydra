@@ -923,7 +923,7 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                         .child(octicon("chevron-left-12", 12., back_color))
                         .child(line(14.).child(tr("settings.back_to_emulation")))
                         .when(nav::is_focus_visible(BACK_BUTTON_ID), |d| {
-                            d.child(outline(1., 2., 4., theme::primary()))
+                            d.child(outline(1., 2., 4., theme::ring()))
                         }),
                 );
 
@@ -1109,7 +1109,7 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                                 )),
                         )
                         .when(nav::is_focus_visible(EXECUTABLE_BUTTON_ID), |d| {
-                            d.child(outline(1., 2., 2., theme::primary()))
+                            d.child(outline(1., 2., 2., theme::ring()))
                         }),
                 );
             let exec_row = Group::horizontal(EXECUTABLE_REGION_ID).scope(|| {
@@ -1414,7 +1414,12 @@ fn install_all_cores(cx: &mut App) {
             if failed == 0 {
                 toast_success("All cores installed", cx);
             } else {
-                toast_error(&format!("Failed to install {failed} core(s)"), cx);
+                let text = if crate::marelle::french() {
+                    format!("Échec de l'installation de {failed} cœur(s)")
+                } else {
+                    format!("Failed to install {failed} core(s)")
+                };
+                toast_error(&text, cx);
             }
         },
     );
@@ -1949,7 +1954,7 @@ fn render_folder(
                         .rounded(px(4.))
                         .child(octicon("x-16", 16., remove_color))
                         .when(remove_focus, |d| {
-                            d.child(outline(1., 2., 4., theme::primary()))
+                            d.child(outline(1., 2., 4., theme::ring()))
                         }),
                 ),
         )

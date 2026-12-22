@@ -233,7 +233,7 @@ impl UserDiskItem {
                     3.,
                     theme::spacing(2.),
                     1.,
-                    theme::primary(),
+                    theme::ring(),
                 ))
             });
 

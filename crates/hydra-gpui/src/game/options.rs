@@ -722,9 +722,7 @@ impl GamePage {
         let has_dl = dl
             .as_ref()
             .is_some_and(|d| !text(d, "downloadPath").is_empty());
-        if let Some(slug) =
-            super::option_actions::installed_recomp_slug(&db, &shop, &object_id)
-        {
+        if let Some(slug) = super::option_actions::installed_recomp_slug(&db, &shop, &object_id) {
             let weak = cx.entity().downgrade();
             modal::confirm(
                 Confirm {
@@ -981,6 +979,11 @@ impl GamePage {
                 .children(categories(&o.shop, &o.object_id).into_iter().map(
                     |(id, glyph, label)| {
                         let active = o.category == id;
+                        let ink = hex(if active {
+                            crate::marelle::ON_ACCENT
+                        } else {
+                            theme::MUTED
+                        });
                         use crate::custom_theme::{apply, slot as s};
                         // button.game-options-modal__sidebar-button {--active}
                         let slot = if active {
@@ -992,14 +995,20 @@ impl GamePage {
                             .id(SharedString::from(format!("options-{id}")))
                             .h(px(14. * 1.2 + 24.))
                             .px(px(12.))
-                            .rounded(px(4.))
+                            // Dev-OS fork: Marelle's citron cell
+                            .rounded(px(12.))
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .bg(if active { white(0.1) } else { white(0.0) })
+                            .bg(if active {
+                                hex(crate::marelle::CITRON)
+                            } else {
+                                white(0.0)
+                            })
+                            .when(active, |d| d.font_weight(FontWeight::BOLD))
                             .map(|d| {
                                 apply::boxed(
-                                    apply::text(apply::surface(d, slot, 4.), slot),
+                                    apply::text(apply::surface(d, slot, 12.), slot),
                                     slot,
                                     apply::BoxProps::ROW,
                                 )
@@ -1007,7 +1016,16 @@ impl GamePage {
                             .transitions(move |t| {
                                 apply::eased(t.bg(millis(100).with_easing(ease)), slot)
                             })
-                            .hover(move |st| apply::hover(st.bg(white(0.15)), slot))
+                            .hover(move |st| {
+                                apply::hover(
+                                    st.bg(if active {
+                                        hex(crate::marelle::CITRON)
+                                    } else {
+                                        hex(crate::marelle::RAISED)
+                                    }),
+                                    slot,
+                                )
+                            })
                             .cursor_pointer()
                             .on_click(cx.listener(move |page: &mut GamePage, _, _, cx| {
                                 if let Some(o) = page.options.as_mut()
@@ -1043,12 +1061,12 @@ impl GamePage {
                                     .text_color(
                                         apply::icon_color(s::GAME_OPTIONS_SIDEBAR_BUTTON_ICON)
                                             .or_else(|| apply::icon_color(slot))
-                                            .unwrap_or(theme::with_alpha(hex(theme::MUTED), 0.9)),
+                                            .unwrap_or(theme::with_alpha(ink, 0.9)),
                                     ),
                             )
                             .child(
                                 div()
-                                    .text_color(hex(theme::MUTED))
+                                    .text_color(ink)
                                     .map(|d| apply::text(d, slot))
                                     .child(label),
                             )
@@ -1065,6 +1083,7 @@ impl GamePage {
                         .flex()
                         .items_center()
                         .text_size(px(21.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::BOLD)
                         .text_color(hex(theme::BODY))
                         .child(title),
@@ -1483,6 +1502,7 @@ impl GamePage {
                                 .flex()
                                 .items_center()
                                 .text_size(px(21.))
+                                .font_family(crate::marelle::title_font())
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(hex(theme::BODY))
                                 .child(tr("game_details.cloud_save_v2_modal_title")),
@@ -1513,12 +1533,9 @@ impl GamePage {
                         .as_ref()
                         .is_some_and(hydra_downloads::layout::is_active_like);
                 // Remove files targets the Hydra download, Steam install, installed Recomp port, or local PC game folder
-                let recomp_installed = super::option_actions::installed_recomp_slug(
-                    &app::db(),
-                    &o.shop,
-                    &o.object_id,
-                )
-                .is_some();
+                let recomp_installed =
+                    super::option_actions::installed_recomp_slug(&app::db(), &o.shop, &o.object_id)
+                        .is_some();
                 let local_folder =
                     super::option_actions::safe_local_game_folder(&text(&game, "executablePath"))
                         .is_some();

@@ -8,8 +8,7 @@
 
 use gpui::{
     AnyElement, ElementId, InteractiveElement, IntoElement, MotionDurationExt, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient,
-    millis, px, svg,
+    SharedString, StatefulInteractiveElement, Styled, div, millis, px, svg,
 };
 
 use crate::assets::icon;
@@ -24,6 +23,8 @@ pub enum ButtonTheme {
     Dark,
     Danger,
     Cloud,
+    /// Dev-OS fork: a choice that is on, white.
+    Choice,
 }
 
 /// A button. Add children (`label`, `glyph`) and `.on_click` like any element.
@@ -58,7 +59,7 @@ impl Button {
     /// `button.button.button--<theme>` in a custom theme.
     fn slot(theme: ButtonTheme) -> Option<&'static str> {
         match theme {
-            ButtonTheme::Primary => Some(slot::BUTTON_PRIMARY),
+            ButtonTheme::Primary | ButtonTheme::Choice => Some(slot::BUTTON_PRIMARY),
             ButtonTheme::Outline => Some(slot::BUTTON_OUTLINE),
             ButtonTheme::Dark => Some(slot::BUTTON_DARK),
             ButtonTheme::Danger => Some(slot::BUTTON_DANGER),
@@ -107,8 +108,10 @@ impl Button {
 
     fn native_foreground(theme: ButtonTheme, disabled: bool) -> gpui::Rgba {
         match theme {
-            ButtonTheme::Primary if disabled => rgba8(16, 16, 16, 0.3),
-            ButtonTheme::Primary => hex(0x000000),
+            ButtonTheme::Primary if disabled => rgba8(27, 17, 32, 0.45),
+            // Dev-OS fork: plum on citron and on the cloud's lilac
+            ButtonTheme::Primary | ButtonTheme::Cloud => hex(crate::marelle::ON_ACCENT),
+            ButtonTheme::Choice => hex(crate::marelle::GROUND),
             _ => hex(theme::MUTED),
         }
     }
@@ -243,8 +246,8 @@ impl Button {
             .min_h(px(if small { 28. } else { 40. }))
             .px(px(if small { 10. } else { 16. }))
             .when(!small, |d| d.py(px(8.)))
-            // Dev-OS fork: RecompLauncher's pill buttons
-            .rounded_full()
+            // Dev-OS fork: Marelle's square corners
+            .rounded(px(if small { 9. } else { 12. }))
             .border_1()
             .flex()
             .flex_none()
@@ -281,37 +284,28 @@ impl Button {
             });
         let themed = match theme {
             ButtonTheme::Primary => {
-                // Dev-OS fork: RecompLauncher emerald-teal to ocean-cyan CTA
+                // Dev-OS fork: flat citron, lighter under the pointer
                 base.border_color(white(0.0))
-                    .bg(linear_gradient(
-                        90.,
-                        linear_color_stop(hex(theme::BRAND_TEAL), 0.),
-                        linear_color_stop(hex(theme::ACCENT_CYAN), 1.),
-                    ))
-                    .shadow(vec![
-                        gpui::BoxShadow::new(px(0.), px(1.), white(0.35))
-                            .blur_radius(px(0.))
-                            .inset(),
-                    ])
+                    .bg(hex(theme::BRAND_TEAL))
                     .when(!disabled, |d| {
                         d.hover(move |s| {
                             apply::hover(
-                                s.bg(linear_gradient(
-                                    90.,
-                                    linear_color_stop(hex(0x2dd4bf), 0.),
-                                    linear_color_stop(hex(0x38bdf8), 1.),
-                                )),
+                                s.bg(hex(crate::marelle::CITRON_LIGHT)),
                                 own_slot.unwrap_or_default(),
                             )
                         })
                     })
             }
+            // Dev-OS fork: a raised plum block
             ButtonTheme::Outline => base
-                .border_color(white(0.14))
-                .bg(rgba8(16, 23, 34, 0.72))
+                .border_color(white(0.0))
+                .bg(hex(theme::SURFACE_ELEVATED))
                 .when(!disabled, |d| {
                     d.hover(move |s| {
-                        apply::hover(s.bg(rgba8(29, 42, 61, 0.9)), own_slot.unwrap_or_default())
+                        apply::hover(
+                            s.bg(hex(theme::SURFACE_HOVER)),
+                            own_slot.unwrap_or_default(),
+                        )
                     })
                 }),
             ButtonTheme::Dark => base
@@ -324,39 +318,15 @@ impl Button {
                 .border_color(white(0.0))
                 .bg(hex(theme::DANGER))
                 .hover(move |s| apply::hover(s.bg(hex(0xb3203f)), own_slot.unwrap_or_default())),
-            // linear-gradient(133deg, #14b9bb, #0a86d9), an inner glow and,
-            // on hover, brightness(1.12) plus an outer glow.
+            // Dev-OS fork: Hydra Cloud's button is lilac, not its teal gradient
+            ButtonTheme::Choice => base
+                .bg(hex(crate::marelle::INK))
+                .border_color(white(0.0))
+                .font_weight(gpui::FontWeight::SEMIBOLD),
             ButtonTheme::Cloud => base
-                .border_color(hex(0x3dd6e9))
-                .bg(linear_gradient(
-                    133.,
-                    linear_color_stop(hex(0x14b9bb), 0.),
-                    linear_color_stop(hex(0x0a86d9), 1.),
-                ))
-                // the inner glow (14px, #1debe1 at .17)
-                .shadow(vec![
-                    gpui::BoxShadow::new(px(0.), px(0.), rgba8(0x1d, 0xeb, 0xe1, 0.17))
-                        .blur_radius(px(14.))
-                        .inset(),
-                ])
-                .when(!disabled, |d| {
-                    // hover: brighter, an 18px inner glow at .3 and a 10px
-                    // outer glow (#1dcceb at .2)
-                    d.hover(|s| {
-                        s.bg(linear_gradient(
-                            133.,
-                            linear_color_stop(hex(0x16cfd1), 0.),
-                            linear_color_stop(hex(0x0b96f3), 1.),
-                        ))
-                        .shadow(vec![
-                            gpui::BoxShadow::new(px(0.), px(0.), rgba8(0x1d, 0xeb, 0xe1, 0.3))
-                                .blur_radius(px(18.))
-                                .inset(),
-                            gpui::BoxShadow::new(px(0.), px(0.), rgba8(0x1d, 0xcc, 0xeb, 0.2))
-                                .blur_radius(px(10.)),
-                        ])
-                    })
-                }),
+                .border_color(white(0.0))
+                .bg(hex(crate::marelle::LILAC))
+                .when(!disabled, |d| d.hover(|s| s.bg(hex(0xdac6ff)))),
         };
         let themed = match own_slot {
             Some(slot) => {

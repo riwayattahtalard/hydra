@@ -587,6 +587,7 @@ pub fn card_large(
             .child(
                 div()
                     .text_size(px(28.))
+                    .font_family(crate::marelle::title_font())
                     .font_weight(FontWeight::BOLD)
                     .line_height(gpui::relative(1.36))
                     .text_color(white(0.95))

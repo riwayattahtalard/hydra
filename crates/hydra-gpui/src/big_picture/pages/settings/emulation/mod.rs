@@ -412,6 +412,7 @@ fn render_card(
         .child(
             div()
                 .text_size(px(22.))
+                .font_family(crate::marelle::title_font())
                 .font_weight(FontWeight::SEMIBOLD)
                 .line_height(theme::normal_line_height(22.))
                 .text_color(bright)
@@ -513,6 +514,7 @@ fn render_card(
                         .child(
                             div()
                                 .text_size(px(36.))
+                                .font_family(crate::marelle::title_font())
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .line_height(px(36.))
                                 .letter_spacing(px(-0.72))
@@ -635,14 +637,13 @@ fn render_card(
             theme::rgba8(0x42, 0x42, 0x44, 1.),
             h,
         ),
-        theme::primary(),
+        theme::ring(),
         f,
     );
     let mut shadows = Vec::new();
     if f > 0. {
         shadows.push(
-            css_shadow(0., 0., 0., theme::with_alpha(theme::primary(), 0.35 * f))
-                .spread_radius(px(f)),
+            css_shadow(0., 0., 0., theme::with_alpha(theme::ring(), 0.35 * f)).spread_radius(px(f)),
         );
         shadows.push(css_shadow(0., 18. * f, 36. * f, theme::black(0.24 * f)));
     }
@@ -663,10 +664,11 @@ fn render_card(
         .pt(px(64.))
         .px(px(24.))
         .pb(px(24.))
-        .bg(theme::rgba8(0x0d, 0x0d, 0x0d, 1.))
+        // Dev-OS fork: Marelle's panel
+        .bg(crate::theme::hex(crate::marelle::PANEL))
         .border_1()
         .border_color(border)
-        .rounded(px(8.))
+        .rounded(px(18.))
         .shadow(shadows)
         .when(f > 0., |d| {
             d.transform(ElementTransform::translate(px(0.), px(-f)))

@@ -102,7 +102,8 @@ impl Button {
             focus_id: focus_id.into(),
             variant: Variant::Primary,
             size: Size::Medium,
-            label: Some(label.into()),
+            // Dev-OS fork: the literals in the app's language
+            label: Some(super::exact(&label.into())),
             icon: None,
             icon_right: false,
             loading: false,
@@ -236,7 +237,8 @@ impl Button {
         let focus_visible = nav::is_focus_visible(&self.focus_id);
         let pointer = nav::pointer_events();
         let disabled = self.disabled || self.loading;
-        let custom = self.color.unwrap_or_else(theme::primary);
+        // Dev-OS fork: the main action is citron, whatever the game's art
+        let custom = theme::accent_teal();
         // (text color, background, hover background, border)
         let (color, bg, hover_bg, border): (Rgba, Option<Rgba>, Option<Rgba>, Option<Rgba>) =
             match self.variant {
@@ -244,14 +246,14 @@ impl Button {
                     // the custom text color, else the contrast color of a
                     // custom color, else var(--background)
                     self.custom_text_color
-                        .or_else(|| self.color.map(contrast_text))
+                        .or_else(|| Some(contrast_text(custom)))
                         .unwrap_or_else(theme::background),
                     Some(custom),
-                    Some(if self.color.is_some() {
-                        crate::theme::mix(custom, crate::big_picture::theme::white(1.), 0.2)
-                    } else {
-                        theme::primary_hover()
-                    }),
+                    Some(crate::theme::mix(
+                        custom,
+                        crate::big_picture::theme::white(1.),
+                        0.2,
+                    )),
                     None,
                 ),
                 Variant::Secondary => (
@@ -284,10 +286,10 @@ impl Button {
             _ if self.ring_color.is_some() => self.ring_color,
             Variant::Danger => Some(theme::error()),
             Variant::Tertiary | Variant::Link => None,
-            _ => Some(theme::primary()),
+            _ => Some(theme::ring()),
         };
-        // Dev-OS fork: RecompLauncher's pill buttons
-        let radius = self.radius.unwrap_or(999.);
+        // Dev-OS fork: Marelle's square corners
+        let radius = self.radius.unwrap_or(14.);
         let height = match self.size {
             Size::Small => 40.,
             Size::Large => 48.,

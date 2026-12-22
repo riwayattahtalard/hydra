@@ -229,7 +229,11 @@ fn sync(cx: &mut App) {
                 let when = hydra_bp_data::format::format_date_time(&language, now);
                 toast::show_success(
                     "Download sources synced successfully",
-                    settings_toast(Some(format!("Last synced on {when}."))),
+                    settings_toast(Some(if crate::marelle::french() {
+                        format!("Dernière synchronisation : {when}.")
+                    } else {
+                        format!("Last synced on {when}.")
+                    })),
                     cx,
                 );
             } else {
@@ -611,7 +615,9 @@ fn sources_section(state: &DownloadsState, window: &mut Window) -> AnyElement {
                     .text_color(theme::text_secondary())
                     .text_size(px(14.))
                     .line_height(relative(1.4))
-                    .child("No sources available."),
+                    .child(crate::big_picture::components::exact(
+                        "No sources available.",
+                    )),
             )
             .when(focus_visible, |d| {
                 d.child(outline_around_border(
@@ -619,7 +625,7 @@ fn sources_section(state: &DownloadsState, window: &mut Window) -> AnyElement {
                     1.,
                     theme::spacing(2.),
                     0.,
-                    theme::primary(),
+                    theme::ring(),
                 ))
             });
         FocusItem::new(EMPTY_STATE_ID)

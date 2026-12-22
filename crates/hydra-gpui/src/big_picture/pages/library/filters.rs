@@ -73,6 +73,7 @@ impl LibraryPage {
         let header = div().flex().child(
             div()
                 .text_size(px(21.))
+                .font_family(crate::marelle::title_font())
                 .font_weight(FontWeight::BOLD)
                 .line_height(theme::normal_line_height(21.))
                 .child(exact("Your Library")),
@@ -239,8 +240,8 @@ impl LibraryPage {
             .into_any_element()
     }
 
-    /// `.library-filters__tabs`: LB, the shared `Tabs` (items not
-    /// focusable; LB / RB step them while the focus is in the page), RB.
+    /// `.library-filters__tabs`: LT, the shared `Tabs` (items not
+    /// focusable; LT / RT step them while the focus is in the page), RT.
     fn render_tabs(
         &mut self,
         tabs: &[TabSpec],
@@ -266,6 +267,8 @@ impl LibraryPage {
         )
         .items_focusable(false)
         .parent_region_id(ids::PAGE_REGION_ID)
+        // Dev-OS fork: LB / RB change section here
+        .triggers(true)
         .render(window, cx);
         div()
             .flex()
@@ -274,9 +277,9 @@ impl LibraryPage {
             .gap(px(theme::spacing(3.)))
             .pt(px(theme::spacing(6.)))
             .pb(px(theme::spacing(4.)))
-            .child(bumper_badge("LB", false))
+            .child(bumper_badge("LT", false))
             .child(div().flex_1().min_w_0().children(row))
-            .child(bumper_badge("RB", false))
+            .child(bumper_badge("RT", false))
             .into_any_element()
     }
 }

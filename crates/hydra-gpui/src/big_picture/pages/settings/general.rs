@@ -106,7 +106,7 @@ fn header_return() -> FocusOverrideTarget {
     FocusOverrideTarget::Region {
         region_id: nav_ids::BIG_PICTURE_HEADER_REGION_ID.into(),
         entry_direction: Some(FocusDirection::Down),
-        initial_focus_id: None,
+        initial_focus_id: crate::big_picture::layout::header::entry_focus_id(),
         prefer_remembered_focus: None,
     }
 }
@@ -258,7 +258,12 @@ fn directories_section(state: &GeneralState, width: f32, window: &mut Window) ->
                     .map(|d| DropdownOption::new(d.path.clone(), d.title.clone()))
                     .collect();
                 // the add button: secondary small, 152px at least
-                let add_w = 179.27;
+                // Dev-OS fork: wider for the French label
+                let add_w = if crate::app::i18n().resolved_language().starts_with("fr") {
+                    220.
+                } else {
+                    179.27
+                };
                 let select_w = (width - add_w - 16.).max(320.);
                 let select = DropdownSelect::new(
                     DOWNLOAD_DIRECTORIES_DEFAULT_SELECT_ID,
@@ -435,8 +440,9 @@ fn language_section(window: &mut Window) -> AnyElement {
     let language = crate::app::preferences()
         .get("language")
         .and_then(Value::as_str)
-        .unwrap_or("en")
-        .to_string();
+        .map(str::to_string)
+        // Dev-OS fork: none chosen, the one shown (the system's)
+        .unwrap_or_else(|| crate::app::i18n().resolved_language().to_string());
     let (name, flag) = language_option(&language);
     let focus_visible = nav::is_focus_visible(LANGUAGE_SECTION_BUTTON_ID);
     let pointer = nav::pointer_events();
@@ -459,7 +465,7 @@ fn language_section(window: &mut Window) -> AnyElement {
                         "https://github.com/hydralauncher/hydra",
                     )
                 })
-                .child("Contribute!"),
+                .child(crate::big_picture::components::exact("Contribute!")),
         )
         .into_any_element();
     let row = div()
@@ -474,9 +480,17 @@ fn language_section(window: &mut Window) -> AnyElement {
         .h(px(52.))
         .px(px(theme::spacing(4.)))
         .rounded(px(14.))
-        .bg(if focus_visible { theme::glass_strong() } else { theme::glass() })
+        .bg(if focus_visible {
+            theme::glass_strong()
+        } else {
+            theme::glass()
+        })
         .border(px(if focus_visible { 2. } else { 1. }))
-        .border_color(if focus_visible { theme::primary() } else { crate::theme::white(0.08) })
+        .border_color(if focus_visible {
+            theme::ring()
+        } else {
+            crate::theme::white(0.08)
+        })
         .text_color(theme::text())
         .whitespace_nowrap()
         .transitions(|t| t.bg(css(250, crate::theme::ease_in_out)))
@@ -516,7 +530,7 @@ fn language_section(window: &mut Window) -> AnyElement {
                 2.,
                 theme::SPACING_UNIT,
                 1.,
-                theme::primary(),
+                theme::ring(),
             ))
         });
     let button = FocusItem::new(LANGUAGE_SECTION_BUTTON_ID)
@@ -715,7 +729,10 @@ fn behavior_section() -> (AnyElement, &'static str) {
             .children(boxes)
             .into_any_element()
     });
-    let last_focusable = focusable.last().copied().unwrap_or("launch-to-library-page");
+    let last_focusable = focusable
+        .last()
+        .copied()
+        .unwrap_or("launch-to-library-page");
     let _ = FontWeight::NORMAL;
     (
         settings_section(
@@ -788,10 +805,7 @@ fn offline_cache_section(up_target: &'static str) -> AnyElement {
                     .accept_mouse_in_gamepad_mode()
                     .navigation_overrides(
                         FocusOverrides::new()
-                            .with(
-                                FocusDirection::Up,
-                                FocusOverrideTarget::item(up_target),
-                            )
+                            .with(FocusDirection::Up, FocusOverrideTarget::item(up_target))
                             .with(FocusDirection::Down, FocusOverrideTarget::Block),
                     )
                     .wrap(
@@ -809,7 +823,7 @@ fn offline_cache_section(up_target: &'static str) -> AnyElement {
                             })
                             .border(px(if focused { 2. } else { 1. }))
                             .border_color(if focused {
-                                theme::primary()
+                                theme::ring()
                             } else {
                                 crate::theme::white(0.14)
                             })

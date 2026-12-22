@@ -492,7 +492,9 @@ pub fn render(
                             }),
                     )
                 })
-                .when(focus_visible, |d| d.child(outline(2., 4., 8., white(1.))));
+                .when(focus_visible, |d| {
+                    d.child(outline(2., 4., 8., crate::big_picture::theme::ring()))
+                });
             // the surface's click (A clicks it): selects the item
             let open = Handler::new(move |_, cx| select_item(index, true, cx));
             let surface = FocusItem::new(id)

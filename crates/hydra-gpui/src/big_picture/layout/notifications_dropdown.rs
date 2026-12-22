@@ -1164,7 +1164,9 @@ impl BigPicture {
                                     .text_size(px(18.))
                                     .line_height(theme::normal_line_height(18.))
                                     .text_center()
-                                    .child("No notifications"),
+                                    .child(crate::big_picture::components::exact(
+                                        "No notifications",
+                                    )),
                             )
                         } else {
                             d.children(items)
@@ -1192,7 +1194,7 @@ impl BigPicture {
                                 .font_weight(FontWeight::MEDIUM)
                                 // a 20px shadow of the background colour
                                 .text_shadow(crate::big_picture::components::modal::title_shadow())
-                                .child("Notifications")
+                                .child(crate::big_picture::components::exact("Notifications"))
                                 .when(unread > 0, |d| {
                                     d.child(
                                         div()

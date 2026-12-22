@@ -570,7 +570,7 @@ fn executable_section(
                         .rounded(px(theme::spacing(2.)))
                         .border_1()
                         .border_color(if focus_visible {
-                            theme::white(0.6)
+                            theme::ring()
                         } else {
                             theme::secondary_border()
                         })

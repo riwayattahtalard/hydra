@@ -38,13 +38,16 @@ static INLINE: &[(&str, &str)] = &[
 ];
 
 pub static FONTS: &[&[u8]] = &[
-    // Dev-OS fork: Figtree, RecompLauncher's typeface (static instances of
-    // the OFL variable font, 400 to 800)
-    include_bytes!("../assets/fonts/Figtree-Regular.ttf"),
-    include_bytes!("../assets/fonts/Figtree-Medium.ttf"),
-    include_bytes!("../assets/fonts/Figtree-SemiBold.ttf"),
-    include_bytes!("../assets/fonts/Figtree-Bold.ttf"),
-    include_bytes!("../assets/fonts/Figtree-ExtraBold.ttf"),
+    // Dev-OS fork: Marelle's Onest (400 to 800) and Gabarito (600 to 800),
+    // static instances of the OFL variable fonts
+    include_bytes!("../assets/fonts/Onest-Regular.ttf"),
+    include_bytes!("../assets/fonts/Onest-Medium.ttf"),
+    include_bytes!("../assets/fonts/Onest-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/Onest-Bold.ttf"),
+    include_bytes!("../assets/fonts/Onest-ExtraBold.ttf"),
+    include_bytes!("../assets/fonts/Gabarito-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/Gabarito-Bold.ttf"),
+    include_bytes!("../assets/fonts/Gabarito-ExtraBold.ttf"),
     include_bytes!("../assets/fonts/NotoSans-Regular.ttf"),
     include_bytes!("../assets/fonts/NotoSans-Medium.ttf"),
     include_bytes!("../assets/fonts/NotoSans-SemiBold.ttf"),

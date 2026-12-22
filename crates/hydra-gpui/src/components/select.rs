@@ -304,7 +304,7 @@ impl Select {
                 d.opacity(theme::DISABLED_OPACITY)
                     .cursor(gpui::CursorStyle::OperationNotAllowed)
             })
-            .rounded(px(8.))
+            .rounded(px(11.))
             .border_1()
             .border_color(if open || focused {
                 hex(0xdadbe1)
@@ -331,7 +331,7 @@ impl Select {
             // div.select-field > select.select-field__option (one box here)
             .relative()
             .map(|d| {
-                crate::custom_theme::apply::surface(d, crate::custom_theme::slot::SELECT_FIELD, 8.)
+                crate::custom_theme::apply::surface(d, crate::custom_theme::slot::SELECT_FIELD, 11.)
             })
             .map(|d| {
                 crate::custom_theme::apply::surface(
@@ -394,7 +394,7 @@ impl Select {
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded(px(8.))
+                    .rounded(px(11.))
                     .bg(hex(theme::DARK_BACKGROUND))
                     .flex()
                     .items_center()

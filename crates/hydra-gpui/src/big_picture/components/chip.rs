@@ -122,7 +122,7 @@ impl Chip {
             .gap(px(theme::SPACING_UNIT))
             .py(px(theme::SPACING_UNIT))
             .px(px(theme::spacing(2.)))
-            .rounded_full() // Dev-OS fork: pill chips
+            .rounded(px(10.)) // Dev-OS fork: pill chips
             .when(self.variant == Variant::Solid, |d| d.bg(theme::surface()))
             .child(content);
         if let Some(remove) = self.on_remove.clone() {
@@ -152,7 +152,7 @@ impl Chip {
             );
         }
         let chip = chip.when(focus_visible, |d| {
-            d.child(outline(1., 2., theme::spacing(2.), theme::primary()))
+            d.child(outline(1., 2., theme::spacing(2.), theme::ring()))
         });
         let action = self.on_click.clone().or(self.on_remove.clone());
         match self.focus_id {

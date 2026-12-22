@@ -150,6 +150,7 @@ fn overlay_content(
         None => div()
             .max_w(gpui::relative(0.5))
             .text_size(px(48.))
+            .font_family(crate::marelle::title_font())
             .font_weight(FontWeight::BOLD)
             .line_height(px(52.8))
             .text_color(gpui::rgb(0xfafafa))
@@ -237,7 +238,13 @@ fn overlay_content(
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .child(div().w(px(7.)).h(px(7.)).rounded_full().bg(theme::accent_teal()))
+                .child(
+                    div()
+                        .w(px(7.))
+                        .h(px(7.))
+                        .rounded_full()
+                        .bg(theme::accent_teal()),
+                )
                 .child(
                     div()
                         .text_size(px(12.))

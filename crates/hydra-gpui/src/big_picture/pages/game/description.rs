@@ -346,7 +346,7 @@ pub fn render(
                     .bg(crate::theme::rgba8(14, 21, 31, 0.84))
                     .border_1()
                     .border_color(if focus_visible {
-                        theme::primary()
+                        theme::ring()
                     } else {
                         white(0.10)
                     })
@@ -356,10 +356,16 @@ pub fn render(
                             .text_size(px(18.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme::text())
-                            .child(if fr { "À propos du jeu" } else { "About the game" }),
+                            .child(if fr {
+                                "À propos du jeu"
+                            } else {
+                                "About the game"
+                            }),
                     )
                     .children(blocks)
-                    .when(focus_visible, |d| d.child(outline(2., 4., 18., white(1.)))),
+                    .when(focus_visible, |d| {
+                        d.child(outline(2., 4., 18., crate::big_picture::theme::ring()))
+                    }),
             );
         let bottom = FocusItem::new(BOTTOM_ENTRY_ID)
             .navigation_overrides(overrides)

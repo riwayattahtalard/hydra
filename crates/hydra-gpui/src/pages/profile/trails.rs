@@ -643,6 +643,7 @@ impl ProfilePage {
                         .child(
                             div()
                                 .text_size(px(20.))
+                                .font_family(crate::marelle::title_font())
                                 .line_height(px(28.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(hex(theme::MUTED))

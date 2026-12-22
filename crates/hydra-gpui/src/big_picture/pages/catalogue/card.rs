@@ -271,7 +271,7 @@ impl CatalogueCard<'_> {
                     3.,
                     theme::spacing(2.),
                     1.,
-                    crate::theme::mix(theme::text(), theme::primary(), ring),
+                    crate::theme::mix(theme::text(), theme::ring(), ring),
                 ))
             })
     }

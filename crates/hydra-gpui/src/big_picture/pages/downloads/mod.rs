@@ -618,6 +618,7 @@ impl DownloadsPage {
                 .child(
                     div()
                         .text_size(px(32.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::BOLD)
                         .line_height(theme::normal_line_height(32.))
                         .text_color(theme::text())
@@ -677,6 +678,7 @@ impl DownloadsPage {
                         .child(
                             div()
                                 .text_size(px(32.))
+                                .font_family(crate::marelle::title_font())
                                 .font_weight(FontWeight::BOLD)
                                 .line_height(theme::normal_line_height(32.))
                                 .text_color(bright(theme::text()))
@@ -857,6 +859,7 @@ impl DownloadsPage {
                     div()
                         .max_w_full()
                         .text_size(px(56.))
+                        .font_family(crate::marelle::title_font())
                         .line_height(px(56.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme::primary())
@@ -1123,6 +1126,7 @@ impl DownloadsPage {
             .child(
                 div()
                     .text_size(px(20.))
+                    .font_family(crate::marelle::title_font())
                     .font_weight(FontWeight::BOLD)
                     .line_height(theme::normal_line_height(20.))
                     .text_color(theme::text())
@@ -1131,6 +1135,7 @@ impl DownloadsPage {
             .child(
                 div()
                     .text_size(px(24.))
+                    .font_family(crate::marelle::title_font())
                     .line_height(theme::normal_line_height(24.))
                     .text_color(theme::text_secondary())
                     .child(games.len().to_string()),
@@ -1691,7 +1696,7 @@ impl DownloadsPage {
             )
             // (the card has a 1px border: the outline goes round it)
             .when(focus_visible, |d| {
-                d.child(outline_around_border(2., 2., 12., 1., theme::primary()))
+                d.child(outline_around_border(2., 2., 12., 1., theme::ring()))
             });
         if ghost {
             return main.into_any_element();

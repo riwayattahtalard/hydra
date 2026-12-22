@@ -24,7 +24,7 @@ use crate::assets::icon;
 use crate::data::{ArtMode, CardInfo};
 use crate::gradients::{GradientCache, paint_vertical};
 use crate::images::Art;
-use crate::theme::{self, black, cyan, hex, navy_shadow, rgba8, white};
+use crate::theme::{self, black, hex, navy_shadow, rgba8, white};
 
 pub struct CardArt<'a> {
     pub mode: ArtMode,

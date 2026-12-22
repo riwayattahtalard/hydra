@@ -369,7 +369,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
     };
     let field_border = |focused: bool| {
         if focused {
-            theme::white(0.6)
+            theme::ring()
         } else {
             theme::secondary_border()
         }

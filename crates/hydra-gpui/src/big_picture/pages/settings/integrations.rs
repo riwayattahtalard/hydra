@@ -421,7 +421,7 @@ fn render_provider(
                                 d.cursor_pointer()
                                     .on_click(move |_, _, cx| cx.open_url(url))
                             })
-                            .child("here"),
+                            .child(crate::big_picture::components::exact("here")),
                     )
                     .child(".")
             }

@@ -138,10 +138,11 @@ impl EmptyState {
                 div()
                     .text_color(theme::text())
                     .text_size(px(20.))
+                    .font_family(crate::marelle::title_font())
                     .font_weight(FontWeight::MEDIUM)
                     .line_height(relative(1.25))
                     .text_center()
-                    .child(self.title),
+                    .child(crate::big_picture::components::exact(&self.title)),
             )
             .when_some(self.description, |d, text| {
                 d.child(

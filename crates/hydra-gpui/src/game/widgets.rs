@@ -54,23 +54,45 @@ pub fn outline_button_in(
     enabled: bool,
 ) -> Stateful<Div> {
     use crate::custom_theme::apply;
-    let color = apply::text_color(slot).unwrap_or(hex(theme::MUTED));
+    // Dev-OS fork: Marelle's cells, citron for the first (main) action
+    let main = slot == crate::custom_theme::slot::HERO_PANEL_ACTION_FIRST;
+    let (fill, fill_hover, ink) = if main {
+        (
+            hex(crate::marelle::CITRON),
+            hex(crate::marelle::CITRON_LIGHT),
+            hex(crate::marelle::ON_ACCENT),
+        )
+    } else {
+        (
+            hex(crate::marelle::RAISED),
+            hex(crate::marelle::RAISED_HOVER),
+            hex(theme::MUTED),
+        )
+    };
+    // a caller's own border colour (a warning, an error) still shows
+    let edge = if border == hex(theme::MUTED) {
+        white(0.0)
+    } else {
+        border
+    };
+    let color = apply::text_color(slot).unwrap_or(ink);
     let glyph_color = apply::icon_color(slot).unwrap_or(color);
     div()
         .id(id)
-        .h(px(40.))
-        .px(px(if label.is_some() { 17. } else { 16. }))
-        .rounded(px(8.))
+        .h(px(44.))
+        .px(px(if label.is_some() { 19. } else { 14. }))
+        .rounded(px(12.))
         .border_1()
-        .border_color(border)
-        .bg(white(0.0))
-        .map(|d| apply::text(apply::surface(d, slot, 8.), slot))
+        .border_color(edge)
+        .bg(fill)
+        .when(main, |d| d.font_weight(gpui::FontWeight::BOLD))
+        .map(|d| apply::text(apply::surface(d, slot, 12.), slot))
         .map(|d| apply::boxed(d, slot, apply::BoxProps::INNER_HEIGHT))
         .transitions(|t| {
             crate::custom_theme::apply::eased(t.bg(millis(200).with_easing(ease)), slot)
         })
         .when(enabled, |d| {
-            d.hover(move |s| apply::hover(s.bg(white(0.1)), slot))
+            d.hover(move |s| apply::hover(s.bg(fill_hover), slot))
                 .active(move |s| apply::active(s, slot))
                 .cursor_pointer()
         })

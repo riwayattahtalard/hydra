@@ -1018,10 +1018,11 @@ impl FocusCarousel {
                         .child(
                             div()
                                 .text_size(px(24.))
+                                .font_family(crate::marelle::title_font())
                                 .font_weight(FontWeight::BOLD)
                                 .line_height(px(26.4))
                                 .text_color(theme::text())
-                                .child(title),
+                                .child(crate::big_picture::components::exact(&title)),
                         )
                         .child(match options.header_meta.clone() {
                             // the header line (the profile's look)

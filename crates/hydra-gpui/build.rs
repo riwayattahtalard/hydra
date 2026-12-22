@@ -80,13 +80,13 @@ fn main() {
     windows_resource(Path::new(&manifest));
 }
 
-/// Hydra's exe icon (resource 1, which GPUI loads for its windows and
+/// Marelle's exe icon (resource 1, which GPUI loads for its windows and
 /// the taskbar) and version info, on Windows targets.
 fn windows_resource(manifest: &Path) {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
-    let icon = manifest.join("resources").join("hydra.ico");
+    let icon = manifest.join("resources").join("marelle.ico");
     println!("cargo:rerun-if-changed={}", icon.display());
     // the app's version (root `VERSION` file, as hydra-core shows it)
     let version_file = manifest.join("../../VERSION");
@@ -110,7 +110,7 @@ fn windows_resource(manifest: &Path) {
 1 ICON "{icon}"
 STRINGTABLE
 BEGIN
-  2 "Hydra"
+  2 "Marelle"
 END
 1 VERSIONINFO
 FILEVERSION {numeric}
@@ -123,12 +123,12 @@ BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "CompanyName", "HYDRA SOFTWARE LTDA"
-      VALUE "FileDescription", "Hydra"
+      VALUE "FileDescription", "Marelle"
       VALUE "FileVersion", "{version}"
       VALUE "InternalName", "Hydra"
       VALUE "LegalCopyright", "Copyright © HYDRA SOFTWARE LTDA"
       VALUE "OriginalFilename", "Hydra Neo.exe"
-      VALUE "ProductName", "Hydra"
+      VALUE "ProductName", "Marelle"
       VALUE "ProductVersion", "{version}"
     END
   END

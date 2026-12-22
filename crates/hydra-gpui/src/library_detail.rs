@@ -40,6 +40,14 @@ fn t(en: &'static str, fr_text: &'static str) -> &'static str {
     if fr() { fr_text } else { en }
 }
 
+/// The small picture of a game's row.
+fn row_icon(game: &LibraryGame) -> Option<String> {
+    game.str("iconUrl")
+        .filter(|url| !url.is_empty())
+        .map(str::to_string)
+        .or_else(|| crate::marelle::portrait_url(game).map(|url| url.to_string()))
+}
+
 fn group_of(game: &LibraryGame) -> &'static str {
     if hydra_core::library::is_recompilation(game) {
         t("Recompilations", "Recompilations")
@@ -440,6 +448,11 @@ impl LibraryDetail {
         let Some(game) = self.selected_game() else {
             return;
         };
+        // the rows' icons (the cover when a game has no icon)
+        let icons: Vec<String> = self.games.iter().filter_map(row_icon).collect();
+        for url in icons {
+            self.load_image(Some(&url), 40., cx);
+        }
         let hero = game
             .str("libraryHeroImageUrl")
             .or(game.str("coverImageUrl"))
@@ -518,7 +531,7 @@ impl LibraryDetail {
                     .child(
                         div()
                             .px(px(8.))
-                            .rounded_full()
+                            .rounded(px(6.))
                             .bg(white(0.08))
                             .text_size(px(11.))
                             .text_color(hex(theme::SUBTLE))
@@ -532,7 +545,7 @@ impl LibraryDetail {
             for game in games {
                 let key = game.identity_key();
                 let active = self.selected.as_ref() == Some(&key);
-                let icon = self.image(game.str("iconUrl"));
+                let icon = self.image(row_icon(game).as_deref());
                 rows.push(
                     div()
                         .id(gpui::ElementId::Name(format!("detail-row-{key}").into()))
@@ -842,7 +855,7 @@ impl LibraryDetail {
                                     })
                                     .px(px(12.))
                                     .py(px(5.))
-                                    .rounded_full()
+                                    .rounded(px(10.))
                                     .bg(theme::cyan(0.12))
                                     .border_1()
                                     .border_color(theme::cyan(0.3))
@@ -896,7 +909,7 @@ impl LibraryDetail {
                                                         })
                                                         .px(px(12.))
                                                         .py(px(5.))
-                                                        .rounded_full()
+                                                        .rounded(px(10.))
                                                         .bg(white(0.06))
                                                         .border_1()
                                                         .border_color(white(0.12))

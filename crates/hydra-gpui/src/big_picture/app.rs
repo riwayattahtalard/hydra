@@ -384,7 +384,7 @@ impl Render for BigPicture {
         // the navigation diagnostics, over the rest
         let diagnostics = self.render_diagnostics(window, cx);
 
-        // Ambient ocean-teal top glow behind the shell (hidden in OLED mode)
+        // A plum glow at the top, behind the shell (not with the OLED theme)
         let ambient = (!crate::oled_theme::enabled()).then(|| {
             div()
                 .absolute()
@@ -394,8 +394,8 @@ impl Render for BigPicture {
                 .h(px(460.))
                 .bg(gpui::linear_gradient(
                     180.,
-                    gpui::linear_color_stop(theme::rgba8(14, 56, 70, 0.36), 0.),
-                    gpui::linear_color_stop(theme::rgba8(11, 17, 25, 0.0), 1.),
+                    gpui::linear_color_stop(theme::rgba8(0x44, 0x30, 0x50, 0.45), 0.),
+                    gpui::linear_color_stop(theme::rgba8(0x44, 0x30, 0x50, 0.0), 1.),
                 ))
         });
 
@@ -435,7 +435,7 @@ impl Render for BigPicture {
             .flex_col()
             .relative()
             .overflow_hidden()
-            .bg(theme::background()) // Dev-OS fork: RecompLauncher ground
+            .bg(theme::background()) // Dev-OS fork: Marelle's ground
             .children(ambient)
             .map(theme::root_font)
             // the default text: 14px, the body colour

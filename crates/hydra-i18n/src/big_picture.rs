@@ -118,6 +118,11 @@ pub fn resolve_language(language: &str) -> &'static str {
 /// where `source` is the text mapped back through every language's table.
 /// Leading and trailing whitespace is kept.
 pub fn translate_exact(language: &str, text: &str) -> String {
+    // Dev-OS fork: Marelle in place of Hydra
+    crate::brand::rename_text(&translate_literal(language, text))
+}
+
+fn translate_literal(language: &str, text: &str) -> String {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return text.to_string();

@@ -212,10 +212,7 @@ fn search_catalogue_fallback(
         .cloned()
 }
 
-fn collect_game_urls(
-    obj: &Map<String, Value>,
-    urls: &mut Vec<String>,
-) {
+fn collect_game_urls(obj: &Map<String, Value>, urls: &mut Vec<String>) {
     for key in [
         "customCoverImageUrl",
         "coverImageUrl",
@@ -271,7 +268,9 @@ fn cache_stats_and_hltb(db: &Db, api: &HydraApi, shop: &str, object_id: &str) {
     }
 
     let hltb_key = format!("hltb:{shop}:{object_id}");
-    if db.get_in::<Value>(keys::GAME_SHOP_CACHE, &hltb_key).is_none()
+    if db
+        .get_in::<Value>(keys::GAME_SHOP_CACHE, &hltb_key)
+        .is_none()
         && let Ok(list) = api.get(
             &format!("/games/{shop}/{object_id}/how-long-to-beat"),
             &[],
@@ -492,18 +491,19 @@ fn cache_recomp_assets(
 
 fn run_worker(run_id: u64, db: Arc<Db>, api: Arc<HydraApi>, language: String) {
     let http = hydra_store::http_client();
-    let entries: Vec<(String, Map<String, Value>)> = match db.entries::<Map<String, Value>>(keys::GAMES) {
-        Ok(list) => list
-            .into_iter()
-            .filter(|(_, g)| !g.get("isDeleted").and_then(Value::as_bool).unwrap_or(false))
-            .collect(),
-        Err(err) => {
-            update_progress(run_id, |s| {
-                s.status = SyncStatus::Failed(err.to_string());
-            });
-            return;
-        }
-    };
+    let entries: Vec<(String, Map<String, Value>)> =
+        match db.entries::<Map<String, Value>>(keys::GAMES) {
+            Ok(list) => list
+                .into_iter()
+                .filter(|(_, g)| !g.get("isDeleted").and_then(Value::as_bool).unwrap_or(false))
+                .collect(),
+            Err(err) => {
+                update_progress(run_id, |s| {
+                    s.status = SyncStatus::Failed(err.to_string());
+                });
+                return;
+            }
+        };
 
     let total = entries.len();
     update_progress(run_id, |s| {
@@ -558,7 +558,13 @@ fn run_worker(run_id: u64, db: Arc<Db>, api: Arc<HydraApi>, language: String) {
     }
 
     if !cancelled(run_id) {
-        cache_recomp_assets(&db, &http, &mut seen_urls, &mut cached_images, &mut failed_images);
+        cache_recomp_assets(
+            &db,
+            &http,
+            &mut seen_urls,
+            &mut cached_images,
+            &mut failed_images,
+        );
     }
 
     update_progress(run_id, |s| {

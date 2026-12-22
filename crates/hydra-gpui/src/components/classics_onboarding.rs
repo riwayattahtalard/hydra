@@ -190,6 +190,7 @@ impl Slot {
                             .child(
                                 div()
                                     .text_size(px(20.))
+                                    .font_family(crate::marelle::title_font())
                                     .font_weight(FontWeight::BOLD)
                                     .letter_spacing(px(0.21))
                                     .text_color(hex(0xc0c1c7))

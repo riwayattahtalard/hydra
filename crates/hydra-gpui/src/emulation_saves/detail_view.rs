@@ -130,6 +130,7 @@ fn section_header(
                 .child(
                     div()
                         .text_size(px(20.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::SEMIBOLD)
                         .letter_spacing(px(-0.42))
                         .text_color(hex(theme::MUTED))

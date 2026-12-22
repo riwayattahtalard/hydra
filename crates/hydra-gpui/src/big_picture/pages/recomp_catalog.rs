@@ -238,12 +238,7 @@ fn quick_install_or_play(row: &ResultItem, cx: &mut App) {
     let installed = row.installed && !row.update_available;
     let mut opts = ToastOptions::default();
     opts.fallback_visual = Some(FallbackVisual::Downloads);
-    crate::big_picture::components::toast::show(
-        ToastType::Success,
-        item.name.clone(),
-        opts,
-        cx,
-    );
+    crate::big_picture::components::toast::show(ToastType::Success, item.name.clone(), opts, cx);
 
     let h = crate::pages::recompilation::handles();
     std::thread::spawn(move || {
@@ -336,7 +331,7 @@ fn filter_pill(
         theme::text()
     };
     let border = if focused {
-        theme::primary()
+        theme::ring()
     } else if active {
         theme::primary()
     } else {
@@ -353,7 +348,7 @@ fn filter_pill(
                 .id(id)
                 .h(px(38.))
                 .px(px(16.))
-                .rounded_full()
+                .rounded(px(12.))
                 .bg(bg)
                 .border(px(if focused { 2. } else { 1. }))
                 .border_color(border)
@@ -408,7 +403,7 @@ fn drawer_row(
                 })
                 .border(px(if focused { 2. } else { 1. }))
                 .border_color(if focused {
-                    theme::primary()
+                    theme::ring()
                 } else if active_accent {
                     theme::with_alpha(theme::accent_teal(), 0.45)
                 } else {
@@ -417,7 +412,9 @@ fn drawer_row(
                 .flex()
                 .items_center()
                 .gap(px(14.))
-                .when(pointer, |d| d.cursor_pointer().hover(|s| s.bg(theme::glass_strong())))
+                .when(pointer, |d| {
+                    d.cursor_pointer().hover(|s| s.bg(theme::glass_strong()))
+                })
                 .child(icon(
                     icon_name,
                     18.,
@@ -526,11 +523,7 @@ fn cover_card(
                         .overflow_hidden()
                         .bg(theme::glass())
                         .border(px(if focused { 3. } else { 1. }))
-                        .border_color(if focused {
-                            theme::primary()
-                        } else {
-                            white(0.08)
-                        })
+                        .border_color(if focused { theme::ring() } else { white(0.08) })
                         .children(cover_img.map(|img_src| {
                             img(ImageSource::Render(img_src))
                                 .absolute()
@@ -567,7 +560,7 @@ fn cover_card(
                                     div()
                                         .px(px(8.))
                                         .py(px(3.))
-                                        .rounded_full()
+                                        .rounded(px(8.))
                                         .bg(rgba8(11, 17, 25, 0.82))
                                         .border_1()
                                         .border_color(white(0.14))
@@ -624,7 +617,7 @@ fn cover_card(
                                 .text_size(px(13.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(if focused {
-                                    theme::primary()
+                                    theme::ring()
                                 } else {
                                     theme::text()
                                 })
@@ -698,13 +691,20 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
             s.needs_entry_focus,
         )
     });
-    let (catalog_res, installed, query, easy_only, search_open, drawer_open, scroll, needs_entry_focus) =
-        snap;
+    let (
+        catalog_res,
+        installed,
+        query,
+        easy_only,
+        search_open,
+        drawer_open,
+        scroll,
+        needs_entry_focus,
+    ) = snap;
 
     if needs_entry_focus {
         STATE.with(|s| s.borrow_mut().needs_entry_focus = false);
-        let already = nav::current_focus_id()
-            .is_some_and(|id| id.starts_with("recomp-"));
+        let already = nav::current_focus_id().is_some_and(|id| id.starts_with("recomp-"));
         if !already {
             nav::set_focus(ALL_PILL_ID, window);
         }
@@ -761,7 +761,7 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
     let header_up = FocusOverrideTarget::Region {
         region_id: crate::big_picture::nav::layout::BIG_PICTURE_HEADER_REGION_ID.into(),
         entry_direction: Some(FocusDirection::Down),
-        initial_focus_id: None,
+        initial_focus_id: crate::big_picture::layout::header::entry_focus_id(),
         prefer_remembered_focus: None,
     };
 
@@ -799,7 +799,10 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
             search_open || !query.search.is_empty(),
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up.clone())
-                .with(FocusDirection::Right, FocusOverrideTarget::item(FILTER_PILL_ID))
+                .with(
+                    FocusDirection::Right,
+                    FocusOverrideTarget::item(FILTER_PILL_ID),
+                )
                 .with(FocusDirection::Down, pill_down.clone()),
             Handler::new(|_, cx| {
                 STATE.with(|s| {
@@ -816,8 +819,14 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
             drawer_open || query.origin.is_some() || query.genre.is_some(),
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up.clone())
-                .with(FocusDirection::Left, FocusOverrideTarget::item(SEARCH_PILL_ID))
-                .with(FocusDirection::Right, FocusOverrideTarget::item(ALL_PILL_ID))
+                .with(
+                    FocusDirection::Left,
+                    FocusOverrideTarget::item(SEARCH_PILL_ID),
+                )
+                .with(
+                    FocusDirection::Right,
+                    FocusOverrideTarget::item(ALL_PILL_ID),
+                )
                 .with(FocusDirection::Down, pill_down.clone()),
             Handler::new(|window, cx| {
                 let opened = STATE.with(|s| {
@@ -838,8 +847,14 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
             all_active,
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up.clone())
-                .with(FocusDirection::Left, FocusOverrideTarget::item(FILTER_PILL_ID))
-                .with(FocusDirection::Right, FocusOverrideTarget::item(EASY_PILL_ID))
+                .with(
+                    FocusDirection::Left,
+                    FocusOverrideTarget::item(FILTER_PILL_ID),
+                )
+                .with(
+                    FocusDirection::Right,
+                    FocusOverrideTarget::item(EASY_PILL_ID),
+                )
                 .with(FocusDirection::Down, pill_down.clone()),
             Handler::new(|_, cx| {
                 STATE.with(|s| {
@@ -880,8 +895,14 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
             query.multiplayer_only,
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up.clone())
-                .with(FocusDirection::Left, FocusOverrideTarget::item(EASY_PILL_ID))
-                .with(FocusDirection::Right, FocusOverrideTarget::item(HANDHELD_PILL_ID))
+                .with(
+                    FocusDirection::Left,
+                    FocusOverrideTarget::item(EASY_PILL_ID),
+                )
+                .with(
+                    FocusDirection::Right,
+                    FocusOverrideTarget::item(HANDHELD_PILL_ID),
+                )
                 .with(FocusDirection::Down, pill_down.clone()),
             Handler::new(|_, cx| {
                 STATE.with(|s| {
@@ -899,7 +920,10 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up.clone())
                 .with(FocusDirection::Left, FocusOverrideTarget::item(MP_PILL_ID))
-                .with(FocusDirection::Right, FocusOverrideTarget::item(INSTALLED_PILL_ID))
+                .with(
+                    FocusDirection::Right,
+                    FocusOverrideTarget::item(INSTALLED_PILL_ID),
+                )
                 .with(FocusDirection::Down, pill_down.clone()),
             Handler::new(|_, cx| {
                 STATE.with(|s| {
@@ -916,7 +940,10 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
             query.installed_only,
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up)
-                .with(FocusDirection::Left, FocusOverrideTarget::item(HANDHELD_PILL_ID))
+                .with(
+                    FocusDirection::Left,
+                    FocusOverrideTarget::item(HANDHELD_PILL_ID),
+                )
                 .with(FocusDirection::Down, pill_down),
             Handler::new(|_, cx| {
                 STATE.with(|s| {
@@ -958,7 +985,10 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                 div()
                     .text_size(px(16.))
                     .text_color(theme::text())
-                    .child(format!("{}: {err}", t("Catalog unavailable", "Catalogue indisponible"))),
+                    .child(format!(
+                        "{}: {err}",
+                        t("Catalog unavailable", "Catalogue indisponible")
+                    )),
             )
             .child(filter_pill(
                 "recomp-retry-btn",
@@ -978,7 +1008,10 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
             .justify_center()
             .text_size(px(15.))
             .text_color(theme::text_secondary())
-            .child(t("Loading recompilations catalog...", "Chargement des recompilations..."))
+            .child(t(
+                "Loading recompilations catalog...",
+                "Chargement des recompilations...",
+            ))
             .into_any_element()
     } else if visible_items.is_empty() {
         div()
@@ -993,7 +1026,10 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                     .text_size(px(18.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(theme::text())
-                    .child(t("No matching ports", "Aucune recompilation correspondante")),
+                    .child(t(
+                        "No matching ports",
+                        "Aucune recompilation correspondante",
+                    )),
             )
             .child(filter_pill(
                 "recomp-empty-reset",
@@ -1023,7 +1059,8 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
         for (i, row) in visible_items.iter().enumerate() {
             let mut overrides = FocusOverrides::new();
             if i < cols {
-                overrides = overrides.with(FocusDirection::Up, FocusOverrideTarget::item(ALL_PILL_ID));
+                overrides =
+                    overrides.with(FocusDirection::Up, FocusOverrideTarget::item(ALL_PILL_ID));
             } else {
                 let up_slug = &visible_items[i - cols].item.slug;
                 overrides = overrides.with(
@@ -1108,6 +1145,7 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                         div()
                             .pb(px(8.))
                             .text_size(px(20.))
+                            .font_family(crate::marelle::title_font())
                             .font_weight(FontWeight::BOLD)
                             .text_color(theme::text())
                             .child(t("Sort & filter", "Trier et filtrer")),
@@ -1254,22 +1292,18 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                             notify_bp(cx);
                         }),
                     ))
-                    .child(
-                        div()
-                            .pt(px(8.))
-                            .child(filter_pill(
-                                DRAWER_CLOSE_ID,
-                                t("Close", "Fermer").into(),
-                                None,
-                                true,
-                                FocusOverrides::new(),
-                                Handler::new(|window, cx| {
-                                    STATE.with(|s| s.borrow_mut().drawer_open = false);
-                                    nav::set_focus(FILTER_PILL_ID, window);
-                                    notify_bp(cx);
-                                }),
-                            )),
-                    ),
+                    .child(div().pt(px(8.)).child(filter_pill(
+                        DRAWER_CLOSE_ID,
+                        t("Close", "Fermer").into(),
+                        None,
+                        true,
+                        FocusOverrides::new(),
+                        Handler::new(|window, cx| {
+                            STATE.with(|s| s.borrow_mut().drawer_open = false);
+                            nav::set_focus(FILTER_PILL_ID, window);
+                            notify_bp(cx);
+                        }),
+                    ))),
             )
     });
 
@@ -1304,6 +1338,7 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                                         .child(
                                             div()
                                                 .text_size(px(30.))
+                                                .font_family(crate::marelle::title_font())
                                                 .font_weight(FontWeight::BOLD)
                                                 .text_color(theme::text())
                                                 .child(t("Recompilations", "Recompilations")),

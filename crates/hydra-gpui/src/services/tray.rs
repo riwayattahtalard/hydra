@@ -127,8 +127,8 @@ mod imp {
     use crate::app;
     use crate::services::tray_menu::{self, MenuGame};
 
-    static TRAY_ICON: &[u8] = include_bytes!("../../../../resources/tray-icon.png");
-    static TRAY_ICON_DARK: &[u8] = include_bytes!("../../../../resources/tray-icon-dark.png");
+    static TRAY_ICON: &[u8] = include_bytes!("../../resources/marelle.png");
+    static TRAY_ICON_DARK: &[u8] = include_bytes!("../../resources/marelle.png");
 
     thread_local! {
         static TRAY: RefCell<Option<TrayIcon>> = const { RefCell::new(None) };
@@ -195,7 +195,7 @@ mod imp {
     pub fn init() {
         // no native menu: a right-click opens the app's own (tray_menu.rs)
         let tray = TrayIconBuilder::new()
-            .with_tooltip("Hydra Launcher")
+            .with_tooltip(crate::marelle::NAME)
             .with_menu_on_left_click(false);
         let tray = match icon() {
             Some(icon) => tray.with_icon(icon),
@@ -341,8 +341,8 @@ mod imp {
     use crate::app;
 
     /// The light icon, and the dark one on a light Plasma panel.
-    static TRAY_ICON: &[u8] = include_bytes!("../../../../resources/tray-icon.png");
-    static TRAY_ICON_DARK: &[u8] = include_bytes!("../../../../resources/tray-icon-dark.png");
+    static TRAY_ICON: &[u8] = include_bytes!("../../resources/marelle.png");
+    static TRAY_ICON_DARK: &[u8] = include_bytes!("../../resources/marelle.png");
 
     /// Registered with a StatusNotifierWatcher, so a host can show the icon.
     static ONLINE: AtomicBool = AtomicBool::new(false);
@@ -417,7 +417,7 @@ mod imp {
         }
 
         fn title(&self) -> String {
-            "Hydra Launcher".into()
+            crate::marelle::NAME.into()
         }
 
         fn icon_pixmap(&self) -> Vec<ksni::Icon> {
@@ -426,7 +426,7 @@ mod imp {
 
         fn tool_tip(&self) -> ksni::ToolTip {
             ksni::ToolTip {
-                title: "Hydra Launcher".into(),
+                title: crate::marelle::NAME.into(),
                 ..Default::default()
             }
         }

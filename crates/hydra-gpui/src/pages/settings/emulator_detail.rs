@@ -450,6 +450,7 @@ fn section_header(
                     // __section-header h3: 20px, 600, -0.42px
                     div()
                         .text_size(px(20.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::BOLD)
                         .letter_spacing(px(-0.42))
                         .text_color(hex(theme::MUTED))
@@ -2505,6 +2506,7 @@ impl SettingsPage {
                 .child(
                     div()
                         .text_size(px(28.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::BOLD)
                         .text_color(hex(theme::MUTED))
                         .child(value),
@@ -2954,6 +2956,7 @@ impl SettingsPage {
                     .child(
                         div()
                             .text_size(px(32.))
+                            .font_family(crate::marelle::title_font())
                             // the normal line height for 32px Noto Sans
                             // (34 + 9), where 1.362 would give 43.6
                             .line_height(px(43.))

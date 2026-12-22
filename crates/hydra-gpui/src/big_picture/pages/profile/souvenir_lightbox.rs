@@ -896,7 +896,7 @@ fn dialog(souvenir: &Value, open: &Open, interactive: bool, window: &mut Window)
                                 1.,
                                 2.,
                                 2.,
-                                theme::primary(),
+                                theme::ring(),
                             ))
                         })
                         .child(exact(&tr_count(
@@ -951,6 +951,7 @@ fn dialog(souvenir: &Value, open: &Open, interactive: bool, window: &mut Window)
                     div()
                         .min_w_0()
                         .text_size(px(24.))
+                        .font_family(crate::marelle::title_font())
                         .line_height(theme::normal_line_height(24.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .line_clamp(2)

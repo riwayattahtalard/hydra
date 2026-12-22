@@ -229,6 +229,7 @@ impl Render for ErrorFallback {
             .child(
                 div()
                     .text_size(px(24.))
+                    .font_family(crate::marelle::title_font())
                     .font_weight(FontWeight::BOLD)
                     .text_color(hex(theme::MUTED))
                     .child(tr("app.error_boundary_title")),

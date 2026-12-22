@@ -212,7 +212,7 @@ impl Info {
         div()
             .w(px(WIDTH))
             .min_h(px(HEIGHT))
-            .bg(rgba(0x101010f2))
+            .bg(rgba(0x1b1120f2))
             .border_1()
             .border_color(rgba(0xffffff24))
             .rounded(px(5.0))
@@ -231,7 +231,7 @@ impl Info {
                             .text_size(px(14.0))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(rgb(0xf0f0f0))
-                            .child("Hydra Overlay Debug"),
+                            .child("Marelle Overlay Debug"),
                     )
                     .child(
                         div()

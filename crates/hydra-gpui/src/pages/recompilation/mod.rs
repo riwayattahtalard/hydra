@@ -1296,7 +1296,9 @@ impl RecompilationPage {
                                         crate::shell::reload_library(cx);
                                     }
                                     Err(err) => {
-                                        log::error!("Failed to remove recomp game from library: {err:?}");
+                                        log::error!(
+                                            "Failed to remove recomp game from library: {err:?}"
+                                        );
                                         toast::error(
                                             app::tr("game_details.failed_remove_from_library"),
                                             cx,
@@ -1956,6 +1958,7 @@ impl RecompilationPage {
                             .child(
                                 div()
                                     .text_size(px(28.))
+                                    .font_family(crate::marelle::title_font())
                                     .line_height(px(34.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(hex(theme::MUTED))
@@ -2101,6 +2104,7 @@ impl RecompilationPage {
                             .child(
                                 div()
                                     .text_size(px(20.))
+                                    .font_family(crate::marelle::title_font())
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(hex(theme::MUTED))
                                     .child(title),

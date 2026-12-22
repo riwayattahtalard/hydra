@@ -132,7 +132,7 @@ impl Accordion {
                     ),
             )
             .when(focus_visible, |d| {
-                d.child(super::outline(2., 2., theme::spacing(2.), theme::primary()))
+                d.child(super::outline(2., 2., theme::spacing(2.), theme::ring()))
             });
         // a FocusItem with `focus_id`; else a plain button (declared hidden so
         // the test script can press it by its text)

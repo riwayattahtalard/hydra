@@ -62,6 +62,7 @@ impl EmulatorsPage {
             .child(
                 div()
                     .text_size(px(30.))
+                    .font_family(crate::marelle::title_font())
                     .font_weight(FontWeight::BOLD)
                     .text_color(theme::text())
                     .child(if fr() { "Émulateurs" } else { "Emulators" }),

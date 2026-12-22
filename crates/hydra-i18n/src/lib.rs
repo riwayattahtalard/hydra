@@ -16,6 +16,8 @@ use icu_locale_core::Locale;
 use icu_plurals::{PluralCategory, PluralRules};
 
 pub mod big_picture;
+// Dev-OS fork: the app's own name
+pub mod brand;
 pub mod date;
 pub mod intl;
 pub mod names;
@@ -77,6 +79,10 @@ fn table(code: &str) -> Option<&'static Table> {
         // The `big_picture` namespace, for the languages Big Picture has a
         // locale file for
         big_picture::add_format_resources(code, &mut table.strings);
+        // Dev-OS fork: Marelle in place of Hydra
+        for (key, text) in &mut table.strings {
+            *text = brand::rename(key, std::mem::take(text));
+        }
         table
     }))
 }

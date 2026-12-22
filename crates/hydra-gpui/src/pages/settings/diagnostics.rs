@@ -26,7 +26,7 @@ fn summary() -> String {
         .map(|e| e.len())
         .unwrap_or(0);
     [
-        format!("Hydra Neo {} (Dev-OS)", env!("CARGO_PKG_VERSION")),
+        format!("Marelle {} (Dev-OS)", env!("CARGO_PKG_VERSION")),
         format!("OS: {} {}", std::env::consts::OS, std::env::consts::ARCH),
         format!(
             "Logs: {}",
@@ -100,8 +100,8 @@ impl SettingsPage {
                     "settings-run-as-admin",
                     admin,
                     t(
-                        "Run Hydra as administrator (overlay and FPS counter in games that run as admin; applies after a restart)",
-                        "Lancer Hydra en administrateur (overlay et compteur FPS dans les jeux lancés en admin ; après redémarrage)",
+                        "Run Marelle as administrator (overlay and FPS counter in games that run as admin; applies after a restart)",
+                        "Lancer Marelle en administrateur (overlay et compteur FPS dans les jeux lancés en admin ; après redémarrage)",
                     ),
                     false,
                 )

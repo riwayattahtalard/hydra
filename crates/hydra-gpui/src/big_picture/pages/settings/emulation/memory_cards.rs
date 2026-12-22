@@ -905,7 +905,7 @@ fn render_group(
                         )),
                 )
                 .when(collapse_visible, |d| {
-                    d.child(outline(1., 2., 4., theme::primary()))
+                    d.child(outline(1., 2., 4., theme::ring()))
                 }),
         );
 
@@ -965,7 +965,7 @@ fn render_group(
                     .child(octicon("upload", 13., color))
                     .child(line(12.).child(label))
                     .when(visible, |d| {
-                        d.child(outline_around_border(1., 2., 8., 1., theme::primary()))
+                        d.child(outline_around_border(1., 2., 8., 1., theme::ring()))
                     }),
             )
             .into_any_element()
@@ -976,7 +976,7 @@ fn render_group(
         .variant(Variant::Danger)
         .size(Size::Small)
         .icon_asset("trash-16", 16.)
-        .ring_color(theme::primary())
+        .ring_color(theme::ring())
         .navigation_overrides(overrides(
             item(if subscribed { &backup_id } else { &collapse }),
             FocusOverrideTarget::Block,
@@ -1149,7 +1149,7 @@ fn render_card(
                 .rounded(px(4.))
                 .when(pointer, |d| d.cursor_pointer())
                 .child(octicon("kebab-horizontal", 16., icon_color))
-                .when(visible, |d| d.child(outline(1., 2., 4., theme::primary()))),
+                .when(visible, |d| d.child(outline(1., 2., 4., theme::ring()))),
         );
 
     let context = s
@@ -1366,6 +1366,7 @@ fn render_scan_modal(scan: &Scan, motion: &ModalMotion, window: &mut Window) -> 
                     .child(
                         div()
                             .text_size(px(22.))
+                            .font_family(crate::marelle::title_font())
                             .line_height(px(22.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(bright())

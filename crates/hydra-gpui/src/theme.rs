@@ -4,8 +4,8 @@ use std::time::Instant;
 
 use gpui::{Hsla, Rgba};
 
-// Dev-OS fork: RecompLauncher's Figtree; Noto Sans covers the scripts it lacks
-pub const FONT: &str = "Figtree";
+// Dev-OS fork: Marelle's Onest (marelle.rs); Noto Sans covers the scripts it lacks
+pub const FONT: &str = "Onest";
 
 /// The window root's font: [`FONT`] with the fonts Chromium's system
 /// fallback finds for what Noto Sans lacks (math letters, symbols, historic
@@ -54,8 +54,9 @@ const FONT_FALLBACKS: &[&str] = &[
 /// A design token's color. The active custom theme's text color stands in
 /// for [`BODY`] (a theme's `body { color }` reaches what inherits it).
 pub fn hex(rgb: u32) -> Rgba {
-    // Dev-OS fork: the OLED theme swaps the navy grounds for true black
-    if let Some(oled) = crate::oled_theme::map(rgb) {
+    // Dev-OS fork: the OLED theme swaps the plum grounds for true black
+    let mapped = crate::marelle::map_rgb(rgb);
+    if let Some(oled) = crate::oled_theme::map(mapped) {
         return gpui::rgb(oled);
     }
     if rgb == BODY
@@ -63,7 +64,7 @@ pub fn hex(rgb: u32) -> Rgba {
     {
         return body;
     }
-    gpui::rgb(rgb)
+    gpui::rgb(mapped)
 }
 
 /// What the active custom theme replaces (custom_theme).
@@ -82,8 +83,15 @@ pub fn set_overrides(body: Option<Rgba>, font: Option<gpui::SharedString>) {
     OVERRIDES.with(|o| *o.borrow_mut() = Overrides { body, font });
 }
 
+/// Dev-OS fork: the custom theme's window font, which its titles take too.
+pub fn custom_font() -> Option<gpui::SharedString> {
+    OVERRIDES.with(|o| o.borrow().font.clone())
+}
+
 /// `rgba(r, g, b, a)` as CSS writes it.
 pub fn rgba8(r: u8, g: u8, b: u8, a: f32) -> Rgba {
+    // Dev-OS fork: upstream's greys and teals in Marelle's palette
+    let [r, g, b] = crate::marelle::map([r, g, b]);
     Rgba::new(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a)
 }
 
@@ -119,34 +127,33 @@ pub fn parts(c: Rgba) -> [f32; 4] {
     [c.red, c.green, c.blue, c.alpha]
 }
 
-// Dev-OS fork: RecompLauncher Ocean Slate-Navy & Teal frosted palette
-pub const BACKGROUND: u32 = 0x0b1119;
-pub const DARK_BACKGROUND: u32 = 0x080d14;
-pub const MUTED: u32 = 0xf1f5f9;
-pub const BODY: u32 = 0xdbe4ef;
-pub const TEXT_SELECTION: u32 = 0x14b8a655;
+// Dev-OS fork: Marelle's plum and citron (marelle.rs)
+pub const BACKGROUND: u32 = crate::marelle::GROUND;
+pub const DARK_BACKGROUND: u32 = crate::marelle::SINK;
+pub const MUTED: u32 = crate::marelle::INK;
+pub const BODY: u32 = 0xeadff0;
+pub const TEXT_SELECTION: u32 = 0xe8f15b55;
 pub const HIDDEN_CARET: u32 = 0x00000000;
-pub const SUBTLE: u32 = 0x8a99ad;
+pub const SUBTLE: u32 = crate::marelle::MUTE;
 pub const WARNING: u32 = 0xffc107;
-/// Emerald-teal primary accent (RecompLauncher palette).
-pub const BRAND_TEAL: u32 = 0x14b8a6;
-pub const ERROR: u32 = 0xe11d48;
-pub const DANGER: u32 = 0x801d1e;
-pub const SUCCESS: u32 = 0x10b981;
-/// Ocean cyan / coral secondary accent.
-pub const BRAND_BLUE: u32 = 0x0ea5e9;
-/// Dev-OS fork: translucent ocean-slate surfaces and teal accent.
-pub const SURFACE_CARD: u32 = 0x101722;
-pub const SURFACE_ELEVATED: u32 = 0x162030;
-pub const SURFACE_HOVER: u32 = 0x1d2a3d;
-pub const ACCENT_CYAN: u32 = 0x2dd4bf;
+/// The accent, citron (upstream's name for it).
+pub const BRAND_TEAL: u32 = crate::marelle::CITRON;
+pub const ERROR: u32 = crate::marelle::CORAL;
+pub const DANGER: u32 = 0x8f2340;
+pub const SUCCESS: u32 = 0x3fbf83;
+/// The second accent, lilac (upstream's name for it).
+pub const BRAND_BLUE: u32 = crate::marelle::LILAC;
+pub const SURFACE_CARD: u32 = crate::marelle::PANEL;
+pub const SURFACE_ELEVATED: u32 = crate::marelle::RAISED;
+pub const SURFACE_HOVER: u32 = crate::marelle::RAISED_HOVER;
+pub const ACCENT_CYAN: u32 = crate::marelle::CITRON;
 
-/// rgba(45, 212, 191, a): the teal-cyan border and glow.
+/// The accent's borders and glows, citron at `alpha`.
 pub fn cyan(alpha: f32) -> Rgba {
-    rgba8(45, 212, 191, alpha)
+    rgba8(232, 241, 91, alpha)
 }
 
-/// rgba(4, 9, 18, a): the navy shadows.
+/// The shadows.
 pub fn navy_shadow(alpha: f32) -> Rgba {
     rgba8(0, 0, 0, alpha)
 }

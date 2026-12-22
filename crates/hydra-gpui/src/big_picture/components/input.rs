@@ -237,7 +237,7 @@ impl Input<'_> {
         } else if error {
             theme::error()
         } else if focus_visible || field_focused {
-            white(0.6)
+            theme::ring()
         } else {
             theme::secondary_border()
         };

@@ -939,7 +939,7 @@ fn focus_button(
         .relative()
         .rounded(px(radius))
         .when(lit && !disabled, |d| d.bg(white(0.1)))
-        .when(focused, |d| d.child(outline(2., 2., radius, theme::text())))
+        .when(focused, |d| d.child(outline(2., 2., radius, theme::ring())))
         .when(disabled, |d| d.opacity(0.5));
     let body = crate::big_picture::components::fx::track_hover(
         body.id(SharedString::from(format!("{focus_id}-el"))),
@@ -1744,7 +1744,7 @@ fn composer(
                     .py(px(8.))
                     .border_1()
                     .border_color(if focused_nav {
-                        white(0.6)
+                        theme::ring()
                     } else {
                         theme::secondary_border()
                     })
@@ -1754,7 +1754,7 @@ fn composer(
                     .child(boxed_area_viewport(field, &text, &scroll, px(8.))),
             )
             .when(focus_visible, |d| {
-                d.child(outline(1., 2., 8., theme::primary()))
+                d.child(outline(1., 2., 8., theme::ring()))
             }),
         window,
     );

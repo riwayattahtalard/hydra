@@ -111,6 +111,7 @@ fn content(
     let fallback = div()
         .max_w_full()
         .text_size(px(56.))
+        .font_family(crate::marelle::title_font())
         .font_weight(FontWeight::BOLD)
         .line_height(px(56.))
         .text_color(theme::primary())

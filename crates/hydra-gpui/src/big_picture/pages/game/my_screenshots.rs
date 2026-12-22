@@ -417,7 +417,12 @@ pub fn local_tile(
         )
         // hovered / focused: 2px white, 3px (4px on a card) out
         .when(lit || hovered, |d| {
-            d.child(outline(2., offset, radius, white(1.)))
+            d.child(outline(
+                2.,
+                offset,
+                radius,
+                crate::big_picture::theme::ring(),
+            ))
         });
     let body = crate::big_picture::components::fx::track_hover(body, hover_key);
     // primary: `on_open` (the lightbox with the local slot); press.y: remove
@@ -1143,7 +1148,9 @@ fn thumbnail(
                 .children(label),
         )
         // hovered / focused: 2px white, 3px out
-        .when(lit || hovered, |d| d.child(outline(2., 3., 10., white(1.))));
+        .when(lit || hovered, |d| {
+            d.child(outline(2., 3., 10., crate::big_picture::theme::ring()))
+        });
     let body = crate::big_picture::components::fx::track_hover(body, hover_key);
     // opens the lightbox (the community fallback: its own lightbox on the
     // shown items)

@@ -381,9 +381,10 @@ pub fn recompilation_path_for_id(shop: &str, object_id: &str, title: &str) -> Op
             .iter()
             .find(|i| i.object_id == object_id)
             .or_else(|| {
-                catalog.items.iter().find(|i| {
-                    !obj_slug.is_empty() && sanitize_slug(&i.slug) == obj_slug
-                })
+                catalog
+                    .items
+                    .iter()
+                    .find(|i| !obj_slug.is_empty() && sanitize_slug(&i.slug) == obj_slug)
             })
             .or_else(|| {
                 catalog.items.iter().find(|i| {

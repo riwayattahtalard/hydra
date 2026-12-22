@@ -43,7 +43,7 @@ pub(super) fn profile_button(
         .items_center()
         .justify_center()
         .gap(px(8.))
-        .rounded_full() // Dev-OS fork: RecompLauncher pill
+        .rounded(px(12.)) // Dev-OS fork: Marelle's corners
         .border_1()
         .text_size(px(theme::BUTTON_SIZE))
         .text_color(hex(theme::MUTED))
@@ -84,9 +84,13 @@ pub(super) fn profile_button(
                 linear_color_stop(hex(0x0a86d9), 1.),
             ))
             .shadow(vec![
-                BoxShadow::new(px(0.), px(0.), theme::rgba8(0x1d, 0xeb, 0xe1, 0.17))
-                    .blur_radius(px(14.))
-                    .inset(),
+                BoxShadow::new(
+                    px(0.),
+                    px(0.),
+                    theme::with_alpha(hex(crate::marelle::LILAC), 0.17),
+                )
+                .blur_radius(px(14.))
+                .inset(),
             ])
             .when(enabled, |d| {
                 d.hover(|s| {
@@ -346,6 +350,7 @@ impl ProfilePage {
                             .whitespace_nowrap()
                             .text_ellipsis()
                             .text_size(px(21.))
+                            .font_family(crate::marelle::title_font())
                             .font_weight(FontWeight::BOLD)
                             .text_color(hex(theme::MUTED))
                             // h2.profile-hero__display-name
@@ -694,8 +699,8 @@ impl ProfilePage {
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            // Dev-OS fork (4.x): navy glass, cyan on hover
-                            .rounded_full()
+                            // Dev-OS fork: plum glass, citron on hover
+                            .rounded(px(12.))
                             .border_1()
                             .border_color(theme::border())
                             .bg(theme::rgba8(13, 14, 16, 0.72))

@@ -433,7 +433,9 @@ fn modal_frame_inner(
                                     .overflow_hidden()
                                     .line_clamp(MODAL_TITLE_LINES)
                                     .text_ellipsis()
-                                    .text_size(px(if setup_title { 16. } else { 16.38 }))
+                                    // Dev-OS fork: Marelle's titles
+                                    .text_size(px(20.))
+                                    .font_family(crate::marelle::title_font())
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(hex(if setup_title {
                                         theme::MUTED
@@ -550,12 +552,12 @@ fn modal_frame_inner(
         .when_some(fixed_height, |d, h| d.h(px(h)))
         .flex()
         .flex_col()
-        .rounded(px(4.))
+        .rounded(px(18.))
         .border_1()
         .border_color(theme::border())
         .bg(hex(theme::BACKGROUND))
         .text_color(hex(theme::BODY))
-        .map(|d| crate::custom_theme::apply::surface(d, crate::custom_theme::slot::MODAL, 4.))
+        .map(|d| crate::custom_theme::apply::surface(d, crate::custom_theme::slot::MODAL, 18.))
         .overflow_hidden()
         .map(|d| {
             if let Some(w) = fixed_width {

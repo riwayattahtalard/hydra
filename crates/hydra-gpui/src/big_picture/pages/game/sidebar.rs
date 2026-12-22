@@ -93,12 +93,14 @@ fn section(id: &'static str, order: f64, el: gpui::Stateful<gpui::Div>) -> AnyEl
                 .bg(rgba8(14, 21, 31, 0.88))
                 .border_1()
                 .border_color(if focus_visible {
-                    theme::primary()
+                    theme::ring()
                 } else {
                     white(0.12)
                 })
                 .overflow_hidden()
-                .when(focus_visible, |d| d.child(outline(2., 4., 18., white(1.)))),
+                .when(focus_visible, |d| {
+                    d.child(outline(2., 4., 18., crate::big_picture::theme::ring()))
+                }),
         )
         .into_any_element()
 }
@@ -731,7 +733,9 @@ fn achievements(
                                 ),
                         ),
                 )
-                .when(focus_visible, |d| d.child(outline(2., 4., 12., white(1.)))),
+                .when(focus_visible, |d| {
+                    d.child(outline(2., 4., 12., crate::big_picture::theme::ring()))
+                }),
         )
         .into_any_element()
 }

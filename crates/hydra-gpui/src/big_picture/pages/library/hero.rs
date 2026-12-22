@@ -378,8 +378,8 @@ pub fn blend_canvas(image: &image::RgbaImage, width: f32, height: f32) -> image:
                 let bottom = c[i] + (d[i] - c[i]) * fx;
                 p[i] = (top + (bottom - top) * fy) * mask;
             }
-            // source-over the Ocean Slate-Navy background (#0b1119) at `fade`
-            const BG: [f32; 3] = [11. / 255., 17. / 255., 25. / 255.];
+            // source-over the background (Marelle's plum, #1b1120) at `fade`
+            const BG: [f32; 3] = [27. / 255., 17. / 255., 32. / 255.];
             for (i, value) in p.iter_mut().enumerate() {
                 let src = if i == 3 { fade } else { BG[i] * fade };
                 *value = src + *value * (1. - fade);
@@ -486,6 +486,7 @@ fn content(
                 div()
                     .max_w_full()
                     .text_size(px(48.))
+                    .font_family(crate::marelle::title_font())
                     .font_weight(FontWeight::BOLD)
                     .line_height(px(48.))
                     .text_color(theme::primary())
@@ -641,6 +642,7 @@ fn content(
                     .bg(theme::surface())
                     .text_color(theme::text())
                     .text_size(px(28.))
+                    .font_family(crate::marelle::title_font())
                     .font_weight(FontWeight::BOLD)
                     .line_height(px(28.))
                     .map(|d| {

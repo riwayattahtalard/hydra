@@ -539,6 +539,7 @@ impl SettingsPage {
                                 div()
                                     .mt(px(-6.))
                                     .text_size(px(32.))
+                                    .font_family(crate::marelle::title_font())
                                     .line_height(px(43.))
                                     .font_weight(FontWeight::BOLD)
                                     // __stat-number: letter-spacing -0.72px
@@ -641,6 +642,7 @@ impl SettingsPage {
                     .child(
                         div()
                             .text_size(px(20.))
+                            .font_family(crate::marelle::title_font())
                             .font_weight(FontWeight::BOLD)
                             // __title: letter-spacing -0.22px
                             .letter_spacing(px(-0.22))
@@ -834,6 +836,7 @@ impl SettingsPage {
                     .child(
                         div()
                             .text_size(px(28.))
+                            .font_family(crate::marelle::title_font())
                             .font_weight(FontWeight::BOLD)
                             .text_color(hex(theme::MUTED))
                             .child(t("emulation")),

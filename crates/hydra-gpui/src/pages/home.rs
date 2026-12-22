@@ -25,6 +25,10 @@ use crate::pages::home_data;
 use crate::theme::{self, Tween, black, ease, hex};
 use crate::{gifs, shell, ui_thread};
 
+// Dev-OS fork: Marelle's home
+#[path = "home_marelle.rs"]
+pub mod marelle_view;
+
 /// `GET /catalogue/featured?language=` (public): Big Picture's hero, with a
 /// fixed "en". The main window shows the Recap banner in its place.
 pub fn fetch_featured(api: &HydraApi, language: &str) -> Result<Value, ApiError> {
@@ -169,7 +173,10 @@ impl HomePage {
             started: Instant::now(),
             retired: Vec::new(),
         };
-        page.load_banner(window, cx);
+        // Dev-OS fork: Marelle's home has no banner
+        if !crate::sidebar::rail::on() {
+            page.load_banner(window, cx);
+        }
         page.load_catalogue("hot", window, cx);
         if !page.random_ready {
             Self::load_random(cx);
@@ -184,7 +191,12 @@ impl HomePage {
             .drain(..)
             .chain(self.poster.take())
             .chain(self.frame.take())
-            .chain(self.cards.iter_mut().filter_map(|c| c.cover.take()));
+            .chain(
+                self.cards
+                    .iter_mut()
+                    .flat_map(|c| [c.cover.take(), c.portrait.take()])
+                    .flatten(),
+            );
         for image in images {
             let _ = window.drop_image(image);
         }
@@ -246,6 +258,7 @@ impl HomePage {
         self.started = Instant::now();
         let request = self.request;
         let (api, db) = (app::api(), app::db());
+        let marelle = crate::sidebar::rail::on();
         let weak = cx.entity().downgrade();
         let card_px = (f32::from(window.viewport_size().width) / 2.0 * app::scale()).ceil() as u32;
         ui_thread::spawn(
@@ -253,7 +266,9 @@ impl HomePage {
             move || {
                 // the download sources by createdAt, newest first.
                 let sources = crate::pages::catalogue::data::download_sources(&db);
-                match fetch_catalogue(&api, category, 12, &sources) {
+                // Dev-OS fork: Marelle shows more, smaller covers
+                let take = if marelle { marelle_view::TAKE } else { 12 };
+                match fetch_catalogue(&api, category, take, &sources) {
                     Ok(Value::Array(items)) => items,
                     Ok(other) => {
                         log::warn!(target: "renderer", "Expected an array from /catalogue/{category}, received {other}");
@@ -273,11 +288,16 @@ impl HomePage {
                     let old: Vec<_> = page
                         .cards
                         .iter_mut()
-                        .filter_map(|c| c.cover.take())
+                        .flat_map(|c| [c.cover.take(), c.portrait.take()])
+                        .flatten()
                         .collect();
                     page.retired.extend(old);
                     page.cards = items.iter().map(CatalogueCard::from_json).collect();
                     page.loading = false;
+                    // Dev-OS fork: the 3:4 covers, over the wide art
+                    if marelle {
+                        page.load_portraits(request, cx);
+                    }
                     // loading="lazy": all twelve cards are near the viewport.
                     for (index, card) in page.cards.iter().enumerate() {
                         let Some(url) = card.cover_url.clone() else {
@@ -301,6 +321,29 @@ impl HomePage {
                 });
             },
         );
+    }
+
+    /// Dev-OS fork: the cards' portrait covers.
+    fn load_portraits(&mut self, request: u64, cx: &mut Context<Self>) {
+        let device_w = (220. * app::scale()).ceil() as u32;
+        for (index, card) in self.cards.iter().enumerate() {
+            let Some(url) = card.portrait_url.clone() else {
+                continue;
+            };
+            let weak = cx.entity().downgrade();
+            crate::images::load_max_width(url, device_w, move |image, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    if page.request == request
+                        && let Some(card) = page.cards.get_mut(index)
+                    {
+                        card.portrait = Some(image);
+                        cx.notify();
+                    } else {
+                        page.retired.push(image);
+                    }
+                });
+            });
+        }
     }
 
     /// A card's hover loads its game's stats, once per card.
@@ -641,6 +684,7 @@ impl HomePage {
                 // h2.home__title
                 div()
                     .text_size(px(21.))
+                    .font_family(crate::marelle::title_font())
                     .font_weight(FontWeight::BOLD)
                     .text_color(hex(theme::BODY))
                     .map(|d| {
@@ -824,6 +868,14 @@ impl Render for HomePage {
         for image in self.retired.drain(..) {
             let _ = window.drop_image(image);
         }
+        // Dev-OS fork
+        if crate::sidebar::rail::on() {
+            return self.marelle_view(now, window, cx);
+        }
+        // a custom theme came on: it has no recomps' chip
+        if self.category == marelle_view::RECOMPS {
+            self.load_catalogue("hot", window, cx);
+        }
         let viewport = window.viewport_size();
         let tall = f32::from(viewport.height) >= 800.0;
         // page-min-width queries the app container (scroll area + 9px gutter,
@@ -946,6 +998,7 @@ impl Render for HomePage {
                     "theme-anim-home",
                 )
             })
+            .into_any_element()
     }
 }
 

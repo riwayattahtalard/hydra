@@ -1358,13 +1358,13 @@ impl DownloadsPage {
         enabled: bool,
     ) -> gpui::Stateful<gpui::Div> {
         let fg = if primary {
-            hex(0x000000)
+            hex(crate::marelle::ON_ACCENT)
         } else {
             hex(theme::MUTED)
         };
         div()
             .id(id)
-            .h(px(34.))
+            .h(px(38.))
             .px(px(8.))
             .when(label.is_some(), |d| d.min_w(px(120.)))
             .when(label.is_none(), |d| d.w(px(34.)))
@@ -1372,19 +1372,23 @@ impl DownloadsPage {
             .items_center()
             .justify_center()
             .gap(px(8.))
-            .rounded_full() // Dev-OS fork: RecompLauncher pill
-            .border_1()
-            .border_color(if primary { white(0.0) } else { theme::border() })
+            .rounded(px(11.)) // Dev-OS fork: Marelle's cell
             .bg(if primary {
-                hex(theme::MUTED)
+                hex(crate::marelle::CITRON)
             } else {
-                white(0.0)
+                hex(crate::marelle::RAISED)
             })
             .transitions(|t| t.bg(millis(200).with_easing(ease)))
             .when(enabled, |d| {
-                d.hover(move |s| s.bg(if primary { hex(0xdadbe1) } else { white(0.1) }))
-                    .active(|s| s.opacity(theme::ACTIVE_OPACITY))
-                    .cursor_pointer()
+                d.hover(move |s| {
+                    s.bg(hex(if primary {
+                        crate::marelle::CITRON_LIGHT
+                    } else {
+                        crate::marelle::RAISED_HOVER
+                    }))
+                })
+                .active(|s| s.opacity(theme::ACTIVE_OPACITY))
+                .cursor_pointer()
             })
             .when(enabled, focus::keyboard_button)
             .when(!enabled, |d| d.opacity(theme::DISABLED_OPACITY))
@@ -1907,6 +1911,7 @@ impl DownloadsPage {
                         // .download-group__header-title-group > h2
                         div()
                             .text_size(px(20.))
+                            .font_family(crate::marelle::title_font())
                             .font_weight(FontWeight::BOLD)
                             .text_color(white(0.95))
                             .map(|d| {
@@ -2257,6 +2262,7 @@ impl Render for DownloadsPage {
                 .child(
                     div()
                         .text_size(px(21.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::BOLD)
                         .child(tr("downloads.no_downloads_title")),
                 )

@@ -97,7 +97,7 @@ pub fn header_return() -> FocusOverrideTarget {
     FocusOverrideTarget::Region {
         region_id: nav_ids::BIG_PICTURE_HEADER_REGION_ID.into(),
         entry_direction: Some(FocusDirection::Down),
-        initial_focus_id: None,
+        initial_focus_id: crate::big_picture::layout::header::entry_focus_id(),
         prefer_remembered_focus: None,
     }
 }

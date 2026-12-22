@@ -1014,6 +1014,7 @@ impl LibraryPage {
                         div()
                             .text_color(white(1.))
                             .text_size(px(22.))
+                            .font_family(crate::marelle::title_font())
                             .font_weight(FontWeight::BOLD)
                             .line_height(px(22. * 1.05))
                             .line_clamp(2)
@@ -1273,7 +1274,7 @@ impl LibraryPage {
                     focus_visible,
                     (2., 3., theme::spacing(2.), 0.),
                     theme::text(),
-                    theme::primary(),
+                    theme::ring(),
                     200,
                 ))
                 .on_mouse_down(gpui::MouseButton::Right, on_right_click);

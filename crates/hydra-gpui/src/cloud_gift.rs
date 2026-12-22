@@ -883,7 +883,7 @@ fn bp_sender(
                 .items_center()
                 .gap(px(8.))
                 .rounded(px(8.))
-                .when(active, |d| d.bg(gpui::rgba(0x1debe114)))
+                .when(active, |d| d.bg(gpui::rgba(0xe8f15b14)))
                 .cursor_pointer()
                 .on_hover(cx.listener(|o, hovered: &bool, _, cx| {
                     o.buyer_hover = *hovered;
@@ -909,7 +909,7 @@ fn bp_sender(
                 1.,
                 2.,
                 8.,
-                gpui::rgba(0x1debe18c),
+                gpui::rgba(0xe8f15b8c),
             ))
         })
         .into_any_element()
@@ -918,7 +918,7 @@ fn bp_sender(
 /// `__accept.button`: 40px, 10px 16px padding, white 13px semibold on
 /// linear-gradient(91deg, #0cf1ca, #1dcceb) under a 20% black layer, a 1px
 /// white .1 border, radius 8px; focus-visible brightness(1.12), a 1px
-/// #1debe1 outline 3px out and a 16px glow; disabled at half opacity.
+/// citron outline 3px out and a 16px glow; disabled at half opacity.
 /// While accepting (`loading`): Big Picture's `Button` spinner on the left
 /// (20px, a turn a second), its 1px rule at 20% 16px to its right, 32px
 /// before the label.
@@ -946,7 +946,7 @@ fn bp_accept_button(disabled: bool, loading: bool, focused: bool) -> AnyElement 
         ))
         .when(focused, |d| {
             d.shadow(vec![
-                BoxShadow::new(px(0.), px(0.), gpui::rgba(0x1debe14d)).blur_radius(px(16.)),
+                BoxShadow::new(px(0.), px(0.), gpui::rgba(0xe8f15b4d)).blur_radius(px(16.)),
             ])
         })
         .text_size(px(13.))
@@ -1009,7 +1009,7 @@ fn bp_accept_button(disabled: bool, loading: bool, focused: bool) -> AnyElement 
                 1.,
                 3.,
                 8.,
-                gpui::rgba(0x1debe1ff),
+                gpui::rgba(0xe8f15bff),
             ))
         })
         .into_any_element()
@@ -1144,7 +1144,7 @@ impl Render for CloudGiftOverlay {
                 .rounded(px(8.))
                 // Big Picture's [data-focus-visible]: a teal tint
                 .bg(if focused {
-                    gpui::rgba(0x1debe10f)
+                    gpui::rgba(0xe8f15b0f)
                 } else {
                     white(0.04)
                 })
@@ -1191,7 +1191,7 @@ impl Render for CloudGiftOverlay {
                     1.,
                     2.,
                     8.,
-                    gpui::rgba(0x1debe18c),
+                    gpui::rgba(0xe8f15b8c),
                 ))
             })
         });
@@ -1311,7 +1311,7 @@ impl Render for CloudGiftOverlay {
                     .child(teal_stretch(0.56, 0x0cf1caff, 0x1dccebff))
                     .child(teal_stretch(0.22, 0x1dccebff, 0x1dcceb26))
                     .shadow(vec![
-                        BoxShadow::new(px(0.), px(0.), gpui::rgba(0x0cf1caa6)).blur_radius(px(6.)),
+                        BoxShadow::new(px(0.), px(0.), gpui::rgba(0xe8f15ba6)).blur_radius(px(6.)),
                     ]),
             );
         stage = stage.child(panel);

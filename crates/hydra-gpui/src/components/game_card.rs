@@ -18,7 +18,7 @@ use crate::assets::icon;
 use crate::components::badge::frosted_badge;
 use crate::frost::Backdrop;
 use crate::geom::{cover_fit, image_aspect, radii, scaled};
-use crate::theme::{self, Tween, black, ease, hex};
+use crate::theme::{self, Tween, ease, hex};
 
 pub struct CardStats {
     pub downloads: SharedString,
@@ -35,6 +35,9 @@ pub struct CatalogueCard {
     pub sources: Vec<SharedString>,
     pub more_sources: Option<SharedString>,
     pub cover: Option<Arc<RenderImage>>,
+    /// Dev-OS fork: the 3:4 cover Marelle's home shows.
+    pub portrait_url: Option<String>,
+    pub portrait: Option<Arc<RenderImage>>,
     pub stats: Option<CardStats>,
     pub stats_requested: bool,
     pub hover: Tween,
@@ -72,6 +75,10 @@ impl CatalogueCard {
                 .into()
             }),
             cover: None,
+            portrait_url: Some(s("coverImageUrl"))
+                .filter(|u| !u.is_empty())
+                .or_else(|| crate::marelle::steam_cover(&s("shop"), &s("objectId"))),
+            portrait: None,
             stats: None,
             stats_requested: false,
             hover: Tween::new(0.0, 200.0, ease),

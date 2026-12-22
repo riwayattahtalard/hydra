@@ -91,7 +91,7 @@ impl SourceAnchor {
                     .inset(),
             );
         } else if focus_visible {
-            shadows.push(BoxShadow::new(px(0.), px(0.), theme::primary()).spread_radius(px(1.)));
+            shadows.push(BoxShadow::new(px(0.), px(0.), theme::ring()).spread_radius(px(1.)));
         }
         shadows.push(drop);
         let bg = if self.selected {

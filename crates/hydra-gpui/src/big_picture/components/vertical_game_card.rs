@@ -150,38 +150,35 @@ impl VerticalGameCard {
             .unwrap_or(0.);
         let completed = has_progress && value >= 1.;
 
-        let cover_media: Option<AnyElement> = match self.cover {
-            Cover::Image(image) => Some(
-                img(ImageSource::Render(image))
-                    .absolute()
-                    .inset_0()
-                    .size_full()
-                    .rounded(px(14.))
-                    .object_fit(ObjectFit::Fill)
-                    .into_any_element(),
-            ),
-            Cover::Media(el) => Some(el),
-            Cover::Loading => None,
-            Cover::Placeholder => Some(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .rounded(px(14.))
-                    .bg(theme::secondary())
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .rounded(px(14.))
-                            .bg(gpui::linear_gradient(
+        let cover_media: Option<AnyElement> =
+            match self.cover {
+                Cover::Image(image) => Some(
+                    img(ImageSource::Render(image))
+                        .absolute()
+                        .inset_0()
+                        .size_full()
+                        .rounded(px(14.))
+                        .object_fit(ObjectFit::Fill)
+                        .into_any_element(),
+                ),
+                Cover::Media(el) => Some(el),
+                Cover::Loading => None,
+                Cover::Placeholder => Some(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(14.))
+                        .bg(theme::secondary())
+                        .child(div().absolute().inset_0().rounded(px(14.)).bg(
+                            gpui::linear_gradient(
                                 180.,
                                 gpui::linear_color_stop(white(0.08), 0.),
                                 gpui::linear_color_stop(white(0.02), 1.),
-                            )),
-                    )
-                    .into_any_element(),
-            ),
-        };
+                            ),
+                        ))
+                        .into_any_element(),
+                ),
+            };
 
         // the sheen: 172% tall, translateY(-36%) -> (-20%), opacity .5 -> 1
         let sheen_h = cover_h * 1.72;
@@ -413,7 +410,7 @@ impl VerticalGameCard {
                 self.focus_visible,
                 (2., 3., theme::spacing(2.), 0.),
                 theme::text(),
-                theme::primary(),
+                theme::ring(),
                 200,
             ))
             .into_any_element()

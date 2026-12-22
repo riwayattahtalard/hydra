@@ -192,7 +192,7 @@ fn open_with(startup: bool, cx: &mut App) {
         .window_bounds(Some(window_bounds))
         // frameless
         .titlebar(Some(TitlebarOptions {
-            title: Some("Hydra Big Picture".into()),
+            title: Some("Marelle Big Picture".into()),
             appears_transparent: true,
             traffic_light_position: None,
         }))

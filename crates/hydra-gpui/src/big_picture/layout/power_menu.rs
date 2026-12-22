@@ -448,7 +448,7 @@ fn power_option(
                 .child(icon("caret-right", 16., theme::text())),
         )
         .when(focus_visible, |d| {
-            d.child(outline_around_border(1., 2., 12., 1., theme::primary()))
+            d.child(outline_around_border(1., 2., 12., 1., theme::ring()))
         });
     FocusItem::new(id)
         .label(exact(label).to_string())

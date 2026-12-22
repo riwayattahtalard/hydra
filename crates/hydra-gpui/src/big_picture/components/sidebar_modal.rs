@@ -580,7 +580,7 @@ impl SidebarModal {
                                     .font_weight(FontWeight::BOLD)
                                     .line_height(px(16. * 1.2))
                                     .when_some(self.title_shadow, |d, shadow| d.text_shadow(shadow))
-                                    .child(self.title.clone()),
+                                    .child(crate::big_picture::components::exact(&self.title)),
                             ),
                     )
                     .child(div().flex_none().h(px(1.)).mx(px(24.)).bg(white(0.14)))

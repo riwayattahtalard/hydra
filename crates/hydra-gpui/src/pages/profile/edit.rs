@@ -515,14 +515,14 @@ impl ProfilePage {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(8.))
-                        .bg(hex(theme::MUTED))
+                        .rounded(px(12.)) // Dev-OS fork: the primary button
+                        .bg(hex(crate::marelle::CITRON))
                         .text_size(px(theme::BUTTON_SIZE))
-                        .text_color(hex(0x000000))
+                        .text_color(hex(crate::marelle::ON_ACCENT))
                         .transitions(|t| t.bg(millis(200).with_easing(ease)))
                         .when(!saving, |d| {
                             d.cursor_pointer()
-                                .hover(|s| s.bg(hex(0xdadbe1)))
+                                .hover(|s| s.bg(hex(crate::marelle::CITRON_LIGHT)))
                                 .on_click(cx.listener(|page, _, _, cx| page.save_profile(cx)))
                         })
                         .when(saving, |d| d.opacity(theme::DISABLED_OPACITY))

@@ -128,6 +128,9 @@ pub struct Tabs {
     /// (a page's look: the screenshots modal's header tabs). Default look
     /// only.
     pub fill: bool,
+    /// Dev-OS fork: LT / RT step the tabs instead of LB / RB, on a page
+    /// where the bumpers change section.
+    pub triggers: bool,
 }
 
 #[derive(Default)]
@@ -175,7 +178,14 @@ impl Tabs {
             manage_focus_region: true,
             content_width: false,
             fill: false,
+            triggers: false,
         }
+    }
+
+    /// See [`Tabs::triggers`].
+    pub fn triggers(mut self, triggers: bool) -> Self {
+        self.triggers = triggers;
+        self
     }
 
     pub fn variant(mut self, variant: Variant) -> Self {
@@ -290,11 +300,15 @@ impl Tabs {
                         .parent_region_id
                         .as_deref()
                         .is_some_and(nav::focus_within_region));
+            // the on-screen keyboard has its own use for the triggers
+            let can_handle = can_handle && (!self.triggers || nav::page_layer_active());
+            let (previous, next) = if self.triggers {
+                (PadButton::LeftTrigger, PadButton::RightTrigger)
+            } else {
+                (PadButton::LeftBumper, PadButton::RightBumper)
+            };
             if can_handle {
-                for (button, step) in [
-                    (PadButton::LeftBumper, -1isize),
-                    (PadButton::RightBumper, 1),
-                ] {
+                for (button, step) in [(previous, -1isize), (next, 1)] {
                     let Some(current) = selected else { break };
                     let mut next = current as isize + step;
                     while next >= 0
@@ -395,7 +409,9 @@ impl Tabs {
                     .flex_wrap()
                     .items_center()
                     .justify_center()
-                    .gap_x(px(theme::spacing(5.)))
+                    // Dev-OS fork: closer (20px), so the French tabs and the
+                    // bumpers hold on one line
+                    .gap_x(px(theme::spacing(3.)))
                     .gap_y(px(theme::spacing(2.))),
                 Variant::Segmented => d
                     .when(!content_width, |d| d.w_full().justify_between())
@@ -630,7 +646,7 @@ impl Tabs {
                     .when(item.disabled, |d| d.opacity(0.4))
                     .when(focus_visible, |d| {
                         d.shadow(vec![
-                            BoxShadow::new(px(0.), px(0.), theme::primary())
+                            BoxShadow::new(px(0.), px(0.), theme::ring())
                                 .spread_radius(px(1.))
                                 .inset(),
                         ])
@@ -675,7 +691,8 @@ impl Tabs {
                     .justify_center()
                     .pb(px(theme::spacing(2.)))
                     .text_size(px(16.))
-                    .line_height(px(16.))
+                    // Dev-OS fork: 16px cut the accents of capitals
+                    .line_height(px(22.))
                     .whitespace_nowrap()
                     .font_weight(if active {
                         FontWeight::BOLD
@@ -708,9 +725,10 @@ impl Tabs {
                     )
             }
         };
-        let el = el.when((pointer || self.variant == Variant::Settings) && !item.disabled, |d| {
-            d.cursor_pointer()
-        });
+        let el = el.when(
+            (pointer || self.variant == Variant::Settings) && !item.disabled,
+            |d| d.cursor_pointer(),
+        );
         if !self.items_focusable || self.variant == Variant::Settings {
             crate::big_picture::dev::plain_button(&item.label, &select);
             // Variant::Settings tabs are non-focusable and must always accept

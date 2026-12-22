@@ -1490,7 +1490,7 @@ impl FriendsWindow {
                 .group(group.clone())
                 .size(px(28.))
                 .map(focus::keyboard_button)
-                .rounded_full()
+                .rounded(px(8.)) // Dev-OS fork
                 .flex()
                 .items_center()
                 .justify_center()
@@ -2037,7 +2037,7 @@ impl Render for FriendsWindow {
             .bg(hex(theme::DARK_BACKGROUND))
             .transitions(|t| t.border_color(millis(200).with_easing(ease)))
             .hover(|s| s.border_color(white(0.5)))
-            .focus(|s| s.border_color(hex(0xdadbe1)))
+            .focus(|s| s.border_color(hex(crate::marelle::CITRON_LIGHT)))
             .px(px(13.))
             .flex()
             .items_center()
@@ -2059,7 +2059,7 @@ impl Render for FriendsWindow {
                     })
                     // the placeholder at 0.6
                     .placeholder_color(theme::with_alpha(hex(theme::BODY), 0.6))
-                    .caret_color(theme::hsla(hex(0xdadbe1)))
+                    .caret_color(theme::hsla(hex(crate::marelle::CITRON_LIGHT)))
                     .caret_w(px(1.))
                     .flex_1()
                     .text_size(px(theme::BODY_SIZE))
@@ -2121,9 +2121,11 @@ impl Render for FriendsWindow {
                     .absolute()
                     .inset_0()
                     .rounded(px(8.))
-                    .bg(hex(theme::MUTED))
+                    .bg(hex(crate::marelle::CITRON)) // Dev-OS fork
                     .transitions(|t| t.bg(millis(200).with_easing(ease)))
-                    .group_hover("friends-add-toggle", |s| s.bg(hex(0xdadbe1)))
+                    .group_hover("friends-add-toggle", |s| {
+                        s.bg(hex(crate::marelle::CITRON_LIGHT))
+                    })
                     .opacity(1.0 - toggle)
                     .flex()
                     .items_center()

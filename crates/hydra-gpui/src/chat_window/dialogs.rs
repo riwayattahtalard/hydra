@@ -870,7 +870,7 @@ impl ChatWindow {
                             .border_color(theme::border())
                             .transitions(|t| t.border_color(millis(200).with_easing(ease)))
                             .hover(|s| s.border_color(white(0.5)))
-                            .focus(|s| s.border_color(hex(0xdadbe1)))
+                            .focus(|s| s.border_color(hex(crate::marelle::CITRON_LIGHT)))
                             .when(sending, |d| d.opacity(theme::DISABLED_OPACITY))
                             .child(
                                 area_viewport(
@@ -878,7 +878,7 @@ impl ChatWindow {
                                         .state(details.downgrade())
                                         .placeholder(tr("chat_window.report_details_placeholder"))
                                         .placeholder_color(theme::hsla(hex(theme::SUBTLE)))
-                                        .caret_color(theme::hsla(hex(0xdadbe1)))
+                                        .caret_color(theme::hsla(hex(crate::marelle::CITRON_LIGHT)))
                                         .caret_w(px(1.))
                                         .size_full()
                                         .text_size(px(theme::HINT_SIZE))
@@ -1130,7 +1130,7 @@ impl ChatWindow {
                                                 .flex_none()
                                                 .px(px(8.))
                                                 .py(px(2.))
-                                                .rounded_full()
+                                                .rounded(px(6.)) // Dev-OS fork
                                                 .bg(theme::rgba8(255, 193, 7, 0.12))
                                                 .text_size(px(theme::TINY_SIZE))
                                                 .font_weight(FontWeight::BOLD)

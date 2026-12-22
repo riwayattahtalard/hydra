@@ -196,6 +196,7 @@ pub fn render(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
             "rotate(1.5deg) text",
             div()
                 .text_size(px(64.))
+                .font_family(crate::marelle::title_font())
                 .font_weight(FontWeight::BOLD)
                 .text_color(hex(0xffffff))
                 .transform(ElementTransform::rotate_degrees(1.5))

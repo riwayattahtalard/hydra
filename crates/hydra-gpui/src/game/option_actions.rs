@@ -912,7 +912,11 @@ impl GamePage {
 
 /// Dev-OS fork: resolves an installed RecompLauncher catalog port's slug for a
 /// library entry (`launchbox` + `ext_<slug>`).
-pub(crate) fn installed_recomp_slug(db: &hydra_db::Db, shop: &str, object_id: &str) -> Option<String> {
+pub(crate) fn installed_recomp_slug(
+    db: &hydra_db::Db,
+    shop: &str,
+    object_id: &str,
+) -> Option<String> {
     if shop != "launchbox" || !hydra_recomp::is_catalog_object_id(object_id) {
         return None;
     }

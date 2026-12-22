@@ -454,6 +454,7 @@ impl GamePage {
                             // the title: 700 36px/44px, two lines at most
                             div()
                                 .text_size(px(36.))
+                                .font_family(crate::marelle::title_font())
                                 .line_height(px(44.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(hex(theme::MUTED))

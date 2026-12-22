@@ -865,6 +865,8 @@ pub struct Premul(pub [f32; 4]);
 
 impl Premul {
     pub fn rgba(r: u8, g: u8, b: u8, a: f32) -> Self {
+        // Dev-OS fork: in Marelle's palette, as theme::rgba8
+        let [r, g, b] = crate::marelle::map([r, g, b]);
         Premul([
             r as f32 / 255. * a,
             g as f32 / 255. * a,

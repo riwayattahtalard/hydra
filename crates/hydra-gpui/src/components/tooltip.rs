@@ -338,7 +338,7 @@ impl Render for Tooltips {
                     .max_w(px(widest))
                     .px(px(16.))
                     .py(px(8.))
-                    .rounded(px(3.))
+                    .rounded(px(8.))
                     .bg(hex(0x222222))
                     .text_size(px(12.6))
                     .text_color(hex(0xffffff))
@@ -348,7 +348,7 @@ impl Render for Tooltips {
                         let slot = crate::custom_theme::slot::TOOLTIP;
                         crate::custom_theme::apply::boxed(
                             crate::custom_theme::apply::text(
-                                crate::custom_theme::apply::surface(d, slot, 3.),
+                                crate::custom_theme::apply::surface(d, slot, 8.),
                                 slot,
                             ),
                             slot,
@@ -432,7 +432,7 @@ impl Tooltips {
                     .px(px(8.))
                     .flex()
                     .items_center()
-                    .rounded(px(4.))
+                    .rounded(px(10.))
                     .border_1()
                     .border_color(theme::white(0.15))
                     .bg(hex(theme::DARK_BACKGROUND))

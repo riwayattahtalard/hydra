@@ -197,8 +197,8 @@ pub(crate) fn action_button(
         .id(id.into())
         .min_h(px(40.))
         .px(px(17.))
-        .rounded(px(8.))
-        .bg(hex(theme::MUTED))
+        .rounded(px(12.)) // Dev-OS fork: the primary button
+        .bg(hex(crate::marelle::CITRON))
         // background and the disabled / pressed opacity ease 0.2s
         .transitions(|t| {
             t.bg(millis(200).with_easing(ease))
@@ -211,7 +211,7 @@ pub(crate) fn action_button(
         .when(!enabled, |d| d.opacity(theme::DISABLED_OPACITY))
         .when(enabled, |d| {
             d.cursor_pointer()
-                .hover(|s| s.bg(hex(0xdadbe1)))
+                .hover(|s| s.bg(hex(crate::marelle::CITRON_LIGHT)))
                 .active(|s| s.opacity(theme::ACTIVE_OPACITY))
                 .on_click(move |_, window, cx| on_click(window, cx))
         })

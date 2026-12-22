@@ -217,7 +217,9 @@ fn filter_pill(
     } else {
         theme::text()
     };
-    let border = if focused || active {
+    let border = if focused {
+        theme::ring()
+    } else if active {
         theme::primary()
     } else {
         white(0.10)
@@ -235,7 +237,7 @@ fn filter_pill(
                 .id(SharedString::from(id))
                 .h(px(38.))
                 .px(px(16.))
-                .rounded_full()
+                .rounded(px(12.))
                 .bg(bg)
                 .border(px(if focused { 2. } else { 1. }))
                 .border_color(border)
@@ -309,7 +311,9 @@ fn quick_filters_for(mode: Mode, meta: &Metadata) -> Vec<QuickFilter> {
                 if let Some((key, _name)) = meta.launchbox_platforms.iter().find(|(k, n)| {
                     let kl = k.to_ascii_lowercase();
                     let nl = n.to_ascii_lowercase();
-                    aliases.iter().any(|a| kl == *a || nl == *a || nl.contains(a))
+                    aliases
+                        .iter()
+                        .any(|a| kl == *a || nl == *a || nl.contains(a))
                 }) {
                     list.push(QuickFilter {
                         filter: FilterType::Platforms,
@@ -360,7 +364,7 @@ fn render_controls(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
     let header_up = FocusOverrideTarget::Region {
         region_id: crate::big_picture::nav::layout::BIG_PICTURE_HEADER_REGION_ID.into(),
         entry_direction: Some(FocusDirection::Down),
-        initial_focus_id: None,
+        initial_focus_id: crate::big_picture::layout::header::entry_focus_id(),
         prefer_remembered_focus: None,
     };
     let pill_down = props
@@ -409,7 +413,10 @@ fn render_controls(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
     };
 
     let scope_desc = if values.mode == Mode::Classics {
-        t("Classics & retro console games", "Classiques & jeux consoles rétro")
+        t(
+            "Classics & retro console games",
+            "Classiques & jeux consoles rétro",
+        )
     } else {
         t("PC & Steam games catalog", "Catalogue de jeux PC & Steam")
     };
@@ -455,7 +462,12 @@ fn render_controls(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
         if active_count == 0 {
             t("Sort & filter", "Trier et filtrer").into()
         } else {
-            format!("{} ({})", t("Sort & filter", "Trier et filtrer"), active_count).into()
+            format!(
+                "{} ({})",
+                t("Sort & filter", "Trier et filtrer"),
+                active_count
+            )
+            .into()
         },
         Some("funnel"),
         props.filters_open || active_count > 0,
@@ -490,7 +502,11 @@ fn render_controls(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
             overrides_for(idx),
             props.suppress_auto_scroll,
             Handler::new(move |window, cx| {
-                on_toggle(HeaderEvent::ToggleQuickFilter(filter, val.clone()), window, cx)
+                on_toggle(
+                    HeaderEvent::ToggleQuickFilter(filter, val.clone()),
+                    window,
+                    cx,
+                )
             }),
         ));
     }
@@ -528,6 +544,7 @@ fn render_controls(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
                 .child(
                     div()
                         .text_size(px(30.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme::text())
                         .child(page_title),

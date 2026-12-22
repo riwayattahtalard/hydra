@@ -314,6 +314,7 @@ fn status_line(
 fn step_title(text: SharedString) -> AnyElement {
     div()
         .text_size(px(20.))
+        .font_family(crate::marelle::title_font())
         .font_weight(FontWeight::BOLD)
         .text_color(hex(theme::MUTED))
         .child(text)
@@ -1658,6 +1659,7 @@ impl RecompilationPage {
                     .child(
                         div()
                             .text_size(px(20.))
+                            .font_family(crate::marelle::title_font())
                             .font_weight(FontWeight::BOLD)
                             .text_color(hex(theme::MUTED))
                             .child(if can_play {

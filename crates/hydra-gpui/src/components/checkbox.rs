@@ -168,12 +168,12 @@ pub fn check_box_in(
         .rounded(px(4.))
         .border_1()
         .border_color(if checked {
-            hex(0xffffff)
+            hex(theme::BRAND_TEAL)
         } else {
             theme::border()
         })
         .bg(if checked {
-            hex(0xffffff)
+            hex(theme::BRAND_TEAL)
         } else {
             hex(theme::DARK_BACKGROUND)
         })

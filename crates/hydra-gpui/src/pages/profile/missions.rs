@@ -693,11 +693,11 @@ impl ProfilePage {
             .flex_none()
             .flex()
             .items_center()
-            .rounded(px(6.))
+            .rounded(px(8.)) // Dev-OS fork: the primary button
             .border_1()
-            .border_color(hex(theme::MUTED))
-            .bg(hex(theme::MUTED))
-            .text_color(hex(theme::DARK_BACKGROUND))
+            .border_color(hex(crate::marelle::CITRON))
+            .bg(hex(crate::marelle::CITRON))
+            .text_color(hex(crate::marelle::ON_ACCENT))
             .text_size(px(font))
             .font_weight(FontWeight::SEMIBOLD)
             .child(ts("claim_reward"))
@@ -706,7 +706,7 @@ impl ProfilePage {
                     d.opacity(0.5).cursor_not_allowed()
                 } else {
                     d.cursor_pointer()
-                        .hover(|s| s.bg(hex(0xdadbe1)))
+                        .hover(|s| s.bg(hex(crate::marelle::CITRON_LIGHT)))
                         .active(|s| s.opacity(0.7))
                         .transitions(|t| t.bg(millis(200).with_easing(theme::ease)))
                 }
@@ -1051,6 +1051,7 @@ impl ProfilePage {
             .child(
                 div()
                     .text_size(px(20.))
+                    .font_family(crate::marelle::title_font())
                     .line_height(px(28.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(hex(theme::MUTED))
@@ -1318,6 +1319,9 @@ impl ProfilePage {
                     .child(flame_icon(streak.current, 36.))
                     .child(
                         div()
+                            // Dev-OS fork: longer texts wrap
+                            .flex_1()
+                            .min_w_0()
                             .flex()
                             .flex_col()
                             .child(
@@ -1418,6 +1422,9 @@ impl ProfilePage {
                 .text_color(hex(theme::MUTED))
                 .child(
                     div()
+                        // Dev-OS fork: longer texts wrap
+                        .flex_1()
+                        .min_w_0()
                         .flex()
                         .flex_col()
                         .gap(px(2.))
@@ -1429,7 +1436,7 @@ impl ProfilePage {
                                 .gap(px(8.))
                                 .text_size(px(theme::SMALL_SIZE))
                                 .text_color(hex(theme::SUBTLE))
-                                .child(line)
+                                .child(div().min_w_0().child(line))
                                 .children(self.pending_badge(
                                     format!("passive-pending-{}", passive.kind),
                                     passive.pending,

@@ -33,7 +33,10 @@ pub enum Route {
     /// Dev-OS fork: `emulators`, standalone Emulators section.
     Emulators,
     /// Dev-OS fork: `recompilation/:objectId/:slug`, RecompLauncher game details.
-    Recompilation { object_id: String, slug: String },
+    Recompilation {
+        object_id: String,
+        slug: String,
+    },
     /// No route matches: the page area stays empty.
     NotFound,
 }

@@ -167,14 +167,14 @@ pub fn field(
         .min_w_0()
         .h(px(40.))
         .flex_shrink(1.)
-        .rounded(px(8.))
+        .rounded(px(11.))
         .border_1()
         .border_color(rest)
         .bg(hex(match field_theme {
             FieldTheme::Primary => theme::DARK_BACKGROUND,
             FieldTheme::Dark => theme::BACKGROUND,
         }))
-        .map(|d| apply::surface(d, field_slot, 8.))
+        .map(|d| apply::surface(d, field_slot, 11.))
         .map(|d| apply::boxed(d, field_slot, apply::BoxProps::INNER_HEIGHT))
         .map(|mut d| {
             let style = d.style();

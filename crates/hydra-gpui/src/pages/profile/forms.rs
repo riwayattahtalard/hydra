@@ -100,15 +100,18 @@ fn form_button(
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(8.))
+        .rounded(px(12.))
         .border_1()
         .text_size(px(theme::BUTTON_SIZE))
         .map(|d| {
             if primary {
                 d.border_color(white(0.0))
-                    .bg(hex(theme::MUTED))
-                    .text_color(hex(0x000000))
-                    .when(enabled, |d| d.hover(|s| s.bg(hex(0xdadbe1))))
+                    // Dev-OS fork: citron
+                    .bg(hex(crate::marelle::CITRON))
+                    .text_color(hex(crate::marelle::ON_ACCENT))
+                    .when(enabled, |d| {
+                        d.hover(|s| s.bg(hex(crate::marelle::CITRON_LIGHT)))
+                    })
             } else {
                 d.border_color(theme::border())
                     .text_color(hex(theme::MUTED))

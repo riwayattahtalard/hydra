@@ -881,6 +881,21 @@ fn shot(window: AnyWindowHandle, path: &str, cx: &mut gpui::AsyncApp) {
     }
 }
 
+/// Dev-OS fork: shows `window` without the focus (`shotwin`).
+#[cfg(windows)]
+fn show_unfocused(window: AnyWindowHandle, cx: &mut gpui::AsyncApp) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SW_SHOWNOACTIVATE, ShowWindow};
+    let _ = cx.update_window(window, |_, window, _| {
+        if let Ok(RawWindowHandle::Win32(handle)) =
+            HasWindowHandle::window_handle(window).map(|h| h.as_raw())
+        {
+            unsafe { ShowWindow(handle.hwnd.get() as _, SW_SHOWNOACTIVATE) };
+        }
+        window.refresh();
+    });
+}
+
 #[cfg(windows)]
 fn print_window(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<image::RgbaImage> {
     use windows_sys::Win32::Foundation::RECT;
@@ -1057,6 +1072,26 @@ pub fn run_main_script(cx: &mut App) {
                     match window {
                         Some(window) => shot(window, &arg, cx),
                         None => eprintln!("main script: shot {arg}: no main window"),
+                    }
+                }
+                // Dev-OS fork: `shotwin <prefix>`: the windows beside the main
+                // one (friends, chat), as <prefix>-N.png
+                "shotwin" => {
+                    let windows = cx.update(|cx| {
+                        let main = crate::shell::main_window(cx).map(|w| w.window_id());
+                        let mut windows = cx.windows();
+                        windows.retain(|w| Some(w.window_id()) != main);
+                        windows
+                    });
+                    for (index, window) in windows.into_iter().enumerate() {
+                        // a launcher that starts Hydra hidden hides the first
+                        // window it opens too: shown here, without the focus
+                        #[cfg(windows)]
+                        show_unfocused(window, cx);
+                        cx.background_executor()
+                            .timer(Duration::from_millis(700))
+                            .await;
+                        shot(window, &format!("{arg}-{index}.png"), cx);
                     }
                 }
                 // `notifshot <prefix> <count> <ms>`: the achievement

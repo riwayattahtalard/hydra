@@ -20,7 +20,7 @@ use gpui::{
     Bounds, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MotionDurationExt,
     MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, Point, Render, RenderImage,
     ScrollWheelEvent, SharedString, StatefulInteractiveElement, Styled, Transformation, Window,
-    canvas, div, img, millis, prelude::*, px, radians, svg,
+    canvas, div, millis, prelude::*, px, radians, svg,
 };
 use hydra_core::library::{Category, Presentation, SortBy};
 use hydra_media::images::Loader;
@@ -1091,18 +1091,17 @@ impl LibraryPage {
                       c: Category,
                       t: f32,
                       cx: &mut Context<Self>| {
-            let fg_active = hex(theme::MUTED);
-            let fg = theme::mix(hex(theme::SUBTLE), fg_active, t);
+            // Dev-OS fork: Marelle's choices, white when on
+            let fg_active = theme::mix(hex(theme::MUTED), hex(crate::marelle::GROUND), t);
+            let fg = theme::mix(hex(theme::SUBTLE), hex(crate::marelle::GROUND), t);
             let group: SharedString = id.into();
             div()
                 .id(id)
                 .group(group.clone())
                 .h_full()
                 .px(px(12.))
-                .rounded(px(6.))
-                .border_1()
-                .border_color(theme::mix(white(0.0), theme::border(), t))
-                .bg(white(0.04 * t))
+                .rounded(px(9.))
+                .bg(theme::with_alpha(hex(crate::marelle::INK), t))
                 .cursor_pointer()
                 .flex()
                 .items_center()
@@ -1115,10 +1114,13 @@ impl LibraryPage {
                     }
                 }))
                 .child(if glyph == "classics" {
-                    // The classics icon carries its own gradient stroke.
-                    img(icon(glyph))
+                    svg()
+                        .path(icon("bp-game-controller"))
                         .size(px(16.))
                         .flex_none()
+                        .text_color(fg)
+                        .transitions(|t| t.text_color(millis(150).with_easing(ease)))
+                        .group_hover(group.clone(), move |s| s.text_color(fg_active))
                         .into_any_element()
                 } else {
                     svg()
@@ -1158,9 +1160,7 @@ impl LibraryPage {
         let category_filter = div()
             .h(px(40.))
             .p(px(2.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(white(0.06))
+            .rounded(px(12.))
             .bg(hex(theme::DARK_BACKGROUND))
             .flex()
             .gap(px(2.))
@@ -1213,8 +1213,8 @@ impl LibraryPage {
                 .id(id)
                 .h(px(40.))
                 .px(px(12.))
-                // Dev-OS fork (4.x): card surface, cyan when open
-                .rounded(px(10.))
+                // Dev-OS fork: a panel, a citron edge when open
+                .rounded(px(12.))
                 .border_1()
                 .border_color(if open {
                     hex(theme::ACCENT_CYAN)
@@ -1353,11 +1353,9 @@ impl LibraryPage {
             .id("add-game")
             .map(crate::components::focus::keyboard_button)
             .size(px(40.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(theme::border())
-            .bg(white(0.0))
-            .map(|d| crate::custom_theme::apply::surface(d, action_slot, 8.))
+            .rounded(px(12.))
+            .bg(hex(theme::SURFACE_CARD))
+            .map(|d| crate::custom_theme::apply::surface(d, action_slot, 12.))
             .transitions(move |t| {
                 crate::custom_theme::apply::eased(t.bg(millis(200).with_easing(ease)), action_slot)
             })
@@ -1376,7 +1374,8 @@ impl LibraryPage {
             tr("sidebar.add_custom_game_tooltip"),
             crate::components::tooltip::Place::Bottom,
         );
-        let scan_fg = crate::custom_theme::apply::text_color(action_slot).unwrap_or(hex(0x000000));
+        let scan_fg = crate::custom_theme::apply::text_color(action_slot)
+            .unwrap_or(hex(crate::marelle::ON_ACCENT));
         let scanning = crate::library_modals::is_scanning(cx);
         if scanning {
             self.needs_frame = true;
@@ -1391,13 +1390,18 @@ impl LibraryPage {
             .map(crate::components::focus::keyboard_button)
             .h(px(40.))
             .px(px(17.))
-            .rounded(px(8.))
-            .bg(hex(theme::MUTED))
-            .map(|d| crate::custom_theme::apply::surface(d, action_slot, 8.))
+            .rounded(px(12.))
+            .bg(hex(crate::marelle::CITRON))
+            .map(|d| crate::custom_theme::apply::surface(d, action_slot, 12.))
             .transitions(move |t| {
                 crate::custom_theme::apply::eased(t.bg(millis(200).with_easing(ease)), action_slot)
             })
-            .hover(move |s| crate::custom_theme::apply::hover(s.bg(hex(0xdadbe1)), action_slot))
+            .hover(move |s| {
+                crate::custom_theme::apply::hover(
+                    s.bg(hex(crate::marelle::CITRON_LIGHT)),
+                    action_slot,
+                )
+            })
             .cursor_pointer()
             .flex()
             .items_center()
@@ -1428,15 +1432,9 @@ impl LibraryPage {
             .map(crate::components::focus::keyboard_button)
             .h(px(40.))
             .px(px(14.))
-            .rounded_full()
-            .border_1()
-            .border_color(white(0.16))
-            .bg(if detail_on {
-                crate::theme::cyan(0.16)
-            } else {
-                white(0.06)
-            })
-            .hover(|s| s.bg(white(0.1)))
+            .rounded(px(12.))
+            .bg(hex(theme::SURFACE_CARD))
+            .hover(|s| s.bg(hex(crate::marelle::RAISED)))
             .cursor_pointer()
             .flex()
             .items_center()
@@ -1472,16 +1470,17 @@ impl LibraryPage {
                 scan.into_any_element(),
             ]
         } else {
-            let fg = crate::custom_theme::apply::text_color(action_slot).unwrap_or(hex(0x000000));
+            let fg = crate::custom_theme::apply::text_color(action_slot)
+                .unwrap_or(hex(crate::marelle::ON_ACCENT));
             vec![
                 div()
                     .id("add-game")
                     .map(crate::components::focus::keyboard_button)
                     .h(px(40.))
                     .px(px(17.))
-                    .rounded(px(8.))
-                    .bg(hex(theme::MUTED))
-                    .map(|d| crate::custom_theme::apply::surface(d, action_slot, 8.))
+                    .rounded(px(12.))
+                    .bg(hex(crate::marelle::CITRON))
+                    .map(|d| crate::custom_theme::apply::surface(d, action_slot, 12.))
                     .transitions(move |t| {
                         crate::custom_theme::apply::eased(
                             t.bg(millis(200).with_easing(ease)),
@@ -1489,7 +1488,10 @@ impl LibraryPage {
                         )
                     })
                     .hover(move |s| {
-                        crate::custom_theme::apply::hover(s.bg(hex(0xdadbe1)), action_slot)
+                        crate::custom_theme::apply::hover(
+                            s.bg(hex(crate::marelle::CITRON_LIGHT)),
+                            action_slot,
+                        )
                     })
                     .cursor_pointer()
                     .flex()
@@ -2131,6 +2133,7 @@ impl Render for LibraryPage {
                 .child(
                     div()
                         .text_size(px(21.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::BOLD)
                         .line_height(px(28.))
                         .text_color(hex(theme::BODY))

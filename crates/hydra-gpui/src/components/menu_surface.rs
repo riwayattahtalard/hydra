@@ -41,7 +41,7 @@ use gpui::{
 use crate::assets::icon;
 use crate::theme::{self, Tween, hex, rgba8, white};
 
-pub const RADIUS: f32 = 10.0;
+pub const RADIUS: f32 = 14.0; // Dev-OS fork: Marelle's corners
 pub const INSET: f32 = 4.0;
 
 const SCROLL_OVERFLOW_EPSILON: f32 = 0.5;

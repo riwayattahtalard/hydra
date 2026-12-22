@@ -447,7 +447,9 @@ fn card(
         .child(frame)
         .child(copy)
         // hovered or focused: 2px white, 4px out, 12px corners
-        .when(lit, |d| d.child(outline(2., 4., 12., theme::white(1.))));
+        .when(lit, |d| {
+            d.child(outline(2., 4., 12., crate::big_picture::theme::ring()))
+        });
     let body = crate::big_picture::components::fx::track_hover(body, id);
     FocusItem::new(id.to_string())
         .navigation_overrides(overrides)

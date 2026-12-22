@@ -11,8 +11,7 @@ use std::time::Instant;
 
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, linear_color_stop, linear_gradient,
-    prelude::*, px, relative,
+    StatefulInteractiveElement, Styled, Window, div, prelude::*, px, relative,
 };
 use gpui_elements::editable_text::text_input;
 use hydra_bp_nav::screen_actions::{ScreenActionDefinition, ScreenActions};
@@ -30,6 +29,22 @@ pub const HEADER_BACK_BUTTON_ID: &str = "header-back-button";
 pub const HEADER_SEARCH_INPUT_ID: &str = "header-search-input";
 const MAX_SEARCH_LENGTH: usize = 255;
 const VIRTUAL_KEYBOARD_KEY_FOCUS_ID_PREFIX: &str = "big-picture-virtual-keyboard-key-";
+
+thread_local! {
+    /// The item focused at the last frame.
+    static LAST_FOCUS: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+    /// The section shown, whose tab the focus enters the bar on.
+    static ENTRY: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+}
+
+/// Dev-OS fork: where the focus lands going up into the bar: the section's
+/// tab (not the search, which would open the keyboard).
+pub fn entry_focus_id() -> Option<String> {
+    ENTRY
+        .with(|entry| entry.get())
+        .map(|id| format!("nav-pill-{id}"))
+}
 
 /// One of the two search icons, which slide and fade in and out.
 struct PresenceIcon {
@@ -75,8 +90,6 @@ pub struct HeaderState {
     pub(in crate::big_picture) search: InputState,
     open: bool,
     hovered: bool,
-    can_auto_open: bool,
-    dismissed_while_focused: bool,
     /// Open or hovered, when the icons last switched.
     left_shown: bool,
     left: PresenceIcon,
@@ -110,8 +123,6 @@ impl HeaderState {
             open: false,
             hovered: false,
             // the first focus never opens the search
-            can_auto_open: false,
-            dismissed_while_focused: false,
             left_shown: false,
             left: PresenceIcon::new(false),
             right: PresenceIcon::new(true),
@@ -153,10 +164,13 @@ impl BigPicture {
         super::super::router::search_param(self.search(), "title").unwrap_or_default()
     }
 
-    pub(in crate::big_picture) fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::big_picture) fn open_search(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let now = Instant::now();
         let header = &mut self.header;
-        header.dismissed_while_focused = false;
         header.open = true;
         header.input_t.set(1., now);
         window.focus(&header.search.focus, cx);
@@ -179,7 +193,6 @@ impl BigPicture {
 
     /// Closes the search; it stays closed while its trigger keeps the focus.
     fn dismiss_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.header.dismissed_while_focused = true;
         self.close_search(window, cx);
     }
 
@@ -204,7 +217,6 @@ impl BigPicture {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.header.dismissed_while_focused = true;
         self.close_search(window, cx);
     }
 
@@ -310,26 +322,28 @@ impl BigPicture {
         let search_focused = current.as_deref() == Some(HEADER_SEARCH_INPUT_ID);
         let input_focused = self.header.search.focus.is_focused(window);
         let keyboard_target = self.header_is_keyboard_target();
-        if !search_focused && !keyboard_target && !input_focused {
-            if current.is_some() {
-                self.header.can_auto_open = true;
-            }
-            let in_keyboard = current
-                .as_deref()
-                .is_some_and(|id| id.starts_with(VIRTUAL_KEYBOARD_KEY_FOCUS_ID_PREFIX));
-            if current.is_some() && !in_keyboard {
-                self.header.dismissed_while_focused = false;
-            }
-            if self.header.open {
-                self.close_search(window, cx);
-            }
-        } else if !keyboard_target
-            && self.header.can_auto_open
-            && !self.header.open
-            && !self.header.dismissed_while_focused
-        {
-            self.open_search(window, cx);
+        if !search_focused && !keyboard_target && !input_focused && self.header.open {
+            self.close_search(window, cx);
         }
+        // Dev-OS fork: going up from a page lands on the section's tab (the
+        // back button on a detail page), and the search opens on A only
+        let came_from_page = LAST_FOCUS.with(|last| {
+            last.borrow().as_deref().is_some_and(|id| {
+                !id.starts_with("nav-pill-")
+                    && !id.starts_with("header-")
+                    && !id.starts_with(VIRTUAL_KEYBOARD_KEY_FOCUS_ID_PREFIX)
+            })
+        });
+        if search_focused
+            && came_from_page
+            && !self.header.open
+            && !self.header.refocus_trigger
+            && nav::input_mode() == hydra_bp_nav::input_mode::InputMode::Gamepad
+        {
+            let entry = entry_focus_id().unwrap_or_else(|| HEADER_BACK_BUTTON_ID.into());
+            nav::request_focus_when_available(&entry, window);
+        }
+        LAST_FOCUS.with(|last| *last.borrow_mut() = current);
         // on the catalogue the field follows ?title=
         if self.is_on_catalogue() {
             let title = self.catalogue_title();
@@ -414,32 +428,28 @@ impl BigPicture {
             ),
             (
                 "emulation-games",
-                if fr { "Jeux Émulation" } else { "Emulation Games" },
+                if fr { "Émulation" } else { "Emulation" },
                 "/emulation-games",
             ),
-            ("recomp", "Recompilations", "/recompilations"),
-            (
-                "emulators",
-                if fr { "Émulateurs" } else { "Emulators" },
-                "/emulators",
-            ),
+            ("recomp", "Recomps", "/recompilations"),
             (
                 "library",
                 if fr { "Bibliothèque" } else { "Library" },
                 "/library",
             ),
             (
+                "emulators",
+                if fr { "Émulateurs" } else { "Emulators" },
+                "/emulators",
+            ),
+            (
                 "downloads",
-                if fr {
-                    "Téléchargements"
-                } else {
-                    "Downloads"
-                },
+                if fr { "Téléchargements" } else { "Downloads" },
                 "/downloads",
             ),
             (
                 "settings",
-                if fr { "Paramètres" } else { "Settings" },
+                if fr { "Réglages" } else { "Settings" },
                 "/settings",
             ),
         ];
@@ -454,6 +464,10 @@ impl BigPicture {
             crate::big_picture::router::Route::Settings => Some("settings"),
             _ => None,
         };
+        ENTRY.with(|entry| entry.set(active_nav));
+        // the home's own shade is behind the bar until the page scrolls
+        let covered =
+            active_nav != Some("home") || nav::scroll_top("page").is_some_and(|top| top > 8.);
         let nav_len = nav_sections.len();
         let current_idx = active_nav
             .and_then(|id| nav_sections.iter().position(|s| s.0 == id))
@@ -461,8 +475,8 @@ impl BigPicture {
         let prev_section_path = nav_sections[(current_idx + nav_len - 1) % nav_len].2;
         let next_section_path = nav_sections[(current_idx + 1) % nav_len].2;
 
-        let settings_tab_bumper_owner = active_nav == Some("settings")
-            && !nav::focus_within_region(ids::BIG_PICTURE_HEADER_REGION_ID);
+        // the settings step their own tabs, then go on to the sections
+        let settings_tab_bumper_owner = active_nav == Some("settings");
         if is_top_level && !settings_tab_bumper_owner {
             let paths: Vec<&'static str> = nav_sections.iter().map(|s| s.2).collect();
             for (listen_id, btn, delta) in [
@@ -491,8 +505,7 @@ impl BigPicture {
                             let _ = this.update(cx, |root, cx| {
                                 if root.keyboard.is_open()
                                     || root.header.open
-                                    || nav::active_layer_id()
-                                        .is_some_and(|l| l != nav::ROOT_NAVIGATION_LAYER_ID)
+                                    || !nav::page_layer_active()
                                 {
                                     return;
                                 }
@@ -509,6 +522,8 @@ impl BigPicture {
             .filter(|g| hydra_core::library::is_downloading(g))
             .count();
         let clock = chrono::Local::now().format("%H:%M").to_string();
+        // the board is drawn at 1280 wide
+        let k = (f32::from(window.viewport_size().width) / 1280.).clamp(0.7, 1.2);
 
         // the header region (a horizontal group) around both focus items, so
         // they are its nodes (a page's override up to the header region lands
@@ -540,13 +555,13 @@ impl BigPicture {
                         .gap(px(8.))
                         .when(is_top_level, |d| d.size(px(1.)).opacity(0.))
                         .when(!is_top_level, |d| {
-                            d.h(px(38.))
+                            d.h(px(42.))
                                 .px(px(14.))
-                                .rounded_full()
+                                .rounded(px(12.))
                                 .bg(theme::glass())
                                 .border_1()
                                 .border_color(if back_visible {
-                                    theme::primary()
+                                    theme::ring()
                                 } else {
                                     theme::white(0.12)
                                 })
@@ -556,7 +571,9 @@ impl BigPicture {
                                     16.,
                                     theme::black(0.35),
                                 )])
-                                .transitions(|t| t.opacity(super::super::components::ease_in_out_200()))
+                                .transitions(|t| {
+                                    t.opacity(super::super::components::ease_in_out_200())
+                                })
                                 .when(pointer, |d| d.hover(|s| s.opacity(0.85)))
                                 .child(
                                     div()
@@ -622,18 +639,20 @@ impl BigPicture {
                     });
                 })
             };
-            let mut search_overrides = FocusOverrides::new().with(
-                FocusDirection::Left,
-                FocusOverrideTarget::item(HEADER_BACK_BUTTON_ID),
-            );
-            let settings_tab_bumper_owner = active_nav == Some("settings")
-            && !nav::focus_within_region(ids::BIG_PICTURE_HEADER_REGION_ID);
-        if is_top_level && !settings_tab_bumper_owner {
-                search_overrides = search_overrides.with(
-                    FocusDirection::Right,
-                    FocusOverrideTarget::item("nav-pill-home"),
-                );
-            }
+            // Dev-OS fork: the search sits after the tabs
+            let search_overrides = FocusOverrides::new()
+                .with(
+                    FocusDirection::Left,
+                    if is_top_level {
+                        FocusOverrideTarget::item(&format!(
+                            "nav-pill-{}",
+                            nav_sections[nav_len - 1].0
+                        ))
+                    } else {
+                        FocusOverrideTarget::item(HEADER_BACK_BUTTON_ID)
+                    },
+                )
+                .with(FocusDirection::Right, FocusOverrideTarget::Block);
             let mut trigger = FocusItem::new(HEADER_SEARCH_INPUT_ID)
                 .primary(open_handler.clone())
                 .accept_mouse_in_gamepad_mode()
@@ -671,9 +690,7 @@ impl BigPicture {
                     .flex()
                     .items_center()
                     .w(relative(input_t))
-                    .when(input_visible, |d| {
-                        d.min_w(px(180.)).pr(px(14.)).pl(px(44.))
-                    })
+                    .when(input_visible, |d| d.min_w(px(180.)).pr(px(14.)).pl(px(44.)))
                     .child(
                         text_input("header-search-text")
                             .grayscale_text()
@@ -712,24 +729,21 @@ impl BigPicture {
                     })
             };
 
-            let bg = crate::theme::mix(
-                theme::glass(),
-                theme::surface(),
-                header.bg_open.value(now),
-            );
+            let bg = crate::theme::mix(theme::glass(), theme::surface(), header.bg_open.value(now));
             let open_t = header.bg_open.value(now);
             let form = div()
                 .id("header-search")
                 .relative()
                 .flex()
                 .items_center()
+                .flex_none()
                 .h(px(42.))
                 .w(px(if open { 280. } else { 46. }))
-                .rounded_full()
+                .rounded(px(12.))
                 .bg(bg)
                 .border_1()
                 .border_color(if trigger_visible || open {
-                    theme::primary()
+                    theme::ring()
                 } else {
                     theme::white(0.10)
                 })
@@ -786,12 +800,7 @@ impl BigPicture {
                             });
                         });
                         let mut overrides = FocusOverrides::new();
-                        if idx == 0 {
-                            overrides = overrides.with(
-                                FocusDirection::Left,
-                                FocusOverrideTarget::item(HEADER_SEARCH_INPUT_ID),
-                            );
-                        } else {
+                        if idx > 0 {
                             overrides = overrides.with(
                                 FocusDirection::Left,
                                 FocusOverrideTarget::item(&format!(
@@ -808,6 +817,11 @@ impl BigPicture {
                                     nav_sections[idx + 1].0
                                 )),
                             );
+                        } else {
+                            overrides = overrides.with(
+                                FocusDirection::Right,
+                                FocusOverrideTarget::item(HEADER_SEARCH_INPUT_ID),
+                            );
                         }
                         FocusItem::new(focus_id.clone())
                             .label(label)
@@ -818,34 +832,41 @@ impl BigPicture {
                             .wrap(
                                 div()
                                     .id(SharedString::from(focus_id))
-                                    .h(px(36.))
-                                    .px(px(12.))
-                                    .rounded_full()
+                                    .relative()
+                                    .flex_none()
+                                    .h(px(46. * k))
+                                    .px(px(if active { 15. } else { 8. } * k))
                                     .flex()
                                     .items_center()
                                     .gap(px(6.))
                                     .cursor_pointer()
-                                    .border_2()
-                                    .border_color(if focused {
-                                        theme::primary()
-                                    } else {
-                                        theme::black(0.)
+                                    .font_family(crate::marelle::title_font())
+                                    .text_size(px(17. * k))
+                                    .map(|d| {
+                                        if active {
+                                            // the hopscotch dome
+                                            d.rounded_t(px(23. * k))
+                                                .rounded_b(px(8. * k))
+                                                .bg(hex(crate::marelle::CITRON))
+                                                .text_color(hex(crate::marelle::ON_ACCENT))
+                                                .font_weight(FontWeight::BOLD)
+                                        } else {
+                                            d.rounded(px(10. * k))
+                                                .text_color(if focused {
+                                                    theme::text()
+                                                } else {
+                                                    theme::text_secondary()
+                                                })
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                        }
                                     })
-                                    .bg(if active {
-                                        theme::primary()
-                                    } else {
-                                        theme::black(0.)
-                                    })
-                                    .text_size(px(13.))
-                                    .font_weight(if active {
-                                        FontWeight::BOLD
-                                    } else {
-                                        FontWeight::MEDIUM
-                                    })
-                                    .text_color(if active {
-                                        theme::background()
-                                    } else {
-                                        theme::text()
+                                    .when(focused, |d| {
+                                        d.child(crate::big_picture::components::outline(
+                                            2.5,
+                                            3.,
+                                            if active { 16. } else { 10. } * k,
+                                            theme::ring(),
+                                        ))
                                     })
                                     .when(pointer && !active, |d| {
                                         d.hover(|s| s.bg(theme::white(0.08)))
@@ -878,24 +899,18 @@ impl BigPicture {
                 let rb_this = this.clone();
 
                 div()
-                    .h(px(48.))
-                    .px(px(10.))
-                    .rounded_full()
-                    .bg(theme::glass())
-                    .border_1()
-                    .border_color(theme::white(0.11))
-                    .shadow(vec![crate::big_picture::components::css_shadow(
-                        0.,
-                        8.,
-                        24.,
-                        theme::black(0.45),
-                    )])
+                    .flex_1()
+                    .min_w_0()
+                    // the open search takes the room of the last tabs
+                    .when(open, |d| d.overflow_hidden())
                     .flex()
                     .items_center()
-                    .gap(px(4.))
+                    .gap(px(2. * k))
                     .child(
                         div()
                             .id("header-pill-lb")
+                            // LB / RB are the settings' own tabs' there
+                            .when(settings_tab_bumper_owner, |d| d.opacity(0.))
                             .px(px(4.))
                             .cursor_pointer()
                             .on_click(move |_, _, cx| {
@@ -915,6 +930,7 @@ impl BigPicture {
                     .child(
                         div()
                             .id("header-pill-rb")
+                            .when(settings_tab_bumper_owner, |d| d.opacity(0.))
                             .px(px(4.))
                             .cursor_pointer()
                             .on_click(move |_, _, cx| {
@@ -940,34 +956,62 @@ impl BigPicture {
                 .left_0()
                 .right_0()
                 .h(px(theme::HEADER_HEIGHT))
-                .px(px(32.))
+                .px(px(theme::spacing(16.)))
                 .flex()
                 .items_center()
-                .justify_between()
+                .gap(px(14. * k))
+                // the page scrolls under the bar and fades out there
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(theme::HEADER_HEIGHT + 16.))
+                        .bg(gpui::linear_gradient(
+                            180.,
+                            gpui::linear_color_stop(
+                                theme::with_alpha(theme::background(), 0.94),
+                                0.72,
+                            ),
+                            gpui::linear_color_stop(theme::with_alpha(theme::background(), 0.), 1.),
+                        ))
+                        .opacity(if covered { 1. } else { 0. }),
+                )
                 .child(nav::elements::region_probe(
                     ids::BIG_PICTURE_HEADER_REGION_ID,
                 ))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .child(back)
-                        .when(!open || is_top_level, |d| d.child(form)),
-                )
+                .when(is_top_level, |d| {
+                    d.child(crate::marelle::mark(40. * k, hex(crate::marelle::CITRON)))
+                })
+                .child(back)
                 .children(pill_navbar)
+                .when(!is_top_level, |d| d.child(div().flex_1()))
+                .child(form)
                 .child(
                     div()
+                        .flex_none()
                         .flex()
                         .items_center()
                         .gap(px(12.))
-                        .child(
+                        .text_size(px(17. * k))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::text())
+                        .children(super::battery::charge().map(|(percent, plugged)| {
                             div()
-                                .text_size(px(15.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme::text())
-                                .child(clock),
-                        ),
+                                .flex()
+                                .items_center()
+                                .gap(px(4.))
+                                .when(plugged, |d| {
+                                    d.child(icon(
+                                        "lightning-fill",
+                                        15. * k,
+                                        hex(crate::marelle::CITRON),
+                                    ))
+                                })
+                                .child(format!("{percent} %"))
+                        }))
+                        .child(clock),
                 )
                 .into_any_element()
         })

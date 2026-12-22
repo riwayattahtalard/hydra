@@ -1268,6 +1268,7 @@ impl Render for NotificationsPage {
                     .child(
                         div()
                             .text_size(px(21.))
+                            .font_family(crate::marelle::title_font())
                             .font_weight(FontWeight::BOLD)
                             .text_color(hex(theme::BODY))
                             .child(tr("notifications_page.empty_title")),

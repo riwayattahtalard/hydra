@@ -345,7 +345,7 @@ impl Modal {
                                     .clone()
                                     .map(|back| back_button(back, pointer, back_shift)),
                             )
-                            .child(self.title.clone()),
+                            .child(crate::big_picture::components::exact(&self.title)),
                     ),
                 })
                 .children(self.description.clone().map(|description| {

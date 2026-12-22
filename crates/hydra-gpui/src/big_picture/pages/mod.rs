@@ -14,7 +14,7 @@ mod downloads;
 mod emulators;
 mod game;
 mod game_achievements;
-mod home;
+pub mod home;
 pub(in crate::big_picture) mod library;
 mod profile;
 mod recomp_catalog;

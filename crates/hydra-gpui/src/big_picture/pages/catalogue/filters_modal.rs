@@ -137,7 +137,7 @@ fn drawer_row(
                 })
                 .border(px(if focused { 2. } else { 1. }))
                 .border_color(if focused {
-                    theme::primary()
+                    theme::ring()
                 } else if active_accent {
                     theme::with_alpha(theme::accent_teal(), 0.45)
                 } else {
@@ -226,11 +226,11 @@ fn drawer_pill(
                 .id(id)
                 .h(px(38.))
                 .px(px(16.))
-                .rounded_full()
+                .rounded(px(12.))
                 .bg(bg)
                 .border(px(if focused { 2. } else { 1. }))
                 .border_color(if focused || active {
-                    theme::primary()
+                    theme::ring()
                 } else {
                     white(0.10)
                 })
@@ -321,9 +321,7 @@ impl CataloguePage {
         if let Some(state) = &self.filters.search {
             state.set_value("", cx);
         }
-        self.filters
-            .scroll
-            .set_offset(gpui::point(px(0.), px(0.)));
+        self.filters.scroll.set_offset(gpui::point(px(0.), px(0.)));
     }
 
     fn filter_summary(&self, filter: FilterType) -> (String, bool) {
@@ -450,6 +448,7 @@ impl CataloguePage {
             div()
                 .pb(px(8.))
                 .text_size(px(20.))
+                .font_family(crate::marelle::title_font())
                 .font_weight(FontWeight::BOLD)
                 .text_color(theme::text())
                 .child(t("Sort & filter", "Trier et filtrer"))
@@ -551,6 +550,7 @@ impl CataloguePage {
                 .child(
                     div()
                         .text_size(px(20.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme::text())
                         .child(t("Sort by", "Trier")),
@@ -563,7 +563,11 @@ impl CataloguePage {
             let row_id = ids[1 + i].clone();
             rows.push(drawer_row(
                 row_id,
-                if active { "check-circle-fill" } else { "circle" },
+                if active {
+                    "check-circle-fill"
+                } else {
+                    "circle"
+                },
                 localized_sort_label(opt.value),
                 if active {
                     t("Selected", "Sélectionné")
@@ -640,6 +644,7 @@ impl CataloguePage {
                         .flex_1()
                         .min_w_0()
                         .text_size(px(20.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::BOLD)
                         .text_color(theme::text())
                         .overflow_hidden()
@@ -689,11 +694,7 @@ impl CataloguePage {
                         "circle"
                     },
                     label,
-                    if checked {
-                        t("Active", "Activé")
-                    } else {
-                        ""
-                    },
+                    if checked { t("Active", "Activé") } else { "" },
                     checked,
                     chain_overrides(&ids, 1 + idx),
                     page_handler(self, move |page, _, cx| {

@@ -1603,6 +1603,7 @@ impl ProfilePage {
                     .whitespace_nowrap()
                     .text_ellipsis()
                     .text_size(px(20.))
+                    .font_family(crate::marelle::title_font())
                     .line_height(theme::normal_line_height(20.))
                     .font_weight(FontWeight::BOLD)
                     .child(exact(&name)),
@@ -2539,6 +2540,7 @@ fn stat_value(icon_el: AnyElement, value: String) -> gpui::Div {
         .gap(px(10.))
         .min_w_0()
         .text_size(px(32.))
+        .font_family(crate::marelle::title_font())
         .line_height(theme::normal_line_height(32.))
         .font_weight(FontWeight::BOLD)
         .whitespace_nowrap()
@@ -2662,7 +2664,13 @@ fn stats_section(
                 .text_size(px(16.))
                 .line_height(theme::normal_line_height(16.))
                 .font_weight(FontWeight::BOLD)
-                .children(WEEKLY.iter().map(|(label, _, _)| {
+                .children(WEEKLY.iter().enumerate().map(|(day, (label, _, _))| {
+                    // Dev-OS fork: the days' French initials
+                    let label = if crate::marelle::french() {
+                        &["L", "M", "M", "J", "V", "S", "D"][day]
+                    } else {
+                        label
+                    };
                     div()
                         .flex_1()
                         .min_w(px(12.))

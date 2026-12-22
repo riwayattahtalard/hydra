@@ -162,6 +162,7 @@ pub fn skeleton(width: f32, window: &mut gpui::Window) -> AnyElement {
                 .child(
                     div()
                         .text_size(px(24.))
+                        .font_family(crate::marelle::title_font())
                         .font_weight(FontWeight::BOLD)
                         .line_height(px(26.4))
                         .text_color(theme::text())
@@ -190,6 +191,7 @@ pub fn empty() -> AnyElement {
         .child(
             div()
                 .text_size(px(24.))
+                .font_family(crate::marelle::title_font())
                 .font_weight(FontWeight::BOLD)
                 .line_height(px(26.4))
                 .text_color(theme::text())

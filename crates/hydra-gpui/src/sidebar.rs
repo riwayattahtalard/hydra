@@ -20,6 +20,9 @@ use hydra_media::images::Loader;
 mod favorite_motion;
 #[path = "sidebar_filter.rs"]
 mod filter_menu;
+// Dev-OS fork: Marelle's rail
+#[path = "sidebar_rail.rs"]
+pub mod rail;
 
 use crate::assets::icon;
 use crate::components::download_icon::DownloadIcon;
@@ -133,7 +136,7 @@ pub struct Sidebar {
 
 /// The live download's game and formatted progress, from the downloads
 /// entity.
-fn live_download(cx: &App) -> Option<(String, String)> {
+pub(crate) fn live_download(cx: &App) -> Option<(String, String)> {
     // HYDRA_DEV_SIDEBAR_DOWNLOAD=<game id>=<progress 0..1>: a live download
     // for that row without downloading
     if let Ok(dev) = std::env::var("HYDRA_DEV_SIDEBAR_DOWNLOAD")
@@ -160,6 +163,7 @@ impl Sidebar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        rail::register(cx.entity().downgrade());
         let filters = SidebarFilters::stored(&shared.db);
         let filter = cx.new(|cx| EditableTextState::new(StringStorage::default(), cx));
         // a tab stop
@@ -868,6 +872,10 @@ impl Sidebar {
 
 impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Dev-OS fork
+        if rail::on() {
+            return self.render_rail(window, cx);
+        }
         // a theme that turns the sidebar into a bar across the window (14
         // store themes) styles its colors only: Hydra keeps its column
         apply::with_native_layout(apply::spans_window(slot::SIDEBAR), || {

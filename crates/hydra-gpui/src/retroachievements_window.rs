@@ -103,7 +103,7 @@ pub fn open(cx: &mut App) {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
-            title: Some("Hydra".into()),
+            title: Some(crate::marelle::NAME.into()),
             appears_transparent: custom,
             traffic_light_position: None,
         }),
@@ -597,6 +597,7 @@ impl Render for RaWindow {
                             .flex()
                             .items_center()
                             .text_size(px(24.))
+                            .font_family(crate::marelle::title_font())
                             .font_weight(gpui::FontWeight::BOLD)
                             .text_color(hex(theme::MUTED))
                             .child(t("retroachievements_connect_title")),

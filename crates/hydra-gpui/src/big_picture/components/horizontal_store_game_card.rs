@@ -156,7 +156,7 @@ impl HorizontalStoreGameCard {
             )
             .child(body)
             .when(self.focus_visible, |d| {
-                d.child(outline(2., 3., theme::spacing(2.), theme::primary()))
+                d.child(outline(2., 3., theme::spacing(2.), theme::ring()))
             })
             .into_any_element()
     }

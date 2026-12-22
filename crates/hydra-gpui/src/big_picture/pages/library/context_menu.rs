@@ -210,6 +210,13 @@ impl LibraryPage {
             },
             description: if action.remove_files {
                 "This deletes the downloaded game files from disk.".into()
+            } else if crate::marelle::french() {
+                // Dev-OS fork
+                format!(
+                    "Retirer {title} de votre bibliothèque. \
+                     Les fichiers téléchargés ne seront pas supprimés."
+                )
+                .into()
             } else {
                 format!("Remove {title} from your library. Downloaded files will not be deleted.")
                     .into()

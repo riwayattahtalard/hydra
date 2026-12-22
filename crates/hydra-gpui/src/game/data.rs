@@ -176,7 +176,9 @@ pub fn load_assets(
         .or_else(|| {
             let api_url = hydra_core::config::api_url();
             let fetched = (!api_url.is_empty())
-                .then(|| steam::hydra_assets(&hydra_store::http_client(), &api_url, shop, object_id))
+                .then(|| {
+                    steam::hydra_assets(&hydra_store::http_client(), &api_url, shop, object_id)
+                })
                 .flatten()?;
             let mut map = serde_json::Map::new();
             for (k, v) in [
@@ -242,11 +244,14 @@ pub fn fetch_stats(api: Arc<HydraApi>, db: Arc<Db>, shop: String, object_id: Str
     std::thread::spawn(move || {
         let cached: Option<Value> =
             db.get_in(keys::GAME_STATS_CACHE, &keys::game(&shop, &object_id));
-        let fresh = cached.as_ref().filter(|c| {
-            c.get("updatedAt")
-                .and_then(Value::as_i64)
-                .is_some_and(|at| at + 60 * 60 * 1000 > now_ms())
-        }).cloned();
+        let fresh = cached
+            .as_ref()
+            .filter(|c| {
+                c.get("updatedAt")
+                    .and_then(Value::as_i64)
+                    .is_some_and(|at| at + 60 * 60 * 1000 > now_ms())
+            })
+            .cloned();
         let stats = fresh
             .or_else(|| {
                 api.get(

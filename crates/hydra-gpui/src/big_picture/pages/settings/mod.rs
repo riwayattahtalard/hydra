@@ -297,20 +297,22 @@ impl SettingsPage {
                 let ids = ids.clone();
                 cx.defer(move |cx| {
                     let _ = this.update(cx, |root, cx| {
-                        // the bumpers are the virtual keyboard's while it is open,
-                        // or the header's while focus sits in the top pill bar
+                        // the bumpers are the virtual keyboard's while it is open
                         if root.keyboard.is_open()
                             || root.header_search_open()
-                            || nav::active_layer_id()
-                                .is_some_and(|l| l != nav::ROOT_NAVIGATION_LAYER_ID)
-                            || nav::focus_within_region(nav_ids::BIG_PICTURE_HEADER_REGION_ID)
+                            || !nav::page_layer_active()
                         {
                             return;
                         }
                         let page = &mut root.pages.settings;
                         let index = ids.iter().position(|id| *id == page.tab).unwrap_or(0) as isize;
                         let next = index + delta;
+                        // Dev-OS fork: past the first or the last tab, the
+                        // bumpers go on to the header's sections
                         if next < 0 || next as usize >= ids.len() {
+                            nav::audio::play(nav::audio::Cue::Scroll);
+                            let target = if next < 0 { "/downloads" } else { "/" };
+                            root.navigate(target, false, cx);
                             return;
                         }
                         if page.select(&ids[next as usize]) {
@@ -469,31 +471,19 @@ impl SettingsPage {
                                     ))
                                     .children(tabs_el),
                             )
-                            .child(
+                            .child(div().w_full().px(px(theme::spacing(6.))).child({
+                                let preview = two_col.then(|| settings_preview_card(&shown));
                                 div()
-                                    .w_full()
-                                    .px(px(theme::spacing(6.)))
-                                    .child(
-                                        {
-                                            let preview = two_col.then(|| settings_preview_card(&shown));
-                                            div()
-                                                .w(px(content_w))
-                                                .opacity(panel_opacity)
-                                                .text_color(theme::text_secondary())
-                                                .line_height(gpui::relative(1.4))
-                                                .flex()
-                                                .items_start()
-                                                .gap(px(32.))
-                                                .child(
-                                                    div()
-                                                        .flex_1()
-                                                        .min_w_0()
-                                                        .child(panel),
-                                                )
-                                                .children(preview)
-                                        },
-                                    ),
-                            ),
+                                    .w(px(content_w))
+                                    .opacity(panel_opacity)
+                                    .text_color(theme::text_secondary())
+                                    .line_height(gpui::relative(1.4))
+                                    .flex()
+                                    .items_start()
+                                    .gap(px(32.))
+                                    .child(div().flex_1().min_w_0().child(panel))
+                                    .children(preview)
+                            })),
                     )
                     .into_any_element()
             })
@@ -594,9 +584,9 @@ fn settings_preview_card(tab: &str) -> AnyElement {
         id if id == bigpicture::LAUNCH_IN_BIG_PICTURE => (
             if fr { "Lancer en Big Picture" } else { "Launch in Big Picture" }.into(),
             if fr {
-                "Démarre directement Hydra en interface plein écran adaptée à la manette."
+                "Démarre directement Marelle en interface plein écran adaptée à la manette."
             } else {
-                "Start Hydra directly in controller-first fullscreen Big Picture mode."
+                "Start Marelle directly in controller-first fullscreen Big Picture mode."
             }
             .into(),
         ),
@@ -612,9 +602,9 @@ fn settings_preview_card(tab: &str) -> AnyElement {
         "big-picture-ally-xbox-button" => (
             if fr { "Bouton Xbox sur ROG Ally" } else { "ROG Ally Xbox Button" }.into(),
             if fr {
-                "Ouvre et ramène Hydra Big Picture au premier plan à la place de la barre Xbox."
+                "Ouvre et ramène Marelle Big Picture au premier plan à la place de la barre Xbox."
             } else {
-                "Opens and focuses Hydra Big Picture instead of Xbox Game Bar when pressing the Guide/Xbox button."
+                "Opens and focuses Marelle Big Picture instead of Xbox Game Bar when pressing the Guide/Xbox button."
             }
             .into(),
         ),
@@ -644,9 +634,9 @@ fn settings_preview_card(tab: &str) -> AnyElement {
         "language-section-button" => (
             if fr { "Langue de l'interface" } else { "Interface Language" }.into(),
             if fr {
-                "Modifie la langue d'affichage des menus, descriptions et paramètres d'Hydra."
+                "Modifie la langue d'affichage des menus, descriptions et paramètres de Marelle."
             } else {
-                "Changes the display language for Hydra menus, labels, and settings."
+                "Changes the display language for Marelle menus, labels, and settings."
             }
             .into(),
         ),
@@ -697,6 +687,7 @@ fn settings_preview_card(tab: &str) -> AnyElement {
         .child(
             div()
                 .text_size(px(22.))
+                .font_family(crate::marelle::title_font())
                 .font_weight(gpui::FontWeight::BOLD)
                 .text_color(theme::text())
                 .child(title),

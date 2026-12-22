@@ -222,11 +222,11 @@ impl Render for Toasts {
                 .absolute()
                 .inset_0(),
             )
-            .rounded(px(4.))
+            .rounded(px(14.))
             .border_1()
             .border_color(theme::border())
             .bg(hex(theme::DARK_BACKGROUND))
-            .map(|d| crate::custom_theme::apply::surface(d, crate::custom_theme::slot::TOAST, 4.))
+            .map(|d| crate::custom_theme::apply::surface(d, crate::custom_theme::slot::TOAST, 14.))
             // div.toast's own padding and gap, around .toast__content's 16px
             .map(|d| {
                 crate::custom_theme::apply::boxed(
@@ -329,8 +329,12 @@ impl Render for Toasts {
                 div()
                     // progress.toast__progress (its -webkit-progress-bar and
                     // -webkit-progress-value)
-                    .h(px(5.))
-                    .w_full()
+                    .h(px(4.))
+                    // Dev-OS fork: inside the round corners
+                    .mx(px(14.))
+                    .mb(px(6.))
+                    .rounded(px(2.))
+                    .overflow_hidden()
                     .bg(crate::custom_theme::apply::pseudo_background(
                         crate::custom_theme::slot::TOAST_PROGRESS,
                         hydra_theme::State::Normal,
@@ -344,7 +348,7 @@ impl Render for Toasts {
                                 hydra_theme::State::Normal,
                                 hydra_theme::PseudoElement::ProgressValue,
                             )
-                            .unwrap_or(hex(theme::MUTED)),
+                            .unwrap_or(hex(crate::marelle::CITRON)),
                         ),
                     ),
             );

@@ -890,10 +890,15 @@ impl CataloguePage {
                     .child(
                         div()
                             .text_size(px(24.))
+                            .font_family(crate::marelle::title_font())
                             .font_weight(FontWeight::BOLD)
                             .text_color(hex(theme::MUTED))
                             .child(if self.mode == Mode::Classics {
-                                if fr { "Jeux Émulation" } else { "Emulation Games" }
+                                if fr {
+                                    "Jeux Émulation"
+                                } else {
+                                    "Emulation Games"
+                                }
                             } else if fr {
                                 "Jeux PC"
                             } else {
@@ -935,7 +940,11 @@ impl CataloguePage {
                         .label(if count > 0 {
                             format!(
                                 "{} ({count})",
-                                if fr { "Trier et filtrer" } else { "Sort & filter" }
+                                if fr {
+                                    "Trier et filtrer"
+                                } else {
+                                    "Sort & filter"
+                                }
                             )
                         } else if self.filters_open {
                             if fr {
@@ -948,30 +957,37 @@ impl CataloguePage {
                         } else {
                             "Sort & filter".to_string()
                         })
-                        .on_click(cx.listener(|page: &mut CataloguePage, _, _, cx| {
-                            page.filters_open = !page.filters_open;
-                            cx.notify();
-                        })),
+                        .on_click(cx.listener(
+                            |page: &mut CataloguePage, _, _, cx| {
+                                page.filters_open = !page.filters_open;
+                                cx.notify();
+                            },
+                        )),
                     )
                     .child(
                         button(
                             "catalogue-all-pill",
-                            if count == 0 && self.filters.title.is_empty() && sort_value == "popularity:desc" {
-                                ButtonTheme::Primary
+                            if count == 0
+                                && self.filters.title.is_empty()
+                                && sort_value == "popularity:desc"
+                            {
+                                ButtonTheme::Choice
                             } else {
                                 ButtonTheme::Outline
                             },
                         )
                         .small(true)
                         .label(if fr { "Tout" } else { "All" })
-                        .on_click(cx.listener(|page: &mut CataloguePage, _, _, cx| {
-                            page.filters.clear_categories();
-                            page.filters.title.clear();
-                            page.filters.sort_by = "popularity".into();
-                            page.filters.sort_order = "desc".into();
-                            page.page = 1;
-                            page.refresh(cx);
-                        })),
+                        .on_click(cx.listener(
+                            |page: &mut CataloguePage, _, _, cx| {
+                                page.filters.clear_categories();
+                                page.filters.title.clear();
+                                page.filters.sort_by = "popularity".into();
+                                page.filters.sort_order = "desc".into();
+                                page.page = 1;
+                                page.refresh(cx);
+                            },
+                        )),
                     );
 
                 if self.mode == Mode::Modern {
@@ -987,22 +1003,26 @@ impl CataloguePage {
                             button(
                                 SharedString::from(format!("catalogue-quick-genre-{genre_key}")),
                                 if active {
-                                    ButtonTheme::Primary
+                                    ButtonTheme::Choice
                                 } else {
                                     ButtonTheme::Outline
                                 },
                             )
                             .small(true)
                             .label(if fr { label_fr } else { label_en })
-                            .on_click(cx.listener(move |page: &mut CataloguePage, _, _, cx| {
-                                if let Some(pos) = page.filters.genres.iter().position(|g| g == &g_key) {
-                                    page.filters.genres.remove(pos);
-                                } else {
-                                    page.filters.genres.push(g_key.clone());
-                                }
-                                page.page = 1;
-                                page.refresh(cx);
-                            })),
+                            .on_click(cx.listener(
+                                move |page: &mut CataloguePage, _, _, cx| {
+                                    if let Some(pos) =
+                                        page.filters.genres.iter().position(|g| g == &g_key)
+                                    {
+                                        page.filters.genres.remove(pos);
+                                    } else {
+                                        page.filters.genres.push(g_key.clone());
+                                    }
+                                    page.page = 1;
+                                    page.refresh(cx);
+                                },
+                            )),
                         );
                     }
                 } else if let Some(lb) = &self.launchbox {
@@ -1017,30 +1037,38 @@ impl CataloguePage {
                         if let Some((pkey, _)) = lb.platforms.iter().find(|(k, n)| {
                             let kl = k.to_ascii_lowercase();
                             let nl = n.to_ascii_lowercase();
-                            aliases.iter().any(|a| kl == *a || nl == *a || nl.contains(a))
+                            aliases
+                                .iter()
+                                .any(|a| kl == *a || nl == *a || nl.contains(a))
                         }) {
                             let active = self.filters.platforms.iter().any(|p| p == pkey);
                             let p_key = pkey.clone();
                             row = row.child(
                                 button(
-                                    SharedString::from(format!("catalogue-quick-plat-{short_label}")),
+                                    SharedString::from(format!(
+                                        "catalogue-quick-plat-{short_label}"
+                                    )),
                                     if active {
-                                        ButtonTheme::Primary
+                                        ButtonTheme::Choice
                                     } else {
                                         ButtonTheme::Outline
                                     },
                                 )
                                 .small(true)
                                 .label(*short_label)
-                                .on_click(cx.listener(move |page: &mut CataloguePage, _, _, cx| {
-                                    if let Some(pos) = page.filters.platforms.iter().position(|p| p == &p_key) {
-                                        page.filters.platforms.remove(pos);
-                                    } else {
-                                        page.filters.platforms.push(p_key.clone());
-                                    }
-                                    page.page = 1;
-                                    page.refresh(cx);
-                                })),
+                                .on_click(cx.listener(
+                                    move |page: &mut CataloguePage, _, _, cx| {
+                                        if let Some(pos) =
+                                            page.filters.platforms.iter().position(|p| p == &p_key)
+                                        {
+                                            page.filters.platforms.remove(pos);
+                                        } else {
+                                            page.filters.platforms.push(p_key.clone());
+                                        }
+                                        page.page = 1;
+                                        page.refresh(cx);
+                                    },
+                                )),
                             );
                         }
                     }
@@ -1203,7 +1231,9 @@ impl Render for CataloguePage {
             // gives the results its room)
             .when(
                 self.filters_open
-                    && !crate::custom_theme::apply::removed(crate::custom_theme::slot::CATALOGUE_FILTERS),
+                    && !crate::custom_theme::apply::removed(
+                        crate::custom_theme::slot::CATALOGUE_FILTERS,
+                    ),
                 |d| {
                     d.child(
                         div()

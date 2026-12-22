@@ -22,7 +22,7 @@ fn t(en: &'static str, fr_text: &'static str) -> &'static str {
 
 fn action_label(action: XboxAction) -> &'static str {
     match action {
-        XboxAction::OpenHydra => t("Open Hydra", "Ouvrir Hydra"),
+        XboxAction::OpenHydra => t("Open Marelle", "Ouvrir Marelle"),
         XboxAction::OpenBigPicture => t("Open Big Picture", "Ouvrir Big Picture"),
     }
 }
@@ -85,8 +85,8 @@ impl SettingsPage {
                             .min_h(px(21.))
                             .text_color(hex(theme::BODY))
                             .child(t(
-                                "Use the Xbox button to open Hydra (instead of Xbox)",
-                                "Utiliser le bouton Xbox pour ouvrir Hydra (à la place de Xbox)",
+                                "Use the Xbox button to open Marelle (instead of Xbox)",
+                                "Utiliser le bouton Xbox pour ouvrir Marelle (à la place de Xbox)",
                             )),
                     )
                     .child(
@@ -95,8 +95,8 @@ impl SettingsPage {
                             .text_size(px(theme::SMALL_SIZE))
                             .text_color(theme::with_alpha(hex(theme::BODY), 0.6))
                             .child(t(
-                                "Disables the Xbox Game Bar controller shortcut while Hydra is running and brings Hydra to the front on click.",
-                                "Désactive le raccourci manette Xbox Game Bar tant que Hydra est lancé et affiche Hydra au premier plan lors d'un clic.",
+                                "Disables the Xbox Game Bar controller shortcut while Marelle is running and brings Marelle to the front on click.",
+                                "Désactive le raccourci manette Xbox Game Bar tant que Marelle est lancé et affiche Marelle au premier plan lors d'un clic.",
                             )),
                     ),
             )
