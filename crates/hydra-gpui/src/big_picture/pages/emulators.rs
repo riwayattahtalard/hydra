@@ -2,10 +2,10 @@
 //!
 //! Surfaces all console emulators (`PS1`, `PS2`, `PS3`, `PS4`, `PSP`,
 //! `GameCube & Wii`, `RetroArch`) in a dedicated top-level section with
-//! full-width ocean glass styling, reusing `settings::emulation`.
+//! its own page, reusing `settings::emulation`.
 
 use gpui::{
-    AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
+    AnyElement, App, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 use hydra_bp_nav::layout::EMULATORS_PAGE_REGION_ID;
@@ -55,28 +55,9 @@ impl EmulatorsPage {
 
         let emulation_panel = emulation::render(state, content_w, window);
 
-        let header = div()
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .child(
-                div()
-                    .text_size(px(30.))
-                    .font_family(crate::marelle::title_font())
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(theme::text())
-                    .child(if fr() { "Émulateurs" } else { "Emulators" }),
-            )
-            .child(
-                div()
-                    .text_size(px(14.))
-                    .text_color(theme::text_secondary())
-                    .child(if fr() {
-                        "Configurez les émulateurs consoles, BIOS, firmwares et sauvegardes."
-                    } else {
-                        "Configure console emulators, BIOS files, firmware, and saves."
-                    }),
-            );
+        // a system's own view has its title
+        let header = matches!(state.view, emulation::View::Grid)
+            .then(|| crate::marelle::title(if fr() { "Émulateurs" } else { "Emulators" }, 36.));
 
         Group::vertical(EMULATORS_PAGE_REGION_ID)
             .scope(|| {
@@ -101,7 +82,7 @@ impl EmulatorsPage {
                                     .flex()
                                     .flex_col()
                                     .gap(px(18.))
-                                    .child(header)
+                                    .children(header)
                                     .child(emulation_panel),
                             ),
                     )

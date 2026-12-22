@@ -16,7 +16,8 @@ use image::{Rgba, RgbaImage};
 
 use super::board::avatar;
 use super::{
-    LeaderboardsPage, Pic, RAIL_WIDTH, RailItem, View, number, ordinal, race_line, rival_value,
+    LeaderboardsPage, Pic, RAIL_WIDTH, RailItem, View, marelle, number, ordinal, race_line,
+    rival_value,
 };
 use crate::app::{self, tr, tr_with};
 use crate::assets::icon;
@@ -138,7 +139,7 @@ fn tile(metric: &str, days: i64) -> Div {
 }
 
 /// The viewer's position on the board, over the board's size.
-fn rail_rank(race: Option<&Race>) -> Div {
+fn rail_rank(race: Option<&Race>, chosen: bool) -> Div {
     let column = div().flex_none().flex().flex_col().items_end();
     let strong = |text: String, color: gpui::Rgba| {
         div()
@@ -151,7 +152,7 @@ fn rail_rank(race: Option<&Race>) -> Div {
     };
     let Some(race) = race.filter(|r| !matches!(r.kind, RaceKind::Alone | RaceKind::Unranked))
     else {
-        return column.child(strong("–".into(), hex(theme::MUTED)));
+        return column.child(strong("–".into(), marelle::ink(chosen, theme::MUTED)));
     };
     let medal = (race.rank <= rival::PODIUM_SIZE && race.has_medals())
         .then(|| RANK_COLORS[race.rank.saturating_sub(1) as usize]);
@@ -163,12 +164,15 @@ fn rail_rank(race: Option<&Race>) -> Div {
         None => ordinal(race.rank),
     };
     column
-        .child(strong(position, hex(medal.unwrap_or(theme::MUTED))))
+        .child(strong(
+            position,
+            marelle::ink(chosen, medal.unwrap_or(theme::MUTED)),
+        ))
         .child(
             div()
                 .text_size(px(theme::TINY_SIZE))
                 .line_height(px(14.))
-                .text_color(hex(theme::SUBTLE))
+                .text_color(marelle::ink(chosen, theme::SUBTLE))
                 .whitespace_nowrap()
                 .child(tr_with(
                     "leaderboards.rival_of_total",
@@ -186,6 +190,7 @@ impl LeaderboardsPage {
         closest: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let chosen = selected && marelle::on(); // Dev-OS fork: the citron row
         let viewer = crate::services::leaderboards::viewer();
         let race = item.race.as_ref();
         let rival = race
@@ -232,9 +237,13 @@ impl LeaderboardsPage {
             .px(px(12.))
             .rounded(px(4.))
             .cursor_pointer()
-            .text_color(hex(theme::BODY))
+            .text_color(marelle::ink(chosen, theme::BODY))
             .bg(white(if selected { 0.1 } else { 0.0 }))
             .transitions(|t| t.bg(millis(150).with_easing(ease)))
+            .when(marelle::on(), |d| {
+                d.rounded(px(12.))
+                    .when(chosen, |d| d.bg(hex(crate::marelle::CITRON)))
+            })
             .when(!selected, |d| d.hover(|s| s.bg(white(0.05))))
             .on_click(cx.listener(move |page, _, _, cx| page.open_item(&key, cx)))
             .child(art)
@@ -248,7 +257,7 @@ impl LeaderboardsPage {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(hex(theme::MUTED))
+                            .text_color(marelle::ink(chosen, theme::MUTED))
                             .child(item.title.clone()),
                     )
                     .children(item.value.map(|value| {
@@ -265,17 +274,17 @@ impl LeaderboardsPage {
                                 .gap(px(6.))
                                 .text_size(px(theme::SMALL_SIZE))
                                 .line_height(px(16.))
-                                .text_color(hex(theme::SUBTLE))
+                                .text_color(marelle::ink(chosen, theme::SUBTLE))
                                 .when(closest, |d| {
                                     d.font_weight(FontWeight::BOLD)
-                                        .text_color(hex(theme::MUTED))
+                                        .text_color(marelle::ink(chosen, theme::MUTED))
                                 })
                                 .children(faces)
                                 .child(div().flex_1().min_w_0().child(line)),
                         )
                     }),
             )
-            .child(rail_rank(race))
+            .child(rail_rank(race, chosen))
             .into_any_element()
     }
 
@@ -349,7 +358,14 @@ impl LeaderboardsPage {
             selected,
             cx,
         );
-        let ink = if stats { theme::MUTED } else { theme::BODY };
+        let chosen = stats && marelle::on(); // Dev-OS fork
+        let ink = if chosen {
+            crate::marelle::ON_ACCENT
+        } else if stats {
+            theme::MUTED
+        } else {
+            theme::BODY
+        };
         div()
             .w(px(RAIL_WIDTH))
             .flex_none()
@@ -359,8 +375,14 @@ impl LeaderboardsPage {
             .pt(px(20.))
             .px(px(16.))
             .pb(px(32.))
-            .border_r_1()
-            .border_color(theme::border())
+            .map(|d| {
+                // Dev-OS fork: a rounded panel
+                if marelle::on() {
+                    marelle::rail(d)
+                } else {
+                    d.border_r_1().border_color(theme::border())
+                }
+            })
             .children(overall)
             .children(by_game)
             .child(
@@ -382,6 +404,8 @@ impl LeaderboardsPage {
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(hex(ink))
                             .bg(white(if stats { 0.1 } else { 0.0 }))
+                            .when(marelle::on(), |d| d.rounded(px(12.)))
+                            .when(chosen, |d| d.bg(hex(crate::marelle::CITRON)))
                             .transitions(|t| {
                                 t.bg(millis(150).with_easing(ease))
                                     .text_color(millis(150).with_easing(ease))

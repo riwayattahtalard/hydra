@@ -36,6 +36,8 @@ pub struct BigPicture {
     pub(super) toast: super::components::toast::ToastHost,
     /// The pathname whose entry focus hasn't landed yet.
     pending_route_focus: Option<String>,
+    /// Dev-OS fork: the frames the library's focus has waited for its games.
+    library_entry_frames: u8,
     /// The location key the history bridge last recorded.
     history_key: Option<String>,
     /// The session was seen signed in (the notification count was fetched
@@ -120,6 +122,7 @@ impl BigPicture {
             router,
             root_focus,
             pending_route_focus: Some(pathname),
+            library_entry_frames: 0,
             history_key: None,
             signed_in_seen: false,
             window: window.window_handle().window_id(),
@@ -234,6 +237,25 @@ impl BigPicture {
         if !nav::has_region(region) {
             return;
         }
+        // Dev-OS fork: the library opens on its first game
+        const LIBRARY_GRID: &str = "library-focus-grid";
+        if region == ids::LIBRARY_PAGE_REGION_ID {
+            if nav::has_region(LIBRARY_GRID)
+                && nav::set_focus_region(LIBRARY_GRID, FocusDirection::Right, Some(false), window)
+                    .is_some()
+            {
+                self.pending_route_focus = None;
+                self.library_entry_frames = 0;
+                return;
+            }
+            // its games come a few frames after the page
+            if self.library_entry_frames < 20 && !super::library::games().is_empty() {
+                self.library_entry_frames += 1;
+                window.request_animation_frame();
+                return;
+            }
+            self.library_entry_frames = 0;
+        }
         if nav::set_focus_region(region, FocusDirection::Right, Some(false), window).is_some() {
             self.pending_route_focus = None;
         }
@@ -331,6 +353,14 @@ impl Render for BigPicture {
                                         .h(viewport.height)
                                         .children(layer)
                                 });
+                                // Dev-OS fork: in Marelle a dialog darkens
+                                // the header too, and is never under it
+                                let (layer, layer_over) =
+                                    if crate::custom_theme::current().is_none() {
+                                        (None, layer)
+                                    } else {
+                                        (layer, None)
+                                    };
                                 // the content column
                                 div()
                                     .relative()
@@ -359,6 +389,7 @@ impl Render for BigPicture {
                                     .children(keyboard_spacer)
                                     // the header, over the page
                                     .child(header)
+                                    .children(layer_over)
                             });
                         // the shell row (full width; the drawer slides over from left when opened)
                         div()

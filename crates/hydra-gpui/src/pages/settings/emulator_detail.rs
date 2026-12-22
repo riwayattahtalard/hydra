@@ -7,6 +7,9 @@
 //! folder) is a section of its own. shadPS4's firmware modules (optional)
 //! and trophy key are resources of the PS4 detail.
 
+// Dev-OS fork: Marelle's page
+mod marelle;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -2580,7 +2583,12 @@ impl SettingsPage {
                         })),
                 )
             });
-        let mut col = div().flex().flex_col().gap(px(28.)).child(library);
+        let mut col = div()
+            .flex()
+            .flex_col()
+            .gap(px(28.))
+            // Dev-OS fork: Marelle's page has the figures above
+            .when(!marelle::on(), |d| d.child(library));
         // RetroArch shows its ROMs once a scan ran
         let scanned = self
             .detail_retroarch()
@@ -2860,6 +2868,10 @@ impl SettingsPage {
         let Some(d) = self.emulation.detail.as_ref() else {
             return div().into_any_element();
         };
+        // Dev-OS fork: Marelle's page, unless a CSS theme is on
+        if marelle::on() {
+            return self.marelle_detail(window, cx);
+        }
         let target = d.target.clone();
         let tab = d.tab;
         let retro = target == "retroarch";

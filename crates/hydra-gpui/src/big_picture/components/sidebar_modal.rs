@@ -254,6 +254,8 @@ impl SidebarModal {
         content: impl FnOnce(&str, &mut Window) -> AnyElement,
     ) -> Option<AnyElement> {
         let now = Instant::now();
+        // Dev-OS fork: Marelle's look, unless a CSS theme is on
+        let marelle = crate::custom_theme::current().is_none();
         let motion = &state.motion;
         if !motion.mounted(now) {
             return None;
@@ -378,6 +380,17 @@ impl SidebarModal {
                 .h(px(height))
                 .bg(white(0.08))
                 .when(active_focused, |d| d.bg(white(0.16)))
+                // Dev-OS fork: Marelle's choice, citron while it has the focus
+                .when(marelle, |d| {
+                    d.left(px(12.))
+                        .right(px(12.))
+                        .rounded(px(12.))
+                        .bg(crate::theme::hex(if active_focused {
+                            crate::marelle::CITRON
+                        } else {
+                            crate::marelle::RAISED
+                        }))
+                })
                 .transitions(|t| t.bg(css(160, crate::theme::ease)))
         });
 
@@ -481,7 +494,16 @@ impl SidebarModal {
                                     .overflow_hidden()
                                     .text_size(px(14.))
                                     .line_height(px(14. * 1.2))
-                                    .text_color(if is_active {
+                                    .when(marelle, |d| {
+                                        d.px(px(28.))
+                                            .text_size(px(16.))
+                                            .line_height(px(20.))
+                                            .py(px(14.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                    })
+                                    .text_color(if is_active && marelle && active_focused {
+                                        crate::theme::hex(crate::marelle::ON_ACCENT)
+                                    } else if is_active {
                                         theme::text()
                                     } else {
                                         theme::text_secondary()
@@ -489,7 +511,9 @@ impl SidebarModal {
                                     .transitions(|t| t.text_color(css(160, crate::theme::ease)))
                                     .when(tab.disabled, |d| d.opacity(0.45))
                                     .when(pointer && !tab.disabled, |d| {
-                                        d.cursor_pointer().hover(|s| s.text_color(theme::text()))
+                                        d.cursor_pointer().when(!(marelle && is_active), |d| {
+                                            d.hover(|s| s.text_color(theme::text()))
+                                        })
                                     })
                                     .child(fx::probe(format!("{focus_id}-box")))
                                     .child(match tab.label_element {
@@ -546,7 +570,11 @@ impl SidebarModal {
                                     .w(px(size.width.0 as f32 / scale))
                                     .h(px(size.height.0 as f32 / scale))
                                     // the dialog's rounded corner clips it
-                                    .rounded_tl(px(theme::spacing(3.) - 1.))
+                                    .rounded_tl(px(if marelle {
+                                        20.
+                                    } else {
+                                        theme::spacing(3.) - 1.
+                                    }))
                             }))
                             .child(div().absolute().inset_0().bg(gpui::linear_gradient(
                                 180.,
@@ -579,11 +607,22 @@ impl SidebarModal {
                                     .text_size(px(16.))
                                     .font_weight(FontWeight::BOLD)
                                     .line_height(px(16. * 1.2))
+                                    .when(marelle, |d| {
+                                        d.font_family(crate::marelle::title_font())
+                                            .text_size(px(24.))
+                                            .line_height(px(32.))
+                                    })
                                     .when_some(self.title_shadow, |d, shadow| d.text_shadow(shadow))
                                     .child(crate::big_picture::components::exact(&self.title)),
                             ),
                     )
-                    .child(div().flex_none().h(px(1.)).mx(px(24.)).bg(white(0.14)))
+                    .child(
+                        div()
+                            .flex_none()
+                            .h(px(1.))
+                            .mx(px(24.))
+                            .when(!marelle, |d| d.bg(white(0.14))),
+                    )
                     .child(tab_list);
 
                 // the content: left goes back to the active tab
@@ -622,6 +661,7 @@ impl SidebarModal {
                                 }
                             })
                             .bg(theme::surface())
+                            .when(marelle, |d| d.rounded_r(px(20.)))
                             .child(nav::elements::region_probe(&content_region))
                             .children(inner)
                     });
@@ -648,10 +688,16 @@ impl SidebarModal {
                 .min_h(px(min_h))
                 .max_h(px(max_h))
                 .when_some(height, |d, h| d.h(px(h.max(min_h).min(max_h))))
-                .rounded(px(theme::spacing(3.)))
+                .map(|d| {
+                    if marelle {
+                        d.rounded(px(20.))
+                    } else {
+                        d.rounded(px(theme::spacing(3.)))
+                            .border_1()
+                            .border_color(theme::secondary())
+                    }
+                })
                 .bg(theme::background())
-                .border_1()
-                .border_color(theme::secondary())
                 .text_color(theme::text())
                 .shadow(vec![
                     gpui::BoxShadow::new(px(0.), px(24.), crate::big_picture::theme::black(0.55))

@@ -45,7 +45,13 @@ fn hint(button: &'static str, label: &'static str) -> gpui::Div {
         .flex()
         .items_center()
         .gap(px(9.))
-        .child(keycap(button))
+        .map(|d| match button {
+            // the triggers go by two
+            "LT" => d
+                .child(bumper_badge::bumper_badge("LT", false))
+                .child(bumper_badge::bumper_badge("RT", false)),
+            _ => d.child(keycap(button)),
+        })
         .child(words(label))
 }
 
@@ -63,7 +69,9 @@ fn hints(route: &Route) -> Vec<(&'static str, &'static str)> {
             ("X", t("Clear all", "Tout effacer")),
             ("B", t("Close", "Fermer")),
         ],
-        Route::Catalogue | Route::EmulationGames | Route::Recompilation { .. } if covered => {
+        Route::Library | Route::Catalogue | Route::EmulationGames | Route::Recompilation { .. }
+            if covered =>
+        {
             vec![("A", t("Choose", "Choisir")), ("B", t("Close", "Fermer"))]
         }
         Route::Home if on_path => vec![
@@ -72,7 +80,13 @@ fn hints(route: &Route) -> Vec<(&'static str, &'static str)> {
             options,
             ("↓", t("Discover", "À découvrir")),
         ],
-        Route::Home | Route::Library => vec![("A", t("Open", "Ouvrir")), options],
+        Route::Home => vec![("A", t("Open", "Ouvrir")), options],
+        Route::Library => vec![
+            ("A", t("Open", "Ouvrir")),
+            ("X", t("Play", "Jouer")),
+            options,
+            ("LT", t("Collections", "Collections")),
+        ],
         Route::Catalogue | Route::EmulationGames => vec![
             ("A", t("Open", "Ouvrir")),
             ("Y", t("Sort and filter", "Trier et filtrer")),
@@ -82,8 +96,16 @@ fn hints(route: &Route) -> Vec<(&'static str, &'static str)> {
             ("X", t("Install or play", "Installer ou jouer")),
             ("Y", t("Sort and filter", "Trier et filtrer")),
         ],
+        // an emulator's own page
+        Route::Emulators if crate::big_picture::nav::has_region("emulation-detail-region") => {
+            vec![("A", t("Edit", "Modifier")), back]
+        }
         Route::Emulators => vec![("A", t("Open", "Ouvrir"))],
-        Route::Downloads => vec![("A", t("Select", "Sélectionner")), options],
+        Route::Downloads => vec![
+            ("A", t("Select", "Sélectionner")),
+            ("X", t("Move or play", "Déplacer ou jouer")),
+            options,
+        ],
         Route::Recompilation { .. } => vec![
             ("A", t("Select", "Sélectionner")),
             ("X", t("Options", "Options")),

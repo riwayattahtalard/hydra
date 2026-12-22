@@ -33,13 +33,20 @@ pub(super) fn load_cover(
         return;
     };
     let classics = page.results_mode == Mode::Classics;
+    // Dev-OS fork: Steam's portrait cover first, the wide one cut to fit
+    // when a game has none
+    let portrait = page
+        .results
+        .get(index)
+        .and_then(|i| crate::marelle::steam_cover(&i.shop, &i.object_id));
     let scale = app::scale();
     let weak = cx.entity().downgrade();
     app::loader().run(move |http| {
-        let source: hydra_media::images::Source = url.clone().into();
-        let Some(img) = hydra_media::images::fetch(http, &source)
-            .and_then(|bytes| hydra_media::images::open_bytes(&bytes))
-        else {
+        let Some(img) = portrait.into_iter().chain([url]).find_map(|url| {
+            let source: hydra_media::images::Source = url.into();
+            hydra_media::images::fetch(http, &source)
+                .and_then(|bytes| hydra_media::images::open_bytes(&bytes))
+        }) else {
             return;
         };
         let (cover, backdrop) = if classics {
@@ -802,7 +809,10 @@ pub(super) fn results(
         }
     }
     let pagination = pagination(page, cx);
-    // Full-width portrait cover grid for modern & classics results
+    // Dev-OS fork: covers instead of the rows and cards
+    if skeleton_on && super::marelle::on() {
+        return super::grid::waiting(page);
+    }
     if !skeleton_on && !page.search_failed && !page.results.is_empty() {
         return super::grid::render(page, pagination, cx);
     }

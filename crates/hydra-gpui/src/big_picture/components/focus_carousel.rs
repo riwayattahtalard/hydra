@@ -979,11 +979,18 @@ impl FocusCarousel {
                 .items_center()
                 .justify_center()
                 .size(px(44.))
-                .rounded(px(theme::SPACING_UNIT))
+                // Dev-OS fork: Marelle's square buttons have no line
+                .map(|d| {
+                    if crate::custom_theme::current().is_none() {
+                        d.rounded(px(11.))
+                    } else {
+                        d.rounded(px(theme::SPACING_UNIT))
+                            .border_1()
+                            .border_color(theme::secondary_border())
+                    }
+                })
                 .text_color(theme::text())
                 .bg(theme::secondary())
-                .border_1()
-                .border_color(theme::secondary_border())
                 .when(!enabled, |d| d.opacity(0.5))
                 .transitions(|t| {
                     t.bg(css(200, crate::theme::ease_in_out))

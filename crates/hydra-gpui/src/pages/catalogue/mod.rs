@@ -9,6 +9,7 @@
 pub(crate) mod data;
 mod grid; // Dev-OS fork
 mod items;
+mod marelle; // Dev-OS fork
 mod onboarding;
 mod rail;
 
@@ -184,9 +185,17 @@ impl CataloguePage {
                     cx.notify();
                 },
             ));
-            sections.insert(k, Self::new_section(search));
+            let mut section = Self::new_section(search);
+            // Dev-OS fork: the panel opens on the genres
+            if marelle::on() && k != "genres" {
+                section.open = false;
+                section.open_tween.jump(0.0);
+                section.chevron.jump(0.0);
+            }
+            sections.insert(k, section);
         }
-        let release = Self::new_section(crate::components::text_field::text_state(cx));
+        let mut release = Self::new_section(crate::components::text_field::text_state(cx));
+        release.open = !marelle::on(); // Dev-OS fork
         let mut page = CataloguePage {
             scroll: ScrollArea::new(),
             filters: Filters::initial(),
@@ -875,178 +884,144 @@ impl CataloguePage {
             },
         );
         let fr = app::i18n().language().starts_with("fr");
-        let summary_row = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_between()
-            .gap(px(12.))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .min_w_0()
-                    .child(
-                        div()
-                            .text_size(px(24.))
-                            .font_family(crate::marelle::title_font())
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(hex(theme::MUTED))
-                            .child(if self.mode == Mode::Classics {
-                                if fr {
-                                    "Jeux Émulation"
+        let summary_row = if marelle::on() {
+            // Dev-OS fork
+            let narrow = shell::container_width() <= 768.;
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(20.))
+                .child(self.heading(narrow, cx))
+                .children(self.consoles(cx))
+        } else {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(px(24.))
+                                .font_family(crate::marelle::title_font())
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(hex(theme::MUTED))
+                                .child(if self.mode == Mode::Classics {
+                                    if fr {
+                                        "Jeux Émulation"
+                                    } else {
+                                        "Emulation Games"
+                                    }
+                                } else if fr {
+                                    "Jeux PC"
                                 } else {
-                                    "Emulation Games"
+                                    "PC Games"
+                                }),
+                        )
+                        .child(
+                            // span.catalogue__result-count
+                            div()
+                                .text_size(px(theme::SMALL_SIZE))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(hex(theme::SUBTLE))
+                                .map(|d| {
+                                    crate::custom_theme::apply::text(
+                                        d,
+                                        crate::custom_theme::slot::CATALOGUE_RESULT_COUNT,
+                                    )
+                                })
+                                .child(result_count),
+                        ),
+                )
+                .child({
+                    let mut row = div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(8.))
+                        .flex_none()
+                        .child(
+                            button(
+                                "catalogue-toggle-filters",
+                                if self.filters_open || count > 0 {
+                                    ButtonTheme::Primary
+                                } else {
+                                    ButtonTheme::Outline
+                                },
+                            )
+                            .small(true)
+                            .label(if count > 0 {
+                                format!(
+                                    "{} ({count})",
+                                    if fr {
+                                        "Trier et filtrer"
+                                    } else {
+                                        "Sort & filter"
+                                    }
+                                )
+                            } else if self.filters_open {
+                                if fr {
+                                    "Masquer filtres".to_string()
+                                } else {
+                                    "Hide filters".to_string()
                                 }
                             } else if fr {
-                                "Jeux PC"
+                                "Trier et filtrer".to_string()
                             } else {
-                                "PC Games"
-                            }),
-                    )
-                    .child(
-                        // span.catalogue__result-count
-                        div()
-                            .text_size(px(theme::SMALL_SIZE))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(hex(theme::SUBTLE))
-                            .map(|d| {
-                                crate::custom_theme::apply::text(
-                                    d,
-                                    crate::custom_theme::slot::CATALOGUE_RESULT_COUNT,
-                                )
+                                "Sort & filter".to_string()
                             })
-                            .child(result_count),
-                    ),
-            )
-            .child({
-                let mut row = div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(8.))
-                    .flex_none()
-                    .child(
-                        button(
-                            "catalogue-toggle-filters",
-                            if self.filters_open || count > 0 {
-                                ButtonTheme::Primary
-                            } else {
-                                ButtonTheme::Outline
-                            },
+                            .on_click(cx.listener(
+                                |page: &mut CataloguePage, _, _, cx| {
+                                    page.filters_open = !page.filters_open;
+                                    cx.notify();
+                                },
+                            )),
                         )
-                        .small(true)
-                        .label(if count > 0 {
-                            format!(
-                                "{} ({count})",
-                                if fr {
-                                    "Trier et filtrer"
-                                } else {
-                                    "Sort & filter"
-                                }
-                            )
-                        } else if self.filters_open {
-                            if fr {
-                                "Masquer filtres".to_string()
-                            } else {
-                                "Hide filters".to_string()
-                            }
-                        } else if fr {
-                            "Trier et filtrer".to_string()
-                        } else {
-                            "Sort & filter".to_string()
-                        })
-                        .on_click(cx.listener(
-                            |page: &mut CataloguePage, _, _, cx| {
-                                page.filters_open = !page.filters_open;
-                                cx.notify();
-                            },
-                        )),
-                    )
-                    .child(
-                        button(
-                            "catalogue-all-pill",
-                            if count == 0
-                                && self.filters.title.is_empty()
-                                && sort_value == "popularity:desc"
-                            {
-                                ButtonTheme::Choice
-                            } else {
-                                ButtonTheme::Outline
-                            },
-                        )
-                        .small(true)
-                        .label(if fr { "Tout" } else { "All" })
-                        .on_click(cx.listener(
-                            |page: &mut CataloguePage, _, _, cx| {
-                                page.filters.clear_categories();
-                                page.filters.title.clear();
-                                page.filters.sort_by = "popularity".into();
-                                page.filters.sort_order = "desc".into();
-                                page.page = 1;
-                                page.refresh(cx);
-                            },
-                        )),
-                    );
-
-                if self.mode == Mode::Modern {
-                    for (genre_key, label_fr, label_en) in [
-                        ("Action", "Action", "Action"),
-                        ("Adventure", "Aventure", "Adventure"),
-                        ("RPG", "RPG", "RPG"),
-                        ("Indie", "Indé", "Indie"),
-                    ] {
-                        let active = self.filters.genres.iter().any(|g| g == genre_key);
-                        let g_key = genre_key.to_string();
-                        row = row.child(
+                        .child(
                             button(
-                                SharedString::from(format!("catalogue-quick-genre-{genre_key}")),
-                                if active {
+                                "catalogue-all-pill",
+                                if count == 0
+                                    && self.filters.title.is_empty()
+                                    && sort_value == "popularity:desc"
+                                {
                                     ButtonTheme::Choice
                                 } else {
                                     ButtonTheme::Outline
                                 },
                             )
                             .small(true)
-                            .label(if fr { label_fr } else { label_en })
+                            .label(if fr { "Tout" } else { "All" })
                             .on_click(cx.listener(
-                                move |page: &mut CataloguePage, _, _, cx| {
-                                    if let Some(pos) =
-                                        page.filters.genres.iter().position(|g| g == &g_key)
-                                    {
-                                        page.filters.genres.remove(pos);
-                                    } else {
-                                        page.filters.genres.push(g_key.clone());
-                                    }
+                                |page: &mut CataloguePage, _, _, cx| {
+                                    page.filters.clear_categories();
+                                    page.filters.title.clear();
+                                    page.filters.sort_by = "popularity".into();
+                                    page.filters.sort_order = "desc".into();
                                     page.page = 1;
                                     page.refresh(cx);
                                 },
                             )),
                         );
-                    }
-                } else if let Some(lb) = &self.launchbox {
-                    let targets: &[(&[&str], &str)] = &[
-                        (&["playstation 2", "ps2"], "PS2"),
-                        (&["playstation", "ps1", "psx"], "PS1"),
-                        (&["psp", "playstation portable"], "PSP"),
-                        (&["gamecube"], "GameCube"),
-                        (&["nintendo 64", "n64"], "N64"),
-                    ];
-                    for (aliases, short_label) in targets {
-                        if let Some((pkey, _)) = lb.platforms.iter().find(|(k, n)| {
-                            let kl = k.to_ascii_lowercase();
-                            let nl = n.to_ascii_lowercase();
-                            aliases
-                                .iter()
-                                .any(|a| kl == *a || nl == *a || nl.contains(a))
-                        }) {
-                            let active = self.filters.platforms.iter().any(|p| p == pkey);
-                            let p_key = pkey.clone();
+
+                    if self.mode == Mode::Modern {
+                        for (genre_key, label_fr, label_en) in [
+                            ("Action", "Action", "Action"),
+                            ("Adventure", "Aventure", "Adventure"),
+                            ("RPG", "RPG", "RPG"),
+                            ("Indie", "Indé", "Indie"),
+                        ] {
+                            let active = self.filters.genres.iter().any(|g| g == genre_key);
+                            let g_key = genre_key.to_string();
                             row = row.child(
                                 button(
                                     SharedString::from(format!(
-                                        "catalogue-quick-plat-{short_label}"
+                                        "catalogue-quick-genre-{genre_key}"
                                     )),
                                     if active {
                                         ButtonTheme::Choice
@@ -1055,15 +1030,15 @@ impl CataloguePage {
                                     },
                                 )
                                 .small(true)
-                                .label(*short_label)
+                                .label(if fr { label_fr } else { label_en })
                                 .on_click(cx.listener(
                                     move |page: &mut CataloguePage, _, _, cx| {
                                         if let Some(pos) =
-                                            page.filters.platforms.iter().position(|p| p == &p_key)
+                                            page.filters.genres.iter().position(|g| g == &g_key)
                                         {
-                                            page.filters.platforms.remove(pos);
+                                            page.filters.genres.remove(pos);
                                         } else {
-                                            page.filters.platforms.push(p_key.clone());
+                                            page.filters.genres.push(g_key.clone());
                                         }
                                         page.page = 1;
                                         page.refresh(cx);
@@ -1071,11 +1046,61 @@ impl CataloguePage {
                                 )),
                             );
                         }
+                    } else if let Some(lb) = &self.launchbox {
+                        let targets: &[(&[&str], &str)] = &[
+                            (&["playstation 2", "ps2"], "PS2"),
+                            (&["playstation", "ps1", "psx"], "PS1"),
+                            (&["psp", "playstation portable"], "PSP"),
+                            (&["gamecube"], "GameCube"),
+                            (&["nintendo 64", "n64"], "N64"),
+                        ];
+                        for (aliases, short_label) in targets {
+                            if let Some((pkey, _)) = lb.platforms.iter().find(|(k, n)| {
+                                let kl = k.to_ascii_lowercase();
+                                let nl = n.to_ascii_lowercase();
+                                aliases
+                                    .iter()
+                                    .any(|a| kl == *a || nl == *a || nl.contains(a))
+                            }) {
+                                let active = self.filters.platforms.iter().any(|p| p == pkey);
+                                let p_key = pkey.clone();
+                                row = row.child(
+                                    button(
+                                        SharedString::from(format!(
+                                            "catalogue-quick-plat-{short_label}"
+                                        )),
+                                        if active {
+                                            ButtonTheme::Choice
+                                        } else {
+                                            ButtonTheme::Outline
+                                        },
+                                    )
+                                    .small(true)
+                                    .label(*short_label)
+                                    .on_click(cx.listener(
+                                        move |page: &mut CataloguePage, _, _, cx| {
+                                            if let Some(pos) = page
+                                                .filters
+                                                .platforms
+                                                .iter()
+                                                .position(|p| p == &p_key)
+                                            {
+                                                page.filters.platforms.remove(pos);
+                                            } else {
+                                                page.filters.platforms.push(p_key.clone());
+                                            }
+                                            page.page = 1;
+                                            page.refresh(cx);
+                                        },
+                                    )),
+                                );
+                            }
+                        }
                     }
-                }
 
-                row.child(div().w(px(180.)).child(select))
-            });
+                    row.child(div().w(px(180.)).child(select))
+                })
+        };
         let filters_row = (count > 0).then(|| {
             let chip_els =
                 chips
@@ -1180,13 +1205,22 @@ impl Render for CataloguePage {
         let rail = rail::rail(self, now, window, cx);
         let narrow = container > 9.0 && container <= 768.0;
         let rail_w = (grid_w * 0.28).clamp(280.0, 380.0);
+        // Dev-OS fork: the panel on the left
+        let left = marelle::on();
+        let (rail_w, rail_gap, side) = if left {
+            (marelle::PANEL, marelle::PANEL_GAP, marelle::SIDE)
+        } else {
+            (rail_w, 16., 24.)
+        };
+        let panel_shown = self.panel_shown(narrow);
         // div.catalogue__content
         let content = div()
             .relative()
             .flex()
             .when(narrow, |d| d.flex_col())
+            .when(left && !narrow, |d| d.flex_row_reverse())
             .items_start()
-            .gap(px(16.))
+            .gap(px(rail_gap))
             .map(|d| {
                 crate::custom_theme::apply::surface(
                     d,
@@ -1230,7 +1264,7 @@ impl Render for CataloguePage {
             // div.catalogue__filters-container (a theme's `display: none`
             // gives the results its room)
             .when(
-                self.filters_open
+                panel_shown
                     && !crate::custom_theme::apply::removed(
                         crate::custom_theme::slot::CATALOGUE_FILTERS,
                     ),
@@ -1245,10 +1279,11 @@ impl Render for CataloguePage {
             );
         let body = div()
             .w_full()
-            .p(px(24.))
+            .p(px(side))
+            .when(left, |d| d.pt(px(20.)).gap(px(24.)))
+            .when(!left, |d| d.gap(px(16.)))
             .flex()
             .flex_col()
-            .gap(px(16.))
             .child(header)
             // Dev-OS fork: the recompilations matching the search
             .children(super::catalogue_recomp::banner(&self.filters.title))

@@ -3,6 +3,9 @@
 //! network/peak, the speed chart in the art's colour), then the queued and
 //! the completed downloads.
 
+// Dev-OS fork: Marelle's page
+mod marelle;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -673,11 +676,21 @@ impl DownloadsPage {
             .backdrop_blur(px(12.))
             .bg(white(0.1))
             .transitions(|t| t.bg(millis(200).with_easing(ease)))
-            .hover(|s| s.bg(white(0.2)))
+            .map(|d| {
+                // Dev-OS fork: Marelle's cell
+                if crate::downloads_face::on() {
+                    return d
+                        .flex_none()
+                        .rounded(px(12.))
+                        .border_color(theme::rgba8(0, 0, 0, 0.))
+                        .bg(hex(crate::marelle::RAISED))
+                        .hover(|s| s.bg(hex(crate::marelle::RAISED_HOVER)));
+                }
+                d.hover(|s| s.bg(white(0.2))).shadow(vec![
+                    BoxShadow::new(px(0.), px(10.), black(0.1)).blur_radius(px(15.)),
+                ])
+            })
             .active(|s| s.opacity(theme::ACTIVE_OPACITY))
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(10.), black(0.1)).blur_radius(px(15.)),
-            ])
             .cursor_pointer()
             .child(
                 svg()
@@ -930,6 +943,7 @@ impl DownloadsPage {
         // then the row's only child, at its left), and an empty one (not
         // downloading) takes no height
         let show_time = !extracting && !live.is_some_and(|p| p.is_checking_files);
+        let eta_text = eta.clone();
         let eta_row = div()
             .when(show_time && !eta.is_empty(), |d| d.h(px(18.)))
             .flex()
@@ -1042,6 +1056,65 @@ impl DownloadsPage {
                         .on_click(move |_, _, cx| Self::confirm_cancel(id_cancel.clone(), cx)),
                 )
         });
+        // Dev-OS fork: Marelle's panel
+        if crate::downloads_face::on() {
+            let whole = live
+                .and_then(|p| p.download.get("fileSize"))
+                .or_else(|| download.get("fileSize"))
+                .and_then(Value::as_f64);
+            let seeds = live.filter(|p| {
+                downloader == Some(Downloader::Torrent) && (p.num_seeds > 0 || p.num_peers > 0)
+            });
+            let open = div()
+                .id("hero-open")
+                .absolute()
+                .inset_0()
+                .map(focus::keyboard_button)
+                .rounded(px(14.))
+                .cursor_pointer()
+                .on_click(cx.listener({
+                    let id = id.clone();
+                    move |_, _, _, cx| {
+                        let (shop, object_id) = split_id(&id);
+                        cx.emit(NavEvent::Navigate(format!("/game/{shop}/{object_id}")));
+                    }
+                }));
+            return marelle::hero(
+                marelle::Hero {
+                    title: text(game, "title").unwrap_or_default().to_string(),
+                    note: if status.is_empty() { eta_text } else { status },
+                    art,
+                    fraction: bar,
+                    percent: crate::downloads_face::percent(progress),
+                    transfer: crate::downloads_face::transfer(bytes, whole),
+                    speed: if peak > speed {
+                        format!(
+                            "{}, {} {}",
+                            crate::downloads_face::units(&format_speed(speed, in_megabytes)),
+                            crate::marelle::say("peak", "pic"),
+                            crate::downloads_face::units(&format_speed(peak, in_megabytes))
+                        )
+                    } else {
+                        crate::downloads_face::units(&format_speed(speed, in_megabytes))
+                    },
+                    peers: seeds.map(|p| {
+                        format!(
+                            "{} {}",
+                            p.num_seeds + p.num_peers,
+                            crate::marelle::say("peers", "pairs")
+                        )
+                    }),
+                    history,
+                    open: open.into_any_element(),
+                    buttons: job_cancel
+                        .into_iter()
+                        .chain(buttons)
+                        .map(IntoElement::into_any_element)
+                        .collect(),
+                },
+                page_w,
+            );
+        }
         // __progress-row--bar: 8px under the logo row's spacing, the
         // buttons at the row's end (align-items: flex-end), level with the
         // bar's bottom
@@ -1474,6 +1547,8 @@ impl DownloadsPage {
                 cx.emit(NavEvent::Navigate(format!("/game/{shop}/{object_id}")));
             })
         };
+        // Dev-OS fork: Marelle's rows are compact
+        let compact = crate::downloads_face::on();
         let thumb = div()
             .id(("download-thumb", index))
             // outline 2px rgba(255,255,255,.5), offset 2px
@@ -1487,10 +1562,10 @@ impl DownloadsPage {
                 });
                 s
             })
-            .w(px(200.))
-            .h(px(100.))
+            .w(px(if compact { 96. } else { 200. }))
+            .h(px(if compact { 54. } else { 100. }))
             .flex_none()
-            .rounded(px(18.))
+            .rounded(px(if compact { 11. } else { 18. }))
             .overflow_hidden()
             .bg(hex(theme::SURFACE_ELEVATED))
             .border_1()
@@ -1524,6 +1599,14 @@ impl DownloadsPage {
                         s.bg(theme::rgba8(0x12, 0x12, 0x12, 0.1))
                     }),
             );
+        let note = {
+            let mut parts = vec![crate::downloads_face::units(&size)];
+            parts.extend(downloader.map(|d| d.name().to_string()));
+            if seeding {
+                parts.push(tr("downloads.seeding").to_string());
+            }
+            parts.join(", ")
+        };
         let info = div()
             .flex_1()
             .min_w_0()
@@ -1856,6 +1939,41 @@ impl DownloadsPage {
             )
             .into_any_element(),
         );
+        // Dev-OS fork: Marelle's row
+        if compact {
+            let title = div()
+                .id(("download-title", index))
+                .map(focus::keyboard_button_plain)
+                .self_start()
+                .max_w_full()
+                .min_w_0()
+                .truncate()
+                .cursor_pointer()
+                .text_size(px(16.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(hex(crate::marelle::INK))
+                .on_click({
+                    let id = id.clone();
+                    cx.listener(move |_, _, _, cx: &mut Context<DownloadsPage>| {
+                        let (shop, object_id) = split_id(&id);
+                        cx.emit(NavEvent::Navigate(format!("/game/{shop}/{object_id}")));
+                    })
+                })
+                .child(text(game, "title").unwrap_or_default().to_string());
+            return marelle::row(
+                thumb.into_any_element(),
+                title.into_any_element(),
+                note,
+                queued_group.then(|| {
+                    (
+                        progress,
+                        bar,
+                        awaiting.then(|| tr("downloads.waiting_for_debrid")),
+                    )
+                }),
+                actions,
+            );
+        }
         div()
             .relative()
             .h(px(100.))
@@ -1894,6 +2012,10 @@ impl DownloadsPage {
             .flex()
             .flex_col()
             .gap(px(16.))
+            .when(crate::downloads_face::on(), |d| {
+                // Dev-OS fork: Marelle's rows stand closer
+                d.px(px(28.)).pt(px(top - 20.)).gap(px(10.))
+            })
             .map(|d| {
                 crate::custom_theme::apply::surface(
                     d,
@@ -2338,6 +2460,13 @@ impl Render for DownloadsPage {
             .flex()
             .flex_col()
             .pb(px(24.))
+            .when(crate::downloads_face::on(), |d| {
+                d.child(marelle::heading(
+                    downloading.len() + usize::from(state.ps4_pkg_job.is_some()),
+                    queued.len(),
+                    completed.len(),
+                ))
+            })
             .children(hero)
             .children(queued_el)
             .children(completed_el);

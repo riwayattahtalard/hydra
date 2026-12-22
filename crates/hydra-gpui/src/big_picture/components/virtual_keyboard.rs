@@ -1137,8 +1137,9 @@ impl BigPicture {
             .h(px(aside_h))
             .p(px(theme::spacing(4.)))
             .rounded(px(theme::spacing(4.)))
-            .border_1()
-            .border_color(theme::secondary_border())
+            .when(crate::custom_theme::current().is_some(), |d| {
+                d.border_1().border_color(theme::secondary_border())
+            })
             // the gradient over var(--background) composes to an opaque one
             .bg(linear_gradient(
                 180.,
@@ -1255,6 +1256,12 @@ impl BigPicture {
             _ => bg,
         };
         let focus_visible = nav::is_focus_visible(&id);
+        let marelle = crate::custom_theme::current().is_none();
+        let ink = if marelle && focus_visible {
+            crate::theme::hex(crate::marelle::ON_ACCENT)
+        } else {
+            theme::text()
+        };
         // Text antialiasing once the keyboard is open: grayscale, but LCD
         // for the labels of q, a and the action keys but Backspace and
         // Clear, and the badges of Enter, 123# and Space.
@@ -1289,12 +1296,21 @@ impl BigPicture {
             .items_center()
             .justify_center()
             .px(px(theme::spacing(2.)))
-            .rounded(px(theme::SPACING_UNIT))
-            .bg(bg)
-            .text_color(theme::text())
+            // Dev-OS fork: Marelle's keys, the focused one citron
+            .rounded(px(if marelle { 11. } else { theme::SPACING_UNIT }))
+            .bg(if marelle && focus_visible {
+                crate::theme::hex(crate::marelle::CITRON)
+            } else {
+                bg
+            })
+            .text_color(ink)
             .text_size(px(m.font))
             .line_height(px(16.59))
-            .font_weight(FontWeight::NORMAL)
+            .font_weight(if marelle {
+                FontWeight::SEMIBOLD
+            } else {
+                FontWeight::NORMAL
+            })
             .when(pointer, |d| {
                 d.cursor_pointer().on_hover(move |hovered, _, cx| {
                     let hovered = *hovered;
@@ -1334,7 +1350,11 @@ impl BigPicture {
                     .h(px(size))
                     .px(px(pad))
                     .rounded(px(999.))
-                    .text_color(theme::text_secondary())
+                    .text_color(if marelle && focus_visible {
+                        ink
+                    } else {
+                        theme::text_secondary()
+                    })
                     .text_size(px(font))
                     .font_weight(FontWeight::BOLD)
                     .line_height(px(size))
@@ -1342,7 +1362,11 @@ impl BigPicture {
                     .child(shortcut)
             }))
             .when(focus_visible, |d| {
-                d.child(outline(1., 2., theme::SPACING_UNIT, theme::ring()))
+                if marelle {
+                    d.child(outline(3., 2., 11., theme::ring()))
+                } else {
+                    d.child(outline(1., 2., theme::SPACING_UNIT, theme::ring()))
+                }
             });
         let mut item = FocusItem::new(id.clone())
             .label(label.to_string())

@@ -157,6 +157,10 @@ impl DownloadsPage {
     /// The page's navigation: up / down walk the cards across the sections;
     /// down from the last one is blocked.
     pub(super) fn nav_overrides(&self, focus_id: &str) -> Option<FocusOverrides> {
+        // Dev-OS fork: Marelle's two columns
+        if crate::downloads_face::on() {
+            return self.marelle_overrides(focus_id);
+        }
         let sections: [Vec<String>; 4] = [
             self.shown
                 .active

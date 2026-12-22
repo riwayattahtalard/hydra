@@ -40,6 +40,8 @@ use crate::ui_thread;
 
 #[path = "achievements_compare.rs"]
 mod compare;
+#[path = "achievements/marelle.rs"]
+mod marelle; // Dev-OS fork
 
 const BRAND_TEAL: u32 = 0x16b195;
 
@@ -987,7 +989,35 @@ impl Render for AchievementsPage {
         let other = self.user_id.is_some();
         let logo_scale = 1.0 + 0.05 * self.logo_hover.value(now);
         // ---- the banner
-        let summaries: Vec<AnyElement> = {
+        // Dev-OS fork: the same players, for Marelle's banner
+        let look = marelle::on();
+        let mut players = Vec::new();
+        if look {
+            let me = |done, all| marelle::Player {
+                avatar: own_avatar.clone(),
+                name: own_name.clone(),
+                done,
+                all,
+            };
+            match &self.compared {
+                Some(c) if other => {
+                    if comparing {
+                        players.push(me(c.owner.unlocked, c.owner.total));
+                    }
+                    players.push(marelle::Player {
+                        avatar: self.other_avatar.clone(),
+                        name: c.target_name.clone().into(),
+                        done: c.target.unlocked,
+                        all: c.target.total,
+                    });
+                }
+                _ if other => {}
+                _ => players.push(me(derived.own_unlocked, derived.own_total)),
+            }
+        }
+        let summaries: Vec<AnyElement> = if look {
+            Vec::new()
+        } else {
             let mut out = Vec::new();
             if let (true, Some(c)) = (comparing, &self.compared) {
                 out.push(self.summary(
@@ -1014,7 +1044,11 @@ impl Render for AchievementsPage {
             }
             out
         };
-        let banner_h = 150.0 + 16.0 + summaries.len().max(1) as f32 * 80.0;
+        let banner_h = if look {
+            marelle::banner_height(players.len() > 1)
+        } else {
+            150.0 + 16.0 + summaries.len().max(1) as f32 * 80.0
+        };
         let shop = self.shop.clone();
         let object_id = self.object_id.clone();
         let title = self.title.clone();
@@ -1150,6 +1184,11 @@ impl Render for AchievementsPage {
                     })
                     .children(summaries),
             );
+        let banner = if look {
+            self.marelle_banner(players, subscriber, cx)
+        } else {
+            banner
+        };
         // ---- the sticky toolbar
         let status = self.status;
         let sort = self.sort;
@@ -1231,13 +1270,23 @@ impl Render for AchievementsPage {
             let ra_banner = self.user_id.is_none()
                 && crate::components::ra_connect::wanted(&self.shop, self.ra_game_id);
             let measured = self.toolbar_height.clone();
+            // Dev-OS fork: the choices first, then a shorter search
+            let search = div()
+                .w(px(if look { 240. } else { 360. }))
+                .max_w_full()
+                .child(text_field(
+                    "achievements-search",
+                    &self.search,
+                    tr("achievement.search_achievements"),
+                    FieldTheme::Primary,
+                ));
+            let chips = look.then(|| self.status_chips(counts, cx));
             let toolbar = div()
                 .relative()
                 .w_full()
                 .bg(hex(theme::BACKGROUND))
-                .border_b_1()
-                .border_color(theme::border())
-                .px(px(24.))
+                .when(!look, |d| d.border_b_1().border_color(theme::border()))
+                .px(px(if look { marelle::SIDE } else { 24. }))
                 .py(px(16.))
                 .flex()
                 .flex_wrap()
@@ -1256,13 +1305,9 @@ impl Render for AchievementsPage {
                     .absolute()
                     .inset_0(),
                 )
-                .child(div().w(px(360.)).max_w_full().child(text_field(
-                    "achievements-search",
-                    &self.search,
-                    tr("achievement.search_achievements"),
-                    FieldTheme::Primary,
-                )))
-                .child(
+                .children(chips)
+                .child(search)
+                .children((!look).then(|| {
                     div().w(px(210.)).child(
                         trigger(
                             "achievements-status",
@@ -1301,8 +1346,8 @@ impl Render for AchievementsPage {
                                 );
                             },
                         )),
-                    ),
-                )
+                    )
+                }))
                 .child(sort_el)
                 // __toolbar-end: margin-left auto
                 .child(
@@ -1599,10 +1644,11 @@ impl Render for AchievementsPage {
                         .map(|p| achievement_list::format_percentage(p, &language));
                     let reveal_key = key.clone();
                     let souvenir_title = a.display_name.clone();
+                    let icon_corner = if look { 16. } else { 6. }; // Dev-OS fork
                     let picture = if is_concealed {
                         div()
                             .size(px(64.))
-                            .rounded(px(6.))
+                            .rounded(px(icon_corner))
                             .border_1()
                             .border_color(theme::border())
                             .bg(hex(theme::BACKGROUND))
@@ -1623,7 +1669,7 @@ impl Render for AchievementsPage {
                             .child(
                                 div()
                                     .size_full()
-                                    .rounded(px(6.))
+                                    .rounded(px(icon_corner))
                                     .overflow_hidden()
                                     .bg(if icon_image.is_some() {
                                         white(0.0)
@@ -1642,8 +1688,22 @@ impl Render for AchievementsPage {
                                             },
                                         )
                                     })
+                                    // Dev-OS fork: a trophy where the art is missing
+                                    .when(look && icon_image.is_none(), |d| {
+                                        let (ground, ink) = if a.unlocked {
+                                            (crate::marelle::CITRON, crate::marelle::ON_ACCENT)
+                                        } else {
+                                            (crate::marelle::RAISED, crate::marelle::MUTE)
+                                        };
+                                        d.bg(hex(ground)).flex().items_center().justify_center().child(
+                                            svg()
+                                                .path(icon(if a.unlocked { "trophy" } else { "lock" }))
+                                                .size(px(24.))
+                                                .text_color(hex(ink)),
+                                        )
+                                    })
                                     .children(icon_image.map(|image| {
-                                        crate::components::cover::cover_rounded(image, 6.0)
+                                        crate::components::cover::cover_rounded(image, icon_corner)
                                             .when(!a.unlocked, |i| i.opacity(0.6))
                                     })),
                             )
@@ -1707,6 +1767,12 @@ impl Render for AchievementsPage {
                             // .achievements__item--concealed: border-style dashed
                             .when(is_concealed, |d| d.border_dashed())
                             .bg(hex(theme::DARK_BACKGROUND))
+                            // Dev-OS fork: on the panel, no box of its own
+                            .when(look, |d| {
+                                d.rounded(px(14.))
+                                    .bg(hex(crate::marelle::PANEL))
+                                    .border_color(white(0.0))
+                            })
                             .map(|d| crate::custom_theme::apply::surface(d, item_slot, 8.))
                             .transitions(|t| crate::custom_theme::apply::eased(t.bg(millis(100).with_easing(ease)), item_slot))
                             .hover(move |s| crate::custom_theme::apply::hover(s.bg(theme::border()), item_slot))
@@ -1931,6 +1997,12 @@ impl Render for AchievementsPage {
             .is_some_and(|(_, at)| now.duration_since(*at).as_millis() < 250);
         let chevrons_running = self.chevrons.values().any(|t| t.running(now));
         let view_id = cx.entity_id();
+        // Dev-OS fork: inside the panel
+        let list_side = if look {
+            (marelle::SIDE + 8., marelle::SIDE + 8.)
+        } else {
+            (LIST_PAD, LIST_PAD)
+        };
         let wrapped: Vec<AnyElement> = rows
             .into_iter()
             .map(|(position, id, lead, element)| {
@@ -1938,8 +2010,8 @@ impl Render for AchievementsPage {
                 let heights = self.heights.clone();
                 div()
                     .absolute()
-                    .left(px(LIST_PAD))
-                    .right(px(LIST_PAD))
+                    .left(px(list_side.0))
+                    .right(px(list_side.1))
                     .top(px(LIST_PAD + slot.start + lead))
                     .child(
                         canvas(
@@ -2010,6 +2082,19 @@ impl Render for AchievementsPage {
                                 .right_0()
                                 .top(px(-cut))
                                 .h(px(list_h))
+                                // Dev-OS fork: one panel under the rows
+                                .when(look, |d| {
+                                    d.child(
+                                        div()
+                                            .absolute()
+                                            .left(px(marelle::SIDE))
+                                            .right(px(marelle::SIDE))
+                                            .top(px(LIST_PAD - 8.))
+                                            .bottom(px(LIST_PAD - 8.))
+                                            .rounded(px(18.))
+                                            .bg(hex(crate::marelle::PANEL)),
+                                    )
+                                })
                                 .children(wrapped),
                         ),
                 )

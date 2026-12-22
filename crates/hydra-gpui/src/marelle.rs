@@ -4,6 +4,7 @@
 //! into this palette as `theme::hex` and `theme::rgba8` read them, so the
 //! pages follow without a change in each of them.
 
+use gpui::prelude::*;
 use gpui::{Div, FontWeight, ParentElement, Rgba, SharedString, Styled, div, px, svg};
 
 use hydra_core::library::{LibraryGame, Presentation};
@@ -194,6 +195,14 @@ pub fn say(en: &'static str, fr: &'static str) -> &'static str {
     if french() { fr } else { en }
 }
 
+/// The text to go on a sentence with: its first letter small.
+pub fn decapital(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_lowercase().chain(chars).collect()
+    })
+}
+
 /// When a library game was last played, unix ms.
 pub fn last_played_ms(game: &LibraryGame) -> Option<i64> {
     match game.get("lastTimePlayed")? {
@@ -303,6 +312,26 @@ pub fn when_played(at_ms: i64) -> String {
     }
 }
 
+/// A library game's kind: a port keeps the shop it was added with.
+pub fn kind_of(game: &LibraryGame) -> Kind {
+    if hydra_core::library::is_recompilation(game) {
+        Kind::Recomp
+    } else {
+        Kind::of(game.shop(), game.object_id())
+    }
+}
+
+/// What a library game runs on: "PC", "Recomp", "Nintendo 64".
+pub fn runs_on(game: &LibraryGame) -> &str {
+    match kind_of(game) {
+        Kind::Emulation => game.str("platform").filter(|p| !p.is_empty()).map_or(
+            Kind::Emulation.label(),
+            crate::pages::catalogue::data::platform_label,
+        ),
+        kind => kind.label(),
+    }
+}
+
 /// How many tiles of at least `min` fit in `width`, and their width.
 pub fn tiles(width: f32, min: f32, gap: f32) -> (usize, f32) {
     let count = ((width + gap) / (min + gap)).floor().max(2.);
@@ -310,12 +339,6 @@ pub fn tiles(width: f32, min: f32, gap: f32) -> (usize, f32) {
         count as usize,
         ((width - gap * (count - 1.)) / count).floor(),
     )
-}
-
-/// The catalogue pages' tiles: the page's width less its 24px sides and the
-/// scrollbar's gutter.
-pub fn page_tile() -> f32 {
-    tiles(crate::shell::container_width() - 48. - 9., 160., 16.).1
 }
 
 /// A small label with square corners. `size` is its text size.
@@ -334,6 +357,41 @@ pub fn tag(text: impl Into<SharedString>, background: Rgba, ink: Rgba, size: f32
         .font_weight(FontWeight::SEMIBOLD)
         .whitespace_nowrap()
         .child(text.into())
+}
+
+/// A player's face in the dome; the person glyph without a picture.
+pub fn face(image: Option<impl Into<gpui::ImageSource>>, size: f32) -> Div {
+    let corner = (size * 0.16).clamp(6., 16.);
+    dome(div(), size, corner)
+        .relative()
+        .size(px(size))
+        .flex_none()
+        .bg(hex(RAISED))
+        .flex()
+        .items_center()
+        .justify_center()
+        .map(|d| match image {
+            // GPUI clips square: the picture rounds itself
+            Some(image) => d.child(crate::components::cover::cover_corners(
+                image,
+                gpui::Corners {
+                    top_left: px(size / 2.),
+                    top_right: px(size / 2.),
+                    bottom_left: px(corner),
+                    bottom_right: px(corner),
+                },
+            )),
+            None => d.child(
+                svg()
+                    .path(crate::assets::icon(if size >= 36. {
+                        "person-24"
+                    } else {
+                        "person"
+                    }))
+                    .size(px(size * 0.55))
+                    .text_color(hex(MUTE)),
+            ),
+        })
 }
 
 #[cfg(test)]

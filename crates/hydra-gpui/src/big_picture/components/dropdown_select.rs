@@ -251,7 +251,14 @@ impl DropdownSelect {
         } else if focus_visible {
             (theme::ring(), Some(theme::with_alpha(theme::ring(), 0.35)))
         } else {
-            (theme::secondary_border(), None)
+            (
+                if marelle_on() {
+                    crate::theme::hex(crate::marelle::PANEL)
+                } else {
+                    theme::secondary_border()
+                },
+                None,
+            )
         };
         let text_color = if self.disabled {
             theme::text_secondary()
@@ -304,7 +311,11 @@ impl DropdownSelect {
             .rounded(px(theme::spacing(2.)))
             .border_1()
             .border_color(border)
-            .bg(if self.disabled {
+            // Dev-OS fork: Marelle's panel
+            .when(marelle_on(), |d| d.rounded(px(14.)))
+            .bg(if marelle_on() {
+                crate::theme::hex(crate::marelle::PANEL)
+            } else if self.disabled {
                 // color-mix(surface 80%, background)
                 rgba8(13, 13, 13, 1.)
             } else {
@@ -337,7 +348,13 @@ impl DropdownSelect {
             )
             // box-shadow: 0 0 0 1px, outside the 1px border (Chromium's rows:
             // the ring at 207 and 248 around the border's 208 and 247)
-            .children(ring.map(|ring| outline_around_border(1., 0., theme::spacing(2.), 1., ring)));
+            .children(ring.map(|ring| {
+                if marelle_on() {
+                    super::filter_panel::ring(14.).into_any_element()
+                } else {
+                    outline_around_border(1., 0., theme::spacing(2.), 1., ring).into_any_element()
+                }
+            }));
         let trigger = if self.disabled {
             trigger.into_any_element()
         } else {
@@ -574,6 +591,11 @@ impl DropdownSelect {
 
 /// An option's content: a plain label (with the lead icon), or the rich
 /// icon / label / description column.
+/// Dev-OS fork: Marelle's look (a custom CSS theme keeps upstream's).
+fn marelle_on() -> bool {
+    crate::custom_theme::current().is_none()
+}
+
 fn option_content(
     option: Option<&DropdownOption>,
     fallback: SharedString,

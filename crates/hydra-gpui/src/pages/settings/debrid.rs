@@ -14,10 +14,10 @@ use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::debrid::{self, AuthError, Provider};
 use serde_json::{Map, Value, json};
 
+use super::look::checkbox;
 use super::{SettingsPage, group_title};
 use crate::app::{self, tr, tr_with};
 use crate::assets::icon;
-use crate::components::checkbox::checkbox;
 use crate::components::text_field::{FieldTheme, password_field, text_state};
 use crate::components::{ButtonTheme, button, toast};
 use crate::services::checkout::open_external;

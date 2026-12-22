@@ -38,6 +38,10 @@ pub struct HeroProps<'a> {
     pub sidebar_entry: FocusOverrideTarget,
     /// The cloud save button's icon and label, when it shows.
     pub cloud: Option<(&'static str, gpui::SharedString)>,
+    /// Dev-OS fork: the player's figures (Marelle's card), and the shop and
+    /// the id of the game.
+    pub facts: super::marelle::Facts,
+    pub identity: (&'a str, &'a str),
     /// Opens the download modal.
     pub on_download: Handler,
     /// Opens the game settings modal.
@@ -54,13 +58,14 @@ pub struct HeroProps<'a> {
     pub on_select_executable: Handler,
 }
 
-pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> AnyElement {
+pub fn render(state: &mut HeroState, mut props: HeroProps, window: &mut Window) -> AnyElement {
     let scale = window.scale_factor();
     // the hero spans the full page width
     let width = f32::from(window.viewport_size().width).max(1.);
+    let hero_height = super::marelle::hero_height(window);
     let (device_w, device_h) = (
         (width * scale).round() as u32,
-        (HERO_HEIGHT * scale).round() as u32,
+        (hero_height * scale).round() as u32,
     );
     let assets_obj = props
         .shop_details
@@ -91,11 +96,13 @@ pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> A
             .object_fit(ObjectFit::Fill)
     };
 
+    let facts = std::mem::take(&mut props.facts);
     let content = overlay_content(
         &props,
         &assets.logo_src,
         &assets.assets.title,
         dominant,
+        facts,
         window,
     );
     div()
@@ -103,7 +110,7 @@ pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> A
         .relative()
         .flex_none()
         .w_full()
-        .h(px(HERO_HEIGHT))
+        .h(px(hero_height))
         .overflow_hidden()
         .children(shell_bg.image().map(fill))
         .child(nav::elements::region_probe(ids::HERO_ACTIONS_REGION_ID))
@@ -119,12 +126,15 @@ fn overlay_content(
     logo_src: &str,
     title: &str,
     dominant: Option<Rgba>,
+    facts: super::marelle::Facts,
     window: &mut Window,
 ) -> AnyElement {
     let scale = window.scale_factor();
     // the logo: 337px wide, at most 50%, its height following
     let logo = (!logo_src.is_empty()).then(|| {
-        let w = (337. * scale).round() as u32;
+        // Dev-OS fork: larger in Marelle's hero
+        let logo_w = if super::marelle::on() { 430. } else { 337. };
+        let w = (logo_w * scale).round() as u32;
         art::picture(
             &format!("bp-game-logo:{w}:{logo_src}"),
             logo_src,
@@ -218,6 +228,58 @@ fn overlay_content(
             }))
     });
 
+    // Dev-OS fork: Marelle's hero
+    if super::marelle::on() {
+        let (shop, object_id) = props.identity;
+        let platform = props
+            .shop_details
+            .get("platform")
+            .and_then(serde_json::Value::as_str)
+            .filter(|s| !s.is_empty());
+        let head = if logo.is_some() {
+            head
+        } else {
+            crate::marelle::title(title.to_string(), 64.)
+                .max_w(px(760.))
+                .into_any_element()
+        };
+        return div()
+            .compositing_layer()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_end()
+            .gap(px(40.))
+            .px(px(theme::spacing(16.)))
+            .pt(px(theme::HEADER_HEIGHT))
+            .pb(px(38.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(18.))
+                    .child(super::marelle::tags(shop, object_id, platform))
+                    .child(head)
+                    .when(!description.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .max_w(px(620.))
+                                .text_size(px(17.))
+                                .line_height(gpui::relative(1.4))
+                                .line_clamp(3)
+                                .text_color(crate::theme::hex(crate::marelle::INK))
+                                .child(description),
+                        )
+                    })
+                    .child(actions(props, None, window)),
+            )
+            .children(facts.render())
+            .into_any_element();
+    }
+
     // the overlay content is its own layer (over the animated hero
     // picture): RecompLauncher hero layout with eyebrow, logo, actions and pills
     div()
@@ -300,11 +362,20 @@ fn library_game_action(
             false,
         ),
         None => (
-            exact("Download Game"),
+            download_label(),
             "download-simple",
             Some(props.on_download.clone()),
             is_downloading(props.download_game),
         ),
+    }
+}
+
+/// Dev-OS fork: one word in Marelle.
+fn download_label() -> gpui::SharedString {
+    if super::marelle::on() {
+        crate::marelle::say("Download", "Télécharger").into()
+    } else {
+        exact("Download Game")
     }
 }
 
@@ -411,12 +482,18 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
         close_btn.radius = Some(14.);
         (Some(close_btn), None, options_button(show_favorite))
     } else if game.and_then(|g| g.str("executablePath")).is_some() || is_playable_classics {
-        let mut launch = Button::new(ids::HERO_PRIMARY_ACTION_ID, exact("Launch Game"))
+        // Dev-OS fork: one word in Marelle
+        let label = if super::marelle::on() {
+            crate::marelle::say("Play", "Jouer").into()
+        } else {
+            exact("Launch Game")
+        };
+        let mut launch = Button::new(ids::HERO_PRIMARY_ACTION_ID, label)
             .icon("play-fill", 22.)
             .on_click(play_handler)
             .accept_mouse_in_gamepad_mode()
             .navigation_overrides(primary_overrides.clone());
-        launch.icon_right = true;
+        launch.icon_right = !super::marelle::on();
         launch.radius = Some(14.);
         launch.color = Some(dominant.unwrap_or_else(theme::accent_coral));
         (Some(launch), None, options_button(show_favorite))
@@ -443,7 +520,7 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
             .navigation_overrides(primary_overrides.clone());
         add.radius = Some(14.);
         add.color = Some(theme::accent_coral());
-        let mut options = Button::new(ids::HERO_DOWNLOAD_OPTIONS_ID, exact("Download Game"))
+        let mut options = Button::new(ids::HERO_DOWNLOAD_OPTIONS_ID, download_label())
             .variant(Variant::Secondary)
             .icon("download-simple", 22.)
             .on_click(props.on_download.clone())
@@ -512,7 +589,7 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
         heart
     });
 
-    let has_divider = primary.is_some() && settings.is_some();
+    let has_divider = primary.is_some() && settings.is_some() && !super::marelle::on();
     Group::horizontal(ids::HERO_ACTIONS_REGION_ID).scope(|| {
         div()
             .relative()

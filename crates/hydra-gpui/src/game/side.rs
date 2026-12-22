@@ -61,6 +61,8 @@ impl GamePage {
         let height = measured(key);
         let full = height.get();
         let group: SharedString = format!("section-{key}").into();
+        // Dev-OS fork: Marelle's cards are one plain panel
+        let marelle = super::marelle::on();
         // aside.content-sidebar > div.sidebar-section
         div()
             .relative()
@@ -68,9 +70,17 @@ impl GamePage {
             .border_1()
             .border_color(white(0.05))
             .bg(hex(theme::BACKGROUND))
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(4.), black(0.1)).blur_radius(px(12.)),
-            ])
+            .map(|d| {
+                if marelle {
+                    return d
+                        .rounded(px(18.))
+                        .border_color(hex(crate::marelle::PANEL))
+                        .bg(hex(crate::marelle::PANEL));
+                }
+                d.shadow(vec![
+                    BoxShadow::new(px(0.), px(4.), black(0.1)).blur_radius(px(12.)),
+                ])
+            })
             .map(|d| {
                 crate::custom_theme::apply::surface(
                     d,
@@ -95,6 +105,11 @@ impl GamePage {
                     // (12px minus the 1px border).
                     .rounded_t(px(11.))
                     .when(!open && !running, |d| d.rounded_b(px(11.)))
+                    .when(marelle, |d| {
+                        d.h(px(54.))
+                            .rounded_t(px(17.))
+                            .when(!open && !running, |d| d.rounded_b(px(17.)))
+                    })
                     .bg(white(0.0))
                     // div.sidebar-section__header
                     .relative()
@@ -168,6 +183,11 @@ impl GamePage {
                                     .text_size(px(theme::BODY_SIZE))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(hex(theme::MUTED))
+                                    .when(marelle, |d| {
+                                        d.text_size(px(16.))
+                                            .font_family(crate::marelle::title_font())
+                                            .text_color(hex(crate::marelle::INK))
+                                    })
                                     .map(|d| {
                                         // the button's font, inherited
                                         let d = crate::custom_theme::apply::text(
@@ -186,8 +206,12 @@ impl GamePage {
             .child(
                 div()
                     .relative()
-                    .rounded_b(px(11.))
-                    .bg(hex(theme::DARK_BACKGROUND))
+                    .rounded_b(px(if marelle { 17. } else { 11. }))
+                    .bg(hex(if marelle {
+                        crate::marelle::PANEL
+                    } else {
+                        theme::DARK_BACKGROUND
+                    }))
                     .map(|d| {
                         crate::custom_theme::apply::surface(
                             d,
@@ -297,6 +321,17 @@ impl GamePage {
 
         let _shared = self.shared.clone();
         let i18n = crate::app::i18n();
+        // Dev-OS fork: Marelle's facts first
+        if super::marelle::on() {
+            let running = self.entry.as_ref().is_some_and(|entry| {
+                let operational = &entry.members[entry.operational];
+                crate::services::games::is_running(
+                    &format!("{}:{}", operational.shop(), operational.object_id()),
+                    cx,
+                )
+            });
+            sections.extend(self.marelle_facts(running));
+        }
         // ---- PC versions
         if let Some(section) = self.lazy_part("ports", |p| p.render_ports(now, cx)) {
             sections.push(section);

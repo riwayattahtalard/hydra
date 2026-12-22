@@ -10,10 +10,12 @@ pub(crate) mod compat;
 mod debrid;
 mod diagnostics;
 pub(crate) mod emulation;
+// Dev-OS fork: Marelle's look
 pub(crate) mod emulator_detail;
 mod emulator_setup;
 pub(crate) mod integrations;
 mod logic;
+mod look;
 pub(crate) mod replacement;
 pub(crate) mod screenshots;
 mod sources;
@@ -33,7 +35,8 @@ use serde_json::{Map, Value, json};
 
 use crate::app::{self, tr, tr_with};
 use crate::assets::icon;
-use crate::components::checkbox::checkbox;
+// Dev-OS fork: Marelle's switches
+use self::look::checkbox;
 use crate::components::input_viewport::{area_viewport, input_viewport};
 use crate::components::modal::{self, Confirm};
 use crate::components::select::{Select, SelectOption};
@@ -715,6 +718,10 @@ impl SettingsPage {
 
 /// `.settings-context-panel__group > h3`
 fn group_title(text: SharedString) -> gpui::Div {
+    // Dev-OS fork: Marelle's title
+    if look::on() {
+        return crate::marelle::title(text, 18.);
+    }
     div()
         .h(px(22.))
         .flex()
@@ -745,7 +752,9 @@ impl Group {
     fn row(&mut self, child: gpui::AnyElement) -> gpui::AnyElement {
         use crate::custom_theme::{apply, slot};
         let Some(active) = crate::custom_theme::current() else {
-            return child;
+            // Dev-OS fork: the first child is the panel's title
+            self.rows += 1;
+            return look::row(self.rows == 1, child);
         };
         let slot = if self.rows == 0 {
             slot::SETTINGS_GROUP_ROW_FIRST
@@ -792,6 +801,10 @@ impl IntoElement for Group {
 /// `div.settings-context-panel__group`: a theme's look and padding (call
 /// before its children).
 fn group_box(d: gpui::Div) -> gpui::Div {
+    // Dev-OS fork: Marelle's panel
+    if look::on() {
+        return look::boxed(d);
+    }
     let slot = crate::custom_theme::slot::SETTINGS_GROUP;
     let d = crate::custom_theme::apply::surface(d, slot, 0.);
     crate::custom_theme::apply::boxed(d, slot, crate::custom_theme::apply::BoxProps::INNER)
@@ -801,10 +814,21 @@ fn group_box(d: gpui::Div) -> gpui::Div {
 /// and alignment for a group's checkbox row (Windows-style rows put the box
 /// at the end).
 pub(crate) fn group_checkbox<E: gpui::Styled>(el: E) -> E {
+    // Dev-OS fork: the switch at the end
+    if look::on() {
+        return look::turned(el);
+    }
     crate::custom_theme::apply::flex_layout(el, crate::custom_theme::slot::SETTINGS_GROUP_CHECKBOX)
 }
 
 fn group(title: SharedString) -> Group {
+    // Dev-OS fork: Marelle's panel
+    if look::on() {
+        return Group {
+            div: look::panel(title),
+            rows: 0,
+        };
+    }
     Group {
         div: div()
             .pt(px(12.))
@@ -828,6 +852,14 @@ fn hinted_field(
     width: Option<f32>,
 ) -> gpui::Div {
     let field = crate::custom_theme::slot::SETTINGS_GROUP_FIELD;
+    // Dev-OS fork: the words, then the control at the end
+    if look::on() {
+        let control = match width {
+            Some(w) => div().w(px(w)).flex().justify_end().child(control),
+            None => div().min_w(px(150.)).max_w(px(300.)).child(control),
+        };
+        return look::field(label, Some(hint), control);
+    }
     if let (Some(hydra_theme::GridColumns::Count(2)), _, column_gap) =
         crate::custom_theme::apply::grid(field)
     {
@@ -882,6 +914,11 @@ fn labeled_with(
     // .select-field__container { display: grid; grid-template-columns:
     // 1fr 380px }`): the label on the left, the control on the right
     let field = crate::custom_theme::slot::SETTINGS_GROUP_FIELD;
+    // Dev-OS fork: a choice sits at the end of its line, a text field
+    // keeps its width
+    if look::on() && slot.is_none() {
+        return look::field(label, None, div().child(child));
+    }
     if let (Some(hydra_theme::GridColumns::Count(2)), _, column_gap) =
         crate::custom_theme::apply::grid(field)
     {
@@ -954,7 +991,8 @@ impl SettingsPage {
         .when(enabled, |d| {
             d.on_click(cx.listener(move |page: &mut SettingsPage, _, _, cx| page.toggle(key, cx)))
         })
-        .map(group_checkbox)
+        // Dev-OS fork: Marelle's row is in order already
+        .map(|d| if look::on() { d } else { group_checkbox(d) })
         .into_any_element()
     }
 
@@ -998,6 +1036,7 @@ impl SettingsPage {
                         div()
                             .min_h(px(21.))
                             .text_color(hex(theme::BODY))
+                            .map(look::label)
                             .child(label),
                     )
                     .child(
@@ -1005,6 +1044,7 @@ impl SettingsPage {
                             .min_h(px(19.))
                             .text_size(px(theme::SMALL_SIZE))
                             .text_color(theme::with_alpha(hex(theme::BODY), 0.6))
+                            .map(look::hint)
                             .child(hint),
                     ),
             )
@@ -2383,8 +2423,15 @@ impl Render for SettingsPage {
             "screenshots" => Some(self.screenshots_panel(window, cx)),
             _ => None,
         };
+        let flat = look::on();
         let column = div()
             .p(px(20.))
+            // Dev-OS fork: the panels stand on the page itself
+            .when(flat, |d| {
+                d.pt(px(4.))
+                    .pb(px(24.))
+                    .px(px(if self.standalone_emulation { 0. } else { 20. }))
+            })
             .flex()
             .flex_col()
             .gap(px(20.))
@@ -2461,14 +2508,16 @@ impl Render for SettingsPage {
                     div()
                         .relative()
                         .size_full()
-                        .rounded(px(SETTINGS_RADIUS))
-                        .border_1()
-                        .border_color(theme::border())
-                        .bg(hex(theme::SURFACE_CARD))
-                        .shadow(vec![
-                            gpui::BoxShadow::new(px(0.), px(18.), theme::navy_shadow(0.65))
-                                .blur_radius(px(46.)),
-                        ])
+                        .when(!flat, |d| {
+                            d.rounded(px(SETTINGS_RADIUS))
+                                .border_1()
+                                .border_color(theme::border())
+                                .bg(hex(theme::SURFACE_CARD))
+                                .shadow(vec![
+                                    gpui::BoxShadow::new(px(0.), px(18.), theme::navy_shadow(0.65))
+                                        .blur_radius(px(46.)),
+                                ])
+                        })
                         .map(|d| {
                             crate::custom_theme::apply::surface(
                                 d,
@@ -2488,10 +2537,12 @@ impl Render for SettingsPage {
                                     .min_w(px(220.))
                                     .max_w(px(320.))
                                     .flex_none()
-                                    .rounded_l(px(SETTINGS_INNER_RADIUS))
-                                    .bg(hex(theme::DARK_BACKGROUND))
-                                    .border_r_1()
-                                    .border_color(theme::border())
+                                    .when(!flat, |d| {
+                                        d.rounded_l(px(SETTINGS_INNER_RADIUS))
+                                            .bg(hex(theme::DARK_BACKGROUND))
+                                            .border_r_1()
+                                            .border_color(theme::border())
+                                    })
                                     .map(|d| {
                                         crate::custom_theme::apply::surface(
                                             d,
@@ -2499,10 +2550,18 @@ impl Render for SettingsPage {
                                             SETTINGS_INNER_RADIUS,
                                         )
                                     })
-                                    .p(px(16.))
+                                    .map(|d| if flat { d.pr(px(16.)) } else { d.p(px(16.)) })
                                     .flex()
                                     .flex_col()
-                                    .gap(px(8.))
+                                    .gap(px(if flat { 4. } else { 8. }))
+                                    .children(flat.then(|| {
+                                        crate::marelle::title(
+                                            crate::marelle::say("Settings", "Réglages"),
+                                            34.,
+                                        )
+                                        .pl(px(14.))
+                                        .pb(px(10.))
+                                    }))
                                     .children(sidebar_items),
                             )
                         })

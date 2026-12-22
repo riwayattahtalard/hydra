@@ -24,7 +24,8 @@ use crate::big_picture::theme::{black, rgba8, white};
 /// How far the menu stays inside the window.
 const VIEWPORT_PADDING: f32 = 16.;
 /// The menu's width.
-pub const WIDTH: f32 = 240.;
+// Dev-OS fork: 240 cut Marelle's bolder labels
+pub const WIDTH: f32 = 280.;
 /// A row's height.
 pub const ROW_HEIGHT: f32 = 50.;
 
@@ -141,7 +142,11 @@ impl ContextMenu {
 
         // the measured menu, kept inside the window
         let viewport = window.viewport_size();
-        let height = self.items.len() as f32 * ROW_HEIGHT + 2.;
+        // Dev-OS fork: Marelle's rows stand inside the menu, the focused one
+        // citron
+        let marelle = crate::custom_theme::current().is_none();
+        let inset = if marelle { 7. } else { 1. };
+        let height = self.items.len() as f32 * ROW_HEIGHT + 2. * inset;
         let max_x = f32::from(viewport.width) - WIDTH - VIEWPORT_PADDING;
         let max_y = f32::from(viewport.height) - height - VIEWPORT_PADDING;
         let x = VIEWPORT_PADDING.max(self.position.0.min(max_x));
@@ -178,7 +183,13 @@ impl ContextMenu {
                             item.label = super::exact(&item.label);
                             let focus_id = format!("{region}-{}", item.id);
                             let focus_visible = nav::is_focus_visible(&focus_id);
-                            let color = if item.danger {
+                            let color = if marelle {
+                                crate::theme::hex(match (focus_visible, item.danger) {
+                                    (true, _) => crate::marelle::ON_ACCENT,
+                                    (_, true) => crate::marelle::CORAL,
+                                    _ => crate::marelle::INK,
+                                })
+                            } else if item.danger {
                                 rgba8(0xe1, 0x1d, 0x48, 1.)
                             } else {
                                 rgba8(0xce, 0xce, 0xce, 1.)
@@ -219,6 +230,15 @@ impl ContextMenu {
                                 .line_height(px(14.))
                                 // focus-visible
                                 .when(focus_visible, |d| d.bg(white(0.08)))
+                                .when(marelle, |d| {
+                                    d.rounded(px(11.))
+                                        .text_size(px(15.5))
+                                        .line_height(px(22.))
+                                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                                        .when(focus_visible, |d| {
+                                            d.bg(crate::theme::hex(crate::marelle::CITRON))
+                                        })
+                                })
                                 .transitions(|t| {
                                     t.bg(css(180, crate::theme::ease))
                                         .text_color(css(180, crate::theme::ease))
@@ -292,10 +312,18 @@ impl ContextMenu {
                         .relative()
                         .w(px(WIDTH))
                         .overflow_hidden()
-                        .rounded(px(8.))
-                        .border_1()
-                        .border_color(white(0.05))
-                        .bg(rgba8(0x0e, 0x0e, 0x0e, 1.))
+                        .map(|d| {
+                            if marelle {
+                                d.rounded(px(16.))
+                                    .p(px(inset))
+                                    .bg(crate::theme::hex(crate::marelle::RAISED))
+                            } else {
+                                d.rounded(px(8.))
+                                    .border_1()
+                                    .border_color(white(0.05))
+                                    .bg(rgba8(0x0e, 0x0e, 0x0e, 1.))
+                            }
+                        })
                         .shadow(vec![
                             BoxShadow::new(px(4.), px(4.), black(0.6)).blur_radius(px(16. / 2.)),
                         ])

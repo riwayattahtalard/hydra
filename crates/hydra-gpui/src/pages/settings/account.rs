@@ -11,10 +11,10 @@ use gpui::{
 use hydra_core::api::Options;
 use serde_json::{Map, Value, json};
 
+use super::look::checkbox;
 use super::{SettingsPage, group_title, labeled};
 use crate::app::{self, tr, tr_count, tr_with};
 use crate::assets::icon;
-use crate::components::checkbox::checkbox;
 use crate::components::select::SelectOption;
 use crate::components::{ButtonTheme, button, toast};
 use crate::services::auth_window::Page;

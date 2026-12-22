@@ -57,7 +57,7 @@ pub fn chip(
         .pl(px(8.))
         .pr(px(4.))
         .py(px(4.))
-        .rounded_full() // Dev-OS fork: pill chips
+        .rounded(px(10.)) // Dev-OS fork: square chips
         .border_1()
         .border_color(border)
         .bg(bg)
@@ -290,6 +290,44 @@ fn section_card(
     let inner = section.inner_height.clone();
     let measured = inner.get();
     let animating = section.open_tween.running(now);
+    // Dev-OS fork: a group of the panel instead of a card
+    if super::marelle::on() {
+        let f = &page.filters;
+        let marked = match key {
+            _ if release => usize::from(f.release_year.is_some()),
+            "genres" => f.genres.len(),
+            "tags" => f.tags.len(),
+            "developers" => f.developers.len(),
+            "publishers" => f.publishers.len(),
+            "platforms" => f.platforms.len(),
+            "protondb" => usize::from(!f.protondb.is_empty()) + usize::from(!f.deck.is_empty()),
+            _ => f.download_source_fingerprints.len(),
+        };
+        let open = section.open;
+        return div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(
+                super::marelle::group_header(id, title, open, marked).on_click(cx.listener(
+                    move |page: &mut CataloguePage, _, _, cx| {
+                        let section = if release {
+                            &mut page.release
+                        } else {
+                            page.sections.get_mut(key).unwrap()
+                        };
+                        section.open = !section.open;
+                        let shown = if section.open { 1.0 } else { 0.0 };
+                        section.open_tween.jump(shown);
+                        section.chevron.jump(shown);
+                        cx.notify();
+                    },
+                )),
+            )
+            .when(open, |d| d.child(content))
+            .into_any_element();
+    }
     let header = div()
         .id(id)
         .map(focus::keyboard_button)
@@ -909,6 +947,7 @@ fn filter_section(
                         false,
                     )
                     .text_size(px(theme::BODY_SIZE))
+                    .when(super::marelle::on(), |d| d.text_size(px(13.)))
                     .whitespace_nowrap()
                     .overflow_hidden()
                     .on_click(cx.listener(
@@ -973,7 +1012,7 @@ fn filter_section(
             .gap(px(4.))
             .p(px(4.))
             .mb(px(12.))
-            .rounded_full()
+            .rounded(px(10.)) // Dev-OS fork: no pills
             .bg(white(0.04))
             .children(groups.iter().map(|(label, value)| {
                 let active = active_group.as_deref() == Some(*value);
@@ -990,9 +1029,9 @@ fn filter_section(
                     .items_center()
                     .justify_center()
                     .gap(px(4.))
-                    .px(px(12.))
+                    .px(px(8.))
                     .py(px(8.))
-                    .rounded_full()
+                    .rounded(px(8.)) // Dev-OS fork: no pills
                     .text_size(px(theme::SMALL_SIZE))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(hex(if active { theme::BODY } else { theme::MUTED }))
@@ -1037,28 +1076,32 @@ fn filter_section(
                     })
             }))
     });
+    // Dev-OS fork: no count nor search over a short list
+    let plain = super::marelle::on();
     let content = div()
         .flex()
         .flex_col()
-        .child(clear_or_count(
-            SharedString::from(format!("{key}-clear")),
-            selected,
-            available,
-            None,
-            move |page, cx| {
-                if key == "tags" {
-                    page.filters.tags.clear();
-                } else if let Some(list) = page.filters.list_mut(key) {
-                    list.clear();
-                }
-                page.page = 1;
-                page.refresh(cx);
-            },
-            cx,
-        ))
+        .children((!plain || selected > 0).then(|| {
+            clear_or_count(
+                SharedString::from(format!("{key}-clear")),
+                selected,
+                available,
+                None,
+                move |page, cx| {
+                    if key == "tags" {
+                        page.filters.tags.clear();
+                    } else if let Some(list) = page.filters.list_mut(key) {
+                        list.clear();
+                    }
+                    page.page = 1;
+                    page.refresh(cx);
+                },
+                cx,
+            )
+        }))
         .children(tabs)
         // div.text-field-container.filter-section__search
-        .child(
+        .children((!plain || available > 40).then(|| {
             div()
                 .mb(px(12.))
                 .map(|d| {
@@ -1074,13 +1117,14 @@ fn filter_section(
                     &section.search,
                     tr("catalogue.search"),
                     FieldTheme::Dark,
-                )),
-        )
+                ))
+        }))
         .child(list)
         .into_any_element();
     let title = match key {
         "genres" => tr("catalogue.genres"),
         "tags" => tr("catalogue.tags"),
+        "downloadSourceFingerprints" if plain => "Sources".into(), // Dev-OS fork
         "downloadSourceFingerprints" => tr("catalogue.download_sources"),
         "developers" => tr("catalogue.developers"),
         "publishers" => tr("catalogue.publishers"),
@@ -1460,6 +1504,26 @@ pub fn rail(
     _window: &mut Window,
     cx: &mut Context<CataloguePage>,
 ) -> AnyElement {
+    // Dev-OS fork: the same groups in one panel, the genres first
+    if super::marelle::on() {
+        let mut groups = Vec::new();
+        if page.mode == Mode::Classics {
+            for key in super::CLASSICS_SECTIONS {
+                groups.extend(filter_section(page, key, now, cx));
+            }
+        } else {
+            groups.extend(filter_section(page, "genres", now, cx));
+            groups.extend(filter_section(page, "downloadSourceFingerprints", now, cx));
+            groups.push(release_year(page, now, cx));
+            for key in ["tags", "developers", "publishers"] {
+                groups.extend(filter_section(page, key, now, cx));
+            }
+            if data::show_proton() {
+                groups.push(proton(page, now, cx));
+            }
+        }
+        return super::marelle::panel(groups).into_any_element();
+    }
     let mut children: Vec<AnyElement> = Vec::new();
     if page.mode == Mode::Classics && crate::services::features::enabled("RECOMPILATIONS") {
         let checked = page.filters.recompilation.as_deref() == Some("has");

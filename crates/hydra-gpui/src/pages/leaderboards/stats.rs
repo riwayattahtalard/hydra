@@ -331,6 +331,12 @@ fn panel() -> Div {
         .border_1()
         .border_color(theme::border())
         .bg(hex(theme::BACKGROUND))
+        // Dev-OS fork: a plain rounded panel
+        .when(super::marelle::on(), |d| {
+            d.rounded(px(18.))
+                .border_color(white(0.0))
+                .bg(hex(crate::marelle::PANEL))
+        })
 }
 
 fn panel_title(text: SharedString) -> Div {
@@ -509,20 +515,26 @@ impl LeaderboardsPage {
                 .text_color(hex(theme::BODY))
                 .child(text.to_uppercase())
         };
+        // Dev-OS fork: a plain rounded panel
+        let (radius, ground, edge) = if super::marelle::on() {
+            (18., crate::marelle::PANEL, white(0.0))
+        } else {
+            (4., theme::BACKGROUND, theme::border())
+        };
         let header_shade = |a0: f32, a1: f32| {
             linear_gradient(
                 180.,
-                linear_color_stop(theme::with_alpha(hex(theme::BACKGROUND), a0), 0.),
-                linear_color_stop(theme::with_alpha(hex(theme::BACKGROUND), a1), 1.),
+                linear_color_stop(theme::with_alpha(hex(ground), a0), 0.),
+                linear_color_stop(theme::with_alpha(hex(ground), a1), 1.),
             )
         };
         div()
             .relative()
             .flex_1()
             .min_w_0()
-            .rounded(px(4.))
+            .rounded(px(radius))
             .overflow_hidden()
-            .bg(hex(theme::BACKGROUND))
+            .bg(hex(ground))
             .flex()
             .flex_col()
             .child(
@@ -539,7 +551,7 @@ impl LeaderboardsPage {
                             .absolute()
                             .inset_0()
                             .size_full()
-                            .rounded_t(px(4.))
+                            .rounded_t(px(radius))
                             .object_fit(gpui::ObjectFit::Cover)
                     }))
                     .when(has_banner, |d| {
@@ -634,9 +646,9 @@ impl LeaderboardsPage {
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded(px(4.))
+                    .rounded(px(radius))
                     .border_1()
-                    .border_color(theme::border()),
+                    .border_color(edge),
             )
             .into_any_element()
     }

@@ -29,7 +29,8 @@ const ACHIEVEMENTS_REGION_ID: &str = "notifications-achievements-section-region"
 const ACTIONS_REGION_ID: &str = "notifications-achievements-actions-region";
 const POSITION_SELECT_ID: &str = "notifications-achievements-position-select";
 const TEST_BUTTON_ID: &str = "notifications-achievements-test-button";
-const SETTINGS_SIDEBAR_ITEM_ID: &str = "big-picture-sidebar-settings";
+// Dev-OS fork: the section's name in Marelle's column
+const SETTINGS_SIDEBAR_ITEM_ID: &str = "settings-side-notifications";
 
 const POSITIONS: [&str; 6] = [
     "top-left",

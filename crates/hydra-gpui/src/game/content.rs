@@ -86,7 +86,8 @@ impl GamePage {
         }
         let sidebar = (container * 0.28).clamp(280.0, 380.0);
         let content = container - 24.0 - sidebar;
-        let column = content.min(800.0);
+        // Dev-OS fork: Marelle's column fills the room it has
+        let column = content.min(if super::marelle::on() { 1000.0 } else { 800.0 });
         (sidebar, content, column)
     }
 
@@ -186,7 +187,8 @@ impl GamePage {
         // the description header needs shop details, similar games only
         // take Steam and LaunchBox games, and custom games have no reviews
         let shop = self.route.shop.clone();
-        let show_header = !self.loaded || self.details.is_some();
+        // Dev-OS fork: Marelle's facts card says it
+        let show_header = !super::marelle::on() && (!self.loaded || self.details.is_some());
         let scale = window.scale_factor();
         let description = self.lazy_part("description", |p| {
             Some(p.render_description(column, scale, cx).into_any_element())
@@ -225,7 +227,13 @@ impl GamePage {
             })
             .flex()
             .flex_col()
-            .items_center()
+            .map(|d| {
+                if super::marelle::on() {
+                    d.items_start()
+                } else {
+                    d.items_center()
+                }
+            })
             .gap(px(12.))
             .when(show_header, |d| d.child(header))
             .children(prompt)

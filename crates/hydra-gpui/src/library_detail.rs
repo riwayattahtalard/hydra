@@ -15,7 +15,19 @@ use gpui::{
 use hydra_core::library::LibraryGame;
 
 use crate::game::hltb_search;
+use crate::marelle;
 use crate::theme::{self, hex, white};
+
+const HERO_RADIUS: f32 = 22.;
+const HERO_HEIGHT: f32 = 330.;
+
+/// A logo as large as fits in 340 by 110.
+fn logo_size(image: &gpui::RenderImage) -> (f32, f32) {
+    let size = image.size(0);
+    let (w, h) = (size.width.0.max(1) as f32, size.height.0.max(1) as f32);
+    let fit = (340. / w).min(110. / h);
+    ((w * fit).round(), (h * fit).round())
+}
 
 pub const PREF: &str = "libraryDetailView";
 
@@ -65,17 +77,6 @@ fn date(game: &LibraryGame, key: &str) -> String {
         .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
         .map(|d| d.format("%d/%m/%Y").to_string())
         .unwrap_or_else(|| t("Never", "Jamais").to_string())
-}
-
-fn play_time(ms: f64) -> String {
-    let minutes = (ms / 60_000.0).round() as u64;
-    if minutes == 0 {
-        t("Not played", "Pas joué").to_string()
-    } else if minutes < 60 {
-        format!("{minutes} min")
-    } else {
-        format!("{} h {:02}", minutes / 60, minutes % 60)
-    }
 }
 
 thread_local! {
@@ -451,7 +452,7 @@ impl LibraryDetail {
         // the rows' icons (the cover when a game has no icon)
         let icons: Vec<String> = self.games.iter().filter_map(row_icon).collect();
         for url in icons {
-            self.load_image(Some(&url), 40., cx);
+            self.load_image(Some(&url), 64., cx);
         }
         let hero = game
             .str("libraryHeroImageUrl")
@@ -501,6 +502,7 @@ impl LibraryDetail {
                 div()
                     .id(gpui::ElementId::Name(format!("detail-group-{name}").into()))
                     .h(px(34.))
+                    .flex_none()
                     .px(px(12.))
                     .flex()
                     .items_center()
@@ -547,52 +549,13 @@ impl LibraryDetail {
                 let active = self.selected.as_ref() == Some(&key);
                 let icon = self.image(row_icon(game).as_deref());
                 rows.push(
-                    div()
-                        .id(gpui::ElementId::Name(format!("detail-row-{key}").into()))
-                        .h(px(34.))
-                        .pl(px(30.))
-                        .pr(px(12.))
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .rounded(px(10.))
-                        .cursor_pointer()
-                        .bg(if active {
-                            theme::cyan(0.16)
-                        } else {
-                            white(0.0)
-                        })
-                        .hover(|s| s.bg(white(0.06)))
+                    Self::row(game, active, icon)
                         .on_click(cx.listener(move |view, _, _, cx| {
                             view.selected = Some(key.clone());
                             view.sheet_scroll.set_offset(gpui::point(px(0.), px(0.)));
                             view.request(cx);
                             cx.notify();
                         }))
-                        .child(
-                            div()
-                                .size(px(20.))
-                                .flex_none()
-                                .rounded(px(5.))
-                                .overflow_hidden()
-                                .bg(white(0.08))
-                                .when_some(icon, |d, image| {
-                                    d.child(crate::components::cover::cover_rounded(image, 5.))
-                                }),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(14.))
-                                .text_color(if active {
-                                    hex(theme::BRAND_TEAL)
-                                } else {
-                                    hex(theme::MUTED)
-                                })
-                                .child(game.title().to_string()),
-                        )
                         .into_any_element(),
                 );
             }
@@ -604,45 +567,102 @@ impl LibraryDetail {
             .h_full()
             .overflow_y_scroll()
             .track_scroll(&self.list_scroll)
-            .p(px(10.))
+            .pb(px(24.))
             .flex()
             .flex_col()
             .gap(px(2.))
-            .bg(hex(theme::DARK_BACKGROUND))
-            .border_r_1()
-            .border_color(white(0.06))
             .children(rows)
     }
 
-    fn stat(icon: &'static str, label: &'static str, value: String) -> impl IntoElement {
+    /// A game of the list: its cover, name, console and hours; citron when
+    /// it is the one on the right.
+    fn row(
+        game: &LibraryGame,
+        active: bool,
+        cover: Option<Arc<gpui::RenderImage>>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let (ink, soft) = if active {
+            (marelle::ON_ACCENT, marelle::ON_ACCENT)
+        } else {
+            (marelle::INK, marelle::MUTE)
+        };
+        let text =
+            |size: f32, height: f32| div().truncate().text_size(px(size)).line_height(px(height));
+        let played = game.displayed_play_time();
         div()
+            .id(gpui::ElementId::Name(
+                format!("detail-row-{}", game.identity_key()).into(),
+            ))
+            .h(px(60.))
+            .flex_none()
+            .px(px(12.))
             .flex()
             .items_center()
-            .gap(px(10.))
+            .gap(px(12.))
+            .rounded(px(14.))
+            .cursor_pointer()
+            .map(crate::components::focus::keyboard_button)
+            .map(|d| {
+                if active {
+                    d.bg(hex(marelle::CITRON))
+                } else {
+                    d.hover(|s| s.bg(hex(marelle::PANEL)))
+                }
+            })
             .child(
-                gpui::svg()
-                    .path(crate::assets::icon(icon))
-                    .size(px(18.))
-                    .text_color(hex(theme::BRAND_TEAL)),
+                div()
+                    .size(px(42.))
+                    .flex_none()
+                    .rounded(px(11.))
+                    .overflow_hidden()
+                    .bg(hex(marelle::RAISED))
+                    .when_some(cover, |d, image| {
+                        d.child(crate::components::cover::cover_rounded(image, 11.))
+                    }),
             )
             .child(
                 div()
-                    .flex()
-                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
                     .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(hex(theme::SUBTLE))
-                            .child(label),
+                        text(15., 20.)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(hex(ink))
+                            .child(game.title().to_string()),
                     )
                     .child(
-                        div()
-                            .text_size(px(15.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(hex(theme::MUTED))
-                            .child(value),
+                        text(13., 18.)
+                            .text_color(hex(soft))
+                            .child(marelle::runs_on(game).to_string()),
                     ),
             )
+            .when(played >= 60_000., |d| {
+                d.child(
+                    text(14., 18.)
+                        .flex_none()
+                        .text_color(hex(ink))
+                        .child(marelle::hours(played)),
+                )
+            })
+    }
+
+    /// One figure of the sheet: what it is, the figure, what to know of it.
+    fn stat(label: &'static str, value: String, note: String) -> impl IntoElement {
+        div()
+            .flex_1()
+            .min_w(px(150.))
+            .p(px(20.))
+            .rounded(px(18.))
+            .bg(hex(marelle::PANEL))
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .text_size(px(14.))
+            .line_height(px(20.))
+            .text_color(hex(marelle::MUTE))
+            .child(div().truncate().child(label))
+            .child(marelle::title(value, 28.))
+            .child(div().truncate().child(note))
     }
 
     fn info_row(label: &'static str, value: String) -> impl IntoElement {
@@ -670,6 +690,101 @@ impl LibraryDetail {
             )
     }
 
+    /// What the game is and where it stands.
+    fn marks(game: &LibraryGame) -> gpui::Div {
+        let kind = marelle::kind_of(game);
+        div()
+            .flex()
+            .gap(px(8.))
+            .child(marelle::tag(
+                kind.label(),
+                kind.color(),
+                hex(marelle::ON_ACCENT),
+                12.,
+            ))
+            .child(marelle::tag(
+                if game.is_installed() || hydra_core::library::is_recompilation(game) {
+                    t("Installed", "Installé")
+                } else {
+                    t("Not installed", "Non installé")
+                },
+                hex(marelle::SINK),
+                hex(marelle::INK),
+                12.,
+            ))
+    }
+
+    /// The play time, the achievements, how long the story is, the
+    /// community's score: those that are known.
+    fn figures(
+        game: &LibraryGame,
+        story: Option<String>,
+        rating: Option<f64>,
+    ) -> Vec<gpui::AnyElement> {
+        let played = game.displayed_play_time();
+        let last = marelle::last_played_ms(game).map(marelle::when_played);
+        let mut out = vec![
+            Self::stat(
+                t("Play time", "Temps de jeu"),
+                if played >= 60_000. {
+                    marelle::hours(played)
+                } else {
+                    "0 h".into()
+                },
+                match last {
+                    Some(when) => format!(
+                        "{} {}",
+                        t("Last played", "Dernière partie"),
+                        marelle::decapital(&when)
+                    ),
+                    None => t("Not played yet", "Pas encore joué").into(),
+                },
+            )
+            .into_any_element(),
+        ];
+        let count = |key: &str| game.number(key).unwrap_or(0.).max(0.);
+        let (all, done) = (count("achievementCount"), count("unlockedAchievementCount"));
+        if all > 0. {
+            out.push(
+                Self::stat(
+                    t("Achievements", "Succès"),
+                    format!("{} %", (done / all * 100.).round()),
+                    if fr() {
+                        format!("{done} sur {all} débloqués")
+                    } else {
+                        format!("{done} of {all} unlocked")
+                    },
+                )
+                .into_any_element(),
+            );
+        }
+        if let Some(story) = story {
+            out.push(
+                Self::stat(
+                    t("To finish it", "Pour le finir"),
+                    story,
+                    t("From HowLongToBeat", "Selon HowLongToBeat").into(),
+                )
+                .into_any_element(),
+            );
+        }
+        if let Some(rating) = rating {
+            out.push(
+                Self::stat(
+                    t("Score", "Note"),
+                    if fr() {
+                        format!("{rating:.1}").replace('.', ",")
+                    } else {
+                        format!("{rating:.1}")
+                    },
+                    t("Out of 5, from the players", "Sur 5, selon les joueurs").into(),
+                )
+                .into_any_element(),
+            );
+        }
+        out
+    }
+
     fn sheet(&self, game: LibraryGame, cx: &mut Context<Self>) -> impl IntoElement {
         let details = self.details.get(&game.identity_key()).cloned().flatten();
         let rating = self.ratings.get(&game.identity_key()).cloned().flatten();
@@ -690,15 +805,14 @@ impl LibraryDetail {
             .get(&game.identity_key())
             .and_then(Option::as_ref)
             .and_then(|times| times.first())
-            .map(|first| first.duration.clone())
-            .unwrap_or_else(|| "—".to_string());
+            .and_then(|first| first.duration.split(' ').next())
+            .filter(|n| !n.is_empty() && *n != "--")
+            .map(|n| format!("{n} h"));
+        let figures = Self::figures(&game, hltb, rating);
+        let marks = Self::marks(&game);
         let installed =
             game.executable_path().is_some() || hydra_core::library::is_recompilation(&game);
-        let platform = if hydra_core::library::is_recompilation(&game) {
-            "PC Recompilation".to_string()
-        } else {
-            game.str("platform").unwrap_or("PC (Windows)").to_string()
-        };
+        let platform = marelle::runs_on(&game).to_string();
         let source = match game.shop() {
             "steam" => "Steam".to_string(),
             "launchbox" => "LaunchBox".to_string(),
@@ -715,115 +829,88 @@ impl LibraryDetail {
             .track_scroll(&self.sheet_scroll)
             .child(
                 div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(520.))
-                    .when_some(hero, |d, image| {
-                        d.child(crate::components::cover::cover_rounded(image, 0.))
-                    })
-                    .child(div().absolute().inset_0().bg(linear_gradient(
-                        180.,
-                        linear_color_stop(theme::rgba8(18, 19, 22, 0.35), 0.),
-                        linear_color_stop(hex(theme::BACKGROUND), 1.),
-                    ))),
-            )
-            .child(
-                div()
-                    .relative()
-                    .px(px(40.))
-                    .pt(px(48.))
                     .pb(px(48.))
+                    .pr(px(14.))
                     .flex()
                     .flex_col()
-                    .gap(px(22.))
+                    .gap(px(24.))
                     .child(
                         div()
-                            .flex()
-                            .items_end()
-                            .gap(px(24.))
-                            .min_h(px(200.))
+                            .relative()
+                            .w_full()
+                            .h(px(HERO_HEIGHT))
+                            .flex_none()
+                            .rounded(px(HERO_RADIUS))
+                            .overflow_hidden()
+                            .bg(hex(marelle::PANEL))
+                            .when_some(hero, |d, image| {
+                                d.child(div().absolute().inset_0().child(
+                                    crate::components::cover::cover_rounded(image, HERO_RADIUS),
+                                ))
+                            })
+                            // the ground under the words
+                            .child(div().absolute().inset_0().rounded(px(HERO_RADIUS)).bg(
+                                linear_gradient(
+                                    180.,
+                                    linear_color_stop(theme::rgba8(21, 12, 26, 0.), 0.25),
+                                    linear_color_stop(theme::rgba8(21, 12, 26, 0.94), 1.),
+                                ),
+                            ))
                             .child(
                                 div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_size(px(40.))
-                                    .line_height(gpui::relative(1.05))
-                                    .font_weight(FontWeight::EXTRA_BOLD)
-                                    .text_color(hex(theme::MUTED))
-                                    .child(title.clone()),
-                            )
-                            .when_some(logo, |d, image| {
-                                d.child(
-                                    div().w(px(280.)).h(px(110.)).flex_none().child(
-                                        gpui::img(image)
-                                            .size_full()
-                                            .object_fit(gpui::ObjectFit::Contain),
+                                    .absolute()
+                                    .left(px(32.))
+                                    .right(px(32.))
+                                    .bottom(px(30.))
+                                    .flex()
+                                    .flex_col()
+                                    .items_start()
+                                    .gap(px(14.))
+                                    .child(marks)
+                                    .child(match logo {
+                                        Some(image) => {
+                                            let (w, h) = logo_size(&image);
+                                            gpui::img(image).w(px(w)).h(px(h)).into_any_element()
+                                        }
+                                        None => {
+                                            marelle::title(title.clone(), 44.).into_any_element()
+                                        }
+                                    })
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .gap(px(10.))
+                                            .child(
+                                                crate::components::button(
+                                                    "library-detail-play",
+                                                    crate::components::ButtonTheme::Primary,
+                                                )
+                                                .glyph("play-fill", 14.)
+                                                .label(t("Play", "Jouer"))
+                                                .on_click(move |_, _, cx| {
+                                                    crate::services::games::play(&shop, &id, cx)
+                                                }),
+                                            )
+                                            .child(
+                                                crate::components::button(
+                                                    "library-detail-open",
+                                                    crate::components::ButtonTheme::Outline,
+                                                )
+                                                .label(t("Open the game page", "Ouvrir la fiche"))
+                                                .on_click(move |_, _, cx| {
+                                                    crate::shell::navigate(
+                                                        &format!(
+                                                            "/game/{shop2}/{id2}?title={}",
+                                                            crate::nav::encode(&title)
+                                                        ),
+                                                        cx,
+                                                    )
+                                                }),
+                                            ),
                                     ),
-                                )
-                            }),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(10.))
-                            .child(
-                                crate::components::button(
-                                    "library-detail-play",
-                                    crate::components::ButtonTheme::Primary,
-                                )
-                                .label(t("Play", "Jouer"))
-                                .on_click(move |_, _, cx| {
-                                    crate::services::games::play(&shop, &id, cx)
-                                }),
-                            )
-                            .child(
-                                crate::components::button(
-                                    "library-detail-open",
-                                    crate::components::ButtonTheme::Outline,
-                                )
-                                .label(t("Open the game page", "Ouvrir la fiche"))
-                                .on_click(move |_, _, cx| {
-                                    crate::shell::navigate(
-                                        &format!(
-                                            "/game/{shop2}/{id2}?title={}",
-                                            crate::nav::encode(&title)
-                                        ),
-                                        cx,
-                                    )
-                                }),
                             ),
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(px(28.))
-                            .p(px(18.))
-                            .rounded(px(16.))
-                            .bg(hex(theme::SURFACE_CARD))
-                            .border_1()
-                            .border_color(white(0.06))
-                            .child(Self::stat(
-                                "calendar",
-                                t("Last played", "Dernière partie"),
-                                date(&game, "lastTimePlayed"),
-                            ))
-                            .child(Self::stat(
-                                "clock-16",
-                                t("Time played", "Temps joué"),
-                                play_time(game.displayed_play_time()),
-                            ))
-                            .child(Self::stat("trophy-13", "HowLongToBeat", hltb))
-                            .when_some(rating, |d, rating| {
-                                d.child(Self::stat(
-                                    "star",
-                                    t("Community score", "Note de la communauté"),
-                                    format!("{rating:.1} / 5"),
-                                ))
-                            }),
-                    )
+                    .child(div().flex().flex_wrap().gap(px(18.)).children(figures))
                     .children(trailer)
                     .when_some(details.clone(), |d, details| {
                         d.child(div().flex().flex_wrap().gap(px(8.)).children(
@@ -990,6 +1077,11 @@ impl Render for LibraryDetail {
             None => None,
         };
         let list = self.list(cx).into_any_element();
-        div().size_full().flex().child(list).children(sheet)
+        div()
+            .size_full()
+            .flex()
+            .gap(px(24.))
+            .child(list)
+            .children(sheet)
     }
 }

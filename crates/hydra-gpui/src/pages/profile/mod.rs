@@ -8,6 +8,7 @@ mod forms;
 mod hero;
 mod library;
 mod lightbox;
+mod marelle; // Dev-OS fork
 mod missions;
 mod modals;
 pub(crate) mod pills;
@@ -1052,6 +1053,10 @@ impl ProfilePage {
             tabs.push((Tab::Missions, tr("user_profile.missions_tab"), 0));
         }
         let shown = self.shown_tab();
+        // Dev-OS fork: Marelle's chips
+        if marelle::on() {
+            return self.tab_chips(tabs, shown, cx);
+        }
         let active = tabs.iter().position(|(t, _, _)| *t == shown).unwrap_or(0);
         if let Some(b) = self.tab_bounds[active].get() {
             let parent = self.tab_bounds[0]
@@ -1225,8 +1230,14 @@ impl Render for ProfilePage {
         let show_rail =
             loaded && (has_games || friends || me || self.profile_gamification().is_some());
         // $page-rail-width: clamp(280px, 28%, 380px) of the section's content box
-        let rail_w = (0.28 * (page_w - 48.0)).clamp(280.0, 380.0);
-        let main_w = (page_w - 48.0 - if show_rail { rail_w + 24.0 } else { 0.0 }).max(0.0);
+        // Dev-OS fork: Marelle's margins
+        let sides = if marelle::on() {
+            marelle::MARGIN * 2.
+        } else {
+            48.0
+        };
+        let rail_w = (0.28 * (page_w - sides)).clamp(280.0, 380.0);
+        let main_w = (page_w - sides - if show_rail { rail_w + 24.0 } else { 0.0 }).max(0.0);
         let hero = self.render_hero(now, window, cx);
         let mut column = div().flex().flex_col().child(hero);
         if loaded && locked {
@@ -1263,6 +1274,10 @@ impl Render for ProfilePage {
                     ),
             );
         } else if loaded {
+            // Dev-OS fork: Marelle's figures
+            if marelle::on() {
+                column = column.children(self.figures());
+            }
             let tabs = self.render_tabs(now, window, cx);
             // the missions tab swaps the rail for its sidebar (once the
             // progress loaded); the other tabs keep the rail
@@ -1284,6 +1299,7 @@ impl Render for ProfilePage {
                 // section.profile-content__section
                 div()
                     .p(px(24.))
+                    .px(px(sides / 2.))
                     .flex()
                     .items_start()
                     .gap(px(24.))

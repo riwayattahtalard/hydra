@@ -14,6 +14,8 @@
 pub mod court;
 mod data;
 mod hero;
+// Dev-OS fork: Marelle's rows of covers
+mod shelves;
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -110,6 +112,8 @@ pub struct HomePage {
     hero_adding: bool,
     weekly_carousel: FocusCarouselState,
     trending_carousel: FocusCarouselState,
+    // Dev-OS fork: the hard games, in a row too
+    challenge_carousel: FocusCarouselState,
     /// The focus the hero effect last saw.
     last_focus: Option<String>,
     menu: Option<CatalogMenu>,
@@ -154,6 +158,10 @@ fn settings_explorer_access(
 
 fn weekly_access(root: &mut BigPicture) -> &mut FocusCarouselState {
     &mut root.pages.home.weekly_carousel
+}
+
+fn challenge_access(root: &mut BigPicture) -> &mut FocusCarouselState {
+    &mut root.pages.home.challenge_carousel
 }
 
 fn trending_access(root: &mut BigPicture) -> &mut FocusCarouselState {
@@ -222,6 +230,7 @@ impl HomePage {
             hero_adding: false,
             weekly_carousel: Default::default(),
             trending_carousel: Default::default(),
+            challenge_carousel: Default::default(),
             last_focus: None,
             menu: None,
             adding_catalog_key: None,
@@ -798,7 +807,11 @@ impl HomePage {
                 );
                 let trending = self.render_carousel(
                     "Trending Right Now",
-                    CardVariant::Horizontal,
+                    if shelves::on() {
+                        CardVariant::Vertical
+                    } else {
+                        CardVariant::Horizontal
+                    },
                     TRENDING_GAMES_CAROUSEL_REGION_ID,
                     Section::Trending,
                     &previous_above(Section::Trending),
@@ -806,13 +819,26 @@ impl HomePage {
                     inner_w,
                     window,
                 );
-                let challenge = (!self.hard_platinums.is_empty()).then(|| {
-                    let up = match previous_above(Section::Challenge) {
-                        FocusOverrideTarget::Region { region_id, .. } => region_id,
-                        _ => top_region.into(),
-                    };
-                    self.render_challenge(&up, inner_w, window)
-                });
+                let challenge = if shelves::on() {
+                    self.render_carousel(
+                        shelves::challenge_title(),
+                        CardVariant::Horizontal,
+                        HARD_PLATINUMS_GRID_REGION_ID,
+                        Section::Challenge,
+                        &previous_above(Section::Challenge),
+                        None,
+                        inner_w,
+                        window,
+                    )
+                } else {
+                    (!self.hard_platinums.is_empty()).then(|| {
+                        let up = match previous_above(Section::Challenge) {
+                            FocusOverrideTarget::Region { region_id, .. } => region_id,
+                            _ => top_region.into(),
+                        };
+                        self.render_challenge(&up, inner_w, window)
+                    })
+                };
 
                 div()
                     .relative()
@@ -903,6 +929,7 @@ impl HomePage {
     ) -> Option<AnyElement> {
         let games = match section {
             Section::Weekly => &self.weekly,
+            Section::Challenge => &self.hard_platinums,
             _ => &self.hot,
         };
         if games.is_empty() {
@@ -915,6 +942,7 @@ impl HomePage {
             .map(|(index, game)| {
                 let item_id = match section {
                     Section::Weekly => weekly_item_id(game),
+                    Section::Challenge => challenge_item_id(game),
                     _ => trending_item_id(game),
                 };
                 // the weekly / hot carousel's navigation overrides
@@ -955,29 +983,45 @@ impl HomePage {
                 }
             })
             .collect();
+        // Dev-OS fork: Marelle's covers
+        let marelle = shelves::on();
+        let card_width = if marelle {
+            shelves::card_width(variant, width)
+        } else {
+            variant.card_width()
+        };
+        let options = if marelle {
+            let ids = items.iter().map(|item| item.item_id.clone());
+            shelves::options(variant, card_width, ids.zip(games.iter().cloned()))
+        } else {
+            Default::default()
+        };
         let state = match section {
             Section::Weekly => &mut self.weekly_carousel,
+            Section::Challenge => &mut self.challenge_carousel,
             _ => &mut self.trending_carousel,
         };
         let carousel = FocusCarousel {
             title: Some(crate::big_picture::components::exact(title)),
             region_id: region_id.to_string(),
             variant,
-            card_width: variant.card_width(),
+            card_width,
             width,
-            show_right_fade: true,
+            // Marelle's rows end on a whole cover
+            show_right_fade: !marelle,
             items,
             access: match section {
                 Section::Weekly => weekly_access,
+                Section::Challenge => challenge_access,
                 _ => trending_access,
             },
         }
-        .render(state, window);
+        .render_with(options, state, window);
         // the carousel's padding: 0 64px 64px
         Some(
             div()
                 .px(px(theme::spacing(16.)))
-                .pb(px(theme::spacing(16.)))
+                .pb(px(if marelle { 28. } else { theme::spacing(16.) }))
                 .child(carousel)
                 .into_any_element(),
         )

@@ -6,8 +6,8 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 
+use super::look::checkbox;
 use super::{SettingsPage, group};
-use crate::components::checkbox::checkbox;
 use crate::screenshots::ally_xbox::{XboxAction, XboxButtonConfig};
 use crate::services::prefs;
 use crate::theme::{self, hex};
@@ -84,6 +84,7 @@ impl SettingsPage {
                         div()
                             .min_h(px(21.))
                             .text_color(hex(theme::BODY))
+                            .map(super::look::label)
                             .child(t(
                                 "Use the Xbox button to open Marelle (instead of Xbox)",
                                 "Utiliser le bouton Xbox pour ouvrir Marelle (à la place de Xbox)",
@@ -94,6 +95,7 @@ impl SettingsPage {
                             .min_h(px(19.))
                             .text_size(px(theme::SMALL_SIZE))
                             .text_color(theme::with_alpha(hex(theme::BODY), 0.6))
+                            .map(super::look::hint)
                             .child(t(
                                 "Disables the Xbox Game Bar controller shortcut while Marelle is running and brings Marelle to the front on click.",
                                 "Désactive le raccourci manette Xbox Game Bar tant que Marelle est lancé et affiche Marelle au premier plan lors d'un clic.",
@@ -108,9 +110,11 @@ impl SettingsPage {
                 .flex()
                 .items_center()
                 .gap(px(12.))
+                .when(super::look::on(), |d| d.justify_between())
                 .child(
                     div()
                         .text_color(hex(theme::BODY))
+                        .map(super::look::label)
                         .child(t("Xbox button action", "Action du bouton Xbox")),
                 )
                 .child(

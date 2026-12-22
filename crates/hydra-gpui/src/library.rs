@@ -40,6 +40,7 @@ use crate::theme::{self, Tween, black, ease, hex, white};
 
 mod custom_order;
 mod drag;
+mod marelle; // Dev-OS fork
 mod menu_keys;
 mod order_saves;
 
@@ -721,7 +722,7 @@ impl LibraryPage {
         let (pw, ph) = (f32::from(page.width), f32::from(page.height));
         let section = pw - 9.0;
         let pad_top = self.pad_top.value(now);
-        let header_h = 40.0 * self.header.value(now);
+        let header_h = marelle::header_height() * self.header.value(now);
         let margin = -24.0 * (1.0 - self.header.value(now));
         let scroll_x = 20.0;
         let scroll_y = pad_top + header_h + 24.0 + margin - 4.0;
@@ -739,9 +740,17 @@ impl LibraryPage {
         // scrollbar-gutter: stable: the scrollbar's 9px stay reserved, so the
         // cards keep their size when a scrollbar comes or goes
         let content_w = scroll_w - 8.0 - 9.0;
-        let columns = columns_for(view, content_w);
+        // Dev-OS fork: more, smaller covers, their names under them
+        let columns =
+            marelle::columns(view, content_w, GAP).unwrap_or_else(|| columns_for(view, content_w));
         let (card_w, card_h) = cell_for(view, content_w, columns);
-        let row_step = card_h + GAP;
+        let caption = marelle::caption(view);
+        let card_h = if caption > 0. {
+            (card_w * 4. / 3.).round()
+        } else {
+            card_h
+        };
+        let row_step = card_h + caption + GAP;
         let rows = count.div_ceil(columns);
         let total = rows as f32 * row_step + 8.0;
         let overflows = total > viewport;
@@ -781,7 +790,9 @@ impl LibraryPage {
         if col < 0.0 || row < 0.0 || col as usize >= grid.columns {
             return None;
         }
-        if lx - col * (grid.card_w + GAP) > grid.card_w || ly - row * grid.row_step > grid.card_h {
+        if lx - col * (grid.card_w + GAP) > grid.card_w
+            || ly - row * grid.row_step > grid.card_h + marelle::caption(self.filters.view)
+        {
             return None;
         }
         let index = row as usize * grid.columns + col as usize;
@@ -1081,7 +1092,7 @@ impl LibraryPage {
         shell::animating();
     }
 
-    fn toolbar(&mut self, now: Instant, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn toolbar(&mut self, now: Instant, cx: &mut Context<Self>) -> gpui::AnyElement {
         let tr = |k: &str| self.shared.tr(k);
         let category = self.filters.category;
         let option = |i: usize,
@@ -1374,8 +1385,16 @@ impl LibraryPage {
             tr("sidebar.add_custom_game_tooltip"),
             crate::components::tooltip::Place::Bottom,
         );
-        let scan_fg = crate::custom_theme::apply::text_color(action_slot)
-            .unwrap_or(hex(crate::marelle::ON_ACCENT));
+        // Dev-OS fork: quiet beside the view buttons, whose choice is citron
+        let quiet = marelle::on();
+        let (scan_ground, scan_over, scan_ink) = if quiet {
+            use crate::marelle::{INK, PANEL, RAISED};
+            (PANEL, RAISED, INK)
+        } else {
+            use crate::marelle::{CITRON, CITRON_LIGHT, ON_ACCENT};
+            (CITRON, CITRON_LIGHT, ON_ACCENT)
+        };
+        let scan_fg = crate::custom_theme::apply::text_color(action_slot).unwrap_or(hex(scan_ink));
         let scanning = crate::library_modals::is_scanning(cx);
         if scanning {
             self.needs_frame = true;
@@ -1391,17 +1410,12 @@ impl LibraryPage {
             .h(px(40.))
             .px(px(17.))
             .rounded(px(12.))
-            .bg(hex(crate::marelle::CITRON))
+            .bg(hex(scan_ground))
             .map(|d| crate::custom_theme::apply::surface(d, action_slot, 12.))
             .transitions(move |t| {
                 crate::custom_theme::apply::eased(t.bg(millis(200).with_easing(ease)), action_slot)
             })
-            .hover(move |s| {
-                crate::custom_theme::apply::hover(
-                    s.bg(hex(crate::marelle::CITRON_LIGHT)),
-                    action_slot,
-                )
-            })
+            .hover(move |s| crate::custom_theme::apply::hover(s.bg(hex(scan_over)), action_slot))
             .cursor_pointer()
             .flex()
             .items_center()
@@ -1464,11 +1478,12 @@ impl LibraryPage {
                     }),
             );
         let actions: Vec<gpui::AnyElement> = if SCAN_SUPPORTED {
-            vec![
-                switch.into_any_element(),
-                add.into_any_element(),
-                scan.into_any_element(),
-            ]
+            // Dev-OS fork: Marelle has its own two view buttons
+            let switch = (!marelle::on()).then(|| switch.into_any_element());
+            switch
+                .into_iter()
+                .chain([add.into_any_element(), scan.into_any_element()])
+                .collect()
         } else {
             let fg = crate::custom_theme::apply::text_color(action_slot)
                 .unwrap_or(hex(crate::marelle::ON_ACCENT));
@@ -1512,6 +1527,16 @@ impl LibraryPage {
         };
         // the category switch, Filters and Sort show with games or when signed in
         let show_controls = !self.groups.is_empty() || crate::app::session(cx).read(cx).signed_in;
+        // Dev-OS fork
+        if marelle::on() {
+            return self.marelle_toolbar(
+                show_controls,
+                sort_trigger.into_any_element(),
+                filters_trigger.into_any_element(),
+                actions,
+                cx,
+            );
+        }
         // div.library__toolbar
         div()
             .w_full()
@@ -1543,6 +1568,7 @@ impl LibraryPage {
                     .when(show_controls, |d| d.child(sort_trigger))
                     .children(actions),
             )
+            .into_any_element()
     }
 
     /// `menu` while it shows: open, or fading out after a close (its
@@ -1860,6 +1886,7 @@ impl Render for LibraryPage {
                 all_loaded = false;
             }
             cards.push(element);
+            cards.extend(self.caption(index, x, y, &grid)); // Dev-OS fork
             if look.as_ref().is_some_and(|l| l.outline) {
                 cards.push(Self::outline(x, y, grid.card_w, grid.card_h));
             }
@@ -1917,7 +1944,7 @@ impl Render for LibraryPage {
                 .left(px(24.))
                 .top(px(self.pad_top.value(now)))
                 .w(px(grid.inner_w + 24.0 - 48.0))
-                .h(px(40.0 * header_t))
+                .h(px(marelle::header_height() * header_t))
                 .overflow_hidden()
                 .map(|d| {
                     crate::custom_theme::apply::surface(

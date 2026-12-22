@@ -996,6 +996,14 @@ fn card_view(
         .border_1()
         .border_color(theme::border())
         .bg(gpui::rgba(0x0000001f))
+        // Dev-OS fork: Marelle's panel
+        .map(|d| {
+            if super::look::on() {
+                super::look::boxed(d.border_0())
+            } else {
+                d
+            }
+        })
         .child(header)
         .child(content)
         .into_any_element()
@@ -1038,7 +1046,14 @@ impl SettingsPage {
             .flex()
             .flex_col()
             .gap(px(12.))
-            .map(super::group_box)
+            // Dev-OS fork: each card is its own panel in Marelle
+            .map(|d| {
+                if super::look::on() {
+                    d.pt(px(0.))
+                } else {
+                    super::group_box(d)
+                }
+            })
             .children(
                 cards
                     .into_iter()
@@ -1050,7 +1065,9 @@ impl SettingsPage {
             .gap(px(16.))
             .child(column)
             // settings-context-panel__divider
-            .child(div().h(px(1.)).flex_none().bg(theme::border()))
+            .when(!super::look::on(), |d| {
+                d.child(div().h(px(1.)).flex_none().bg(theme::border()))
+            })
             .child(self.debrid_panel(now, cx))
             .into_any_element()
     }

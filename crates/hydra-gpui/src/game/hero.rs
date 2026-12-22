@@ -191,6 +191,7 @@ impl GamePage {
             .map(|i| i.image.still());
 
         // .game-details__hero-image: cover, radius 0 0 8px 8px
+        let marelle = super::marelle::on();
         let art = {
             let hero_bounds = hero_bounds.clone();
             canvas(
@@ -199,13 +200,18 @@ impl GamePage {
                     b
                 },
                 move |_, bounds, window, cx| {
-                    let radii = Corners {
-                        bottom_left: px(8.),
-                        bottom_right: px(8.),
-                        ..Default::default()
+                    let radii = if marelle {
+                        Corners::all(px(super::marelle::RADIUS))
+                    } else {
+                        Corners {
+                            bottom_left: px(8.),
+                            bottom_right: px(8.),
+                            ..Default::default()
+                        }
                     };
                     if !loaded {
-                        paint_skeleton(window, bounds, 0.0, started);
+                        let radius = if marelle { super::marelle::RADIUS } else { 0. };
+                        paint_skeleton(window, bounds, radius, started);
                         return;
                     }
                     if classics {
@@ -225,6 +231,17 @@ impl GamePage {
                         let rect = cover_rect(bounds, hero.aspect(), position_y);
                         let shown = hero.image.frame_in(bounds, window, cx);
                         let _ = window.paint_image(bounds, rect, radii, 0.0, shown, 0, false);
+                    }
+                    // Dev-OS fork: the ground rises under the name and the
+                    // actions
+                    if marelle {
+                        let ground = |a: f32| theme::with_alpha(hex(crate::marelle::GROUND), a);
+                        paint_vertical(
+                            window,
+                            bounds,
+                            &[(ground(0.), 0.), (ground(0.12), 0.35), (ground(0.92), 1.)],
+                            radii,
+                        );
                     }
                 },
             )
@@ -257,6 +274,17 @@ impl GamePage {
                 .absolute()
                 .left(px(24.))
                 .bottom(px(hero_h - meta_bottom))
+        });
+        // Dev-OS fork: Marelle's tags stand over the logo or the title
+        let tags = (marelle && loaded && !classics).then(|| {
+            let above = match &logo {
+                Some(logo) => (300. / logo.aspect()).min(150.),
+                None => 52.,
+            };
+            super::marelle::tags(&self.route.shop, &self.route.object_id)
+                .absolute()
+                .left(px(24.))
+                .bottom(px(hero_h - meta_bottom + above + 16.))
         });
         let logo_el = (loaded && !classics && logo.is_some()).then(|| {
             let logo = logo.unwrap();
@@ -455,7 +483,12 @@ impl GamePage {
             let wrapper = div()
                 .absolute()
                 .right(px(24.))
-                .top(px(content_bottom - 40.0 + 56.0 * (1.0 - t)))
+                .top(px(if marelle {
+                    // Dev-OS fork: at the top right, off the actions
+                    18.
+                } else {
+                    content_bottom - 40.0 + 56.0 * (1.0 - t)
+                }))
                 .flex()
                 .gap(px(8.))
                 .child(crate::components::tooltip::attach(
@@ -519,7 +552,7 @@ impl GamePage {
             .inset_0()
         });
         // div.game-details__hero
-        div()
+        let hero = div()
             .relative()
             .w_full()
             .h(px(hero_h))
@@ -536,9 +569,15 @@ impl GamePage {
             .children(classics_content)
             .children(logo_el)
             .children(logo_text)
+            .children(tags)
             .children(chips)
             .children(edit)
-            .child(panel)
+            .child(panel);
+        // Dev-OS fork: Marelle's hero is a panel, off the page's sides
+        div()
+            .w_full()
+            .when(marelle, |d| d.px(px(24.)).pt(px(10.)))
+            .child(hero)
     }
 
     fn render_panel(
@@ -795,7 +834,7 @@ impl GamePage {
             div()
                 .flex()
                 .items_center()
-                .gap(px(16.))
+                .gap(px(if super::marelle::on() { 10. } else { 16. }))
                 .child(if let Some(transfer) = transfer {
                     outline_button_in(
                         crate::custom_theme::slot::HERO_PANEL_ACTION_FIRST,
@@ -890,21 +929,23 @@ impl GamePage {
                     .when(!downloading, |b| b.on_click(open_modal))
                     .into_any_element()
                 })
-                .child(
-                    // div.hero-panel-actions__separator
-                    div()
-                        .w(px(1.))
-                        .h(px(40.))
-                        .bg(theme::with_alpha(hex(theme::MUTED), 0.2))
-                        .map(|d| {
-                            let slot = crate::custom_theme::slot::HERO_PANEL_ACTIONS_SEPARATOR;
-                            crate::custom_theme::apply::boxed(
-                                crate::custom_theme::apply::surface(d, slot, 0.),
-                                slot,
-                                crate::custom_theme::apply::BoxProps::SIZE,
-                            )
-                        }),
-                )
+                .when(!super::marelle::on(), |d| {
+                    d.child(
+                        // div.hero-panel-actions__separator
+                        div()
+                            .w(px(1.))
+                            .h(px(40.))
+                            .bg(theme::with_alpha(hex(theme::MUTED), 0.2))
+                            .map(|d| {
+                                let slot = crate::custom_theme::slot::HERO_PANEL_ACTIONS_SEPARATOR;
+                                crate::custom_theme::apply::boxed(
+                                    crate::custom_theme::apply::surface(d, slot, 0.),
+                                    slot,
+                                    crate::custom_theme::apply::BoxProps::SIZE,
+                                )
+                            }),
+                    )
+                })
                 // the heart fills, pops and bursts (like_burst.rs); the
                 // library shows the change at once (services/favorites.rs)
                 .child(
@@ -1075,6 +1116,35 @@ impl GamePage {
             } else {
                 theme::rgba8(13, 14, 16, 0.66) // Dev-OS fork: 4.x navy
             };
+        // Dev-OS fork: Marelle's actions stand on the art itself, first; what
+        // is under way at their right
+        if super::marelle::on() {
+            let telling = !self.loaded
+                || self.entry.as_ref().is_none_or(|entry| {
+                    entry.game.flag("hasManuallyUpdatedPlaytime")
+                        || download.has_download
+                        || download.extraction.is_some()
+                });
+            return div()
+                .absolute()
+                .left(px(24.))
+                .right(px(24.))
+                .bottom(px(22.))
+                .flex()
+                .items_center()
+                .gap(px(24.))
+                .child(div().flex_none().child(actions))
+                .when(telling, |d| d.child(left))
+                .children((!bars.is_empty()).then(|| {
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom(px(-22.))
+                        .h(px(3.))
+                        .children(bars)
+                }));
+        }
         frosted(native, 10.0, frost, hero_bounds, tint, 12.0)
             .absolute()
             .left(px(24.))

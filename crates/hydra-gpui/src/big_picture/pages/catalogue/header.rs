@@ -67,7 +67,7 @@ pub fn active_filters(values: &Values, meta: &Metadata) -> Vec<FilterItem> {
                 .find(|(k, _)| k == value)
                 .map(|(_, l)| l.clone())
                 .unwrap_or_else(|| value.to_string()),
-            FilterType::Genres => value.to_string(),
+            FilterType::Genres => super::data::genre_name(value),
             FilterType::Tags => meta
                 .steam_tags
                 .iter()

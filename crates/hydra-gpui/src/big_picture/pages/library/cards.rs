@@ -115,7 +115,7 @@ impl CardFx {
 }
 
 /// The vertical card's image sources, in order.
-fn vertical_sources(game: &LibraryGame) -> Vec<String> {
+pub(super) fn vertical_sources(game: &LibraryGame) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for key in [
         "customCoverImageUrl",

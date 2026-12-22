@@ -10,7 +10,9 @@
 //! under it are drawn from the download record and the live stats (the
 //! speed history and the peak, from Big Picture's downloads store).
 
+// Dev-OS fork: Marelle's page
 mod chart;
+mod marelle;
 mod menu;
 mod moves;
 
@@ -476,6 +478,10 @@ impl DownloadsPage {
             if !has_downloads {
                 return self.render_empty(window);
             }
+            // Dev-OS fork: Marelle's page
+            if crate::downloads_face::on() {
+                return self.render_marelle(&games, window);
+            }
             Group::vertical(PAGE_REGION_ID).scope(|| {
                 let hero = self.render_hero(games.active.as_ref(), window);
                 let stats = self.render_stats(games.active.as_ref());
@@ -739,88 +745,8 @@ impl DownloadsPage {
         accent: Option<Rgba>,
         window: &mut Window,
     ) -> AnyElement {
-        let paused = game.download_status() == Some("paused");
-        let (shop, object_id) = (game.shop().to_string(), game.object_id().to_string());
-        let pause_resume = {
-            let game = game.clone();
-            menu::page_handler(&self.this, move |page, _, _| {
-                let (shop, object_id) = (game.shop(), game.object_id());
-                if paused {
-                    crate::services::downloads::resume(shop, object_id, "resume");
-                } else if crate::services::downloads::requires_pause_confirmation(shop, object_id) {
-                    // Pause: the generated-ZIP warning first
-                    page.open_pause_warning(&game, PauseRequest::Pause);
-                } else {
-                    crate::services::downloads::pause(shop, object_id, false);
-                }
-            })
-        };
-        let cancel =
-            Handler::new(move |_, _| crate::services::downloads::cancel(&shop, &object_id));
-        // the first visible list item: the first queued, else paused, else
-        // completed download
-        let next_list = self
-            .shown
-            .queued
-            .first()
-            .or(self.shown.paused.first())
-            .or(self.shown.completed.first())
-            .map(|g| main_focus_id(g.id()));
-        let down = next_list.map(FocusOverrideTarget::item);
-        let with_down = |o: FocusOverrides| match &down {
-            Some(d) => o.with(FocusDirection::Down, d.clone()),
-            None => o,
-        };
-        let actions_disabled = self.move_mode.is_some();
-        // a large primary button in the accent (mixed 80% with white on
-        // hover), its text in the accent's contrast colour
-        let mut pause_button = Button::new(
-            HERO_PAUSE_RESUME_ID,
-            exact(if paused {
-                "Resume Download"
-            } else {
-                "Pause Download"
-            }),
-        )
-        .size(Size::Large)
-        .icon(if paused { "play-fill" } else { "pause-fill" }, 24.)
-        .navigation_overrides(with_down(
-            FocusOverrides::new()
-                .with(
-                    FocusDirection::Left,
-                    FocusOverrideTarget::item("big-picture-sidebar-downloads"),
-                )
-                .with(
-                    FocusDirection::Right,
-                    FocusOverrideTarget::item(HERO_CANCEL_ID),
-                ),
-        ))
-        // disabled in move mode or while not interactive
-        .disabled(actions_disabled)
-        .on_click(pause_resume);
-        pause_button.variant = Variant::Primary;
-        if let Some(accent) = accent {
-            pause_button.color = Some(accent);
-            pause_button.custom_text_color = Some(
-                match hydra_core::dominant_color::contrast_text_color(Some(&hex_of(accent))) {
-                    hydra_core::dominant_color::ContrastText::Light => theme::primary(),
-                    hydra_core::dominant_color::ContrastText::Dark => theme::background(),
-                },
-            );
-        }
-        let cancel_button = Button::new(HERO_CANCEL_ID, exact("Cancel"))
-            .variant(Variant::Danger)
-            .size(Size::Large)
-            .navigation_overrides(with_down(
-                FocusOverrides::new()
-                    .with(
-                        FocusDirection::Left,
-                        FocusOverrideTarget::item(HERO_PAUSE_RESUME_ID),
-                    )
-                    .with(FocusDirection::Right, FocusOverrideTarget::Block),
-            ))
-            .disabled(actions_disabled)
-            .on_click(cancel);
+        // Dev-OS fork: the buttons on their own, for Marelle's panel too
+        let buttons = self.hero_buttons(game, accent, window);
         // the logo: 420x210, contained at the left, else the title (56px /
         // 700, the primary colour, line height 1)
         let scale = window.scale_factor();
@@ -904,19 +830,115 @@ impl DownloadsPage {
                     .when(self.move_mode.is_none(), |d| d.cursor_pointer())
                     .child(logo_el),
             )
-            .child(Group::horizontal(HERO_ACTIONS_REGION_ID).scope(|| {
-                div()
-                    .relative()
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap(px(theme::spacing(4.)))
-                    .pr(px(theme::spacing(3.)))
-                    .child(nav::elements::region_probe(HERO_ACTIONS_REGION_ID))
-                    .child(pause_button.render(window))
-                    .child(cancel_button.render(window))
-            }))
+            .child(div().pr(px(theme::spacing(3.))).child(buttons))
             .into_any_element()
+    }
+
+    /// The active download's Pause / Resume and Cancel.
+    fn hero_buttons(
+        &mut self,
+        game: &LibraryGame,
+        accent: Option<Rgba>,
+        window: &mut Window,
+    ) -> AnyElement {
+        let size = if crate::downloads_face::on() {
+            Size::Medium
+        } else {
+            Size::Large
+        };
+        let paused = game.download_status() == Some("paused");
+        let (shop, object_id) = (game.shop().to_string(), game.object_id().to_string());
+        let pause_resume = {
+            let game = game.clone();
+            menu::page_handler(&self.this, move |page, _, _| {
+                let (shop, object_id) = (game.shop(), game.object_id());
+                if paused {
+                    crate::services::downloads::resume(shop, object_id, "resume");
+                } else if crate::services::downloads::requires_pause_confirmation(shop, object_id) {
+                    // Pause: the generated-ZIP warning first
+                    page.open_pause_warning(&game, PauseRequest::Pause);
+                } else {
+                    crate::services::downloads::pause(shop, object_id, false);
+                }
+            })
+        };
+        let cancel =
+            Handler::new(move |_, _| crate::services::downloads::cancel(&shop, &object_id));
+        // the first visible list item: the first queued, else paused, else
+        // completed download
+        let next_list = self
+            .shown
+            .queued
+            .first()
+            .or(self.shown.paused.first())
+            .or(self.shown.completed.first())
+            .map(|g| main_focus_id(g.id()));
+        let down = next_list.map(FocusOverrideTarget::item);
+        let with_down = |o: FocusOverrides| match &down {
+            Some(d) => o.with(FocusDirection::Down, d.clone()),
+            None => o,
+        };
+        let actions_disabled = self.move_mode.is_some();
+        // a large primary button in the accent (mixed 80% with white on
+        // hover), its text in the accent's contrast colour
+        let mut pause_button = Button::new(
+            HERO_PAUSE_RESUME_ID,
+            // Dev-OS fork: one word in Marelle's panel
+            if crate::downloads_face::on() {
+                crate::marelle::say(
+                    if paused { "Resume" } else { "Pause" },
+                    if paused { "Reprendre" } else { "Pause" },
+                )
+                .into()
+            } else {
+                exact(if paused {
+                    "Resume Download"
+                } else {
+                    "Pause Download"
+                })
+            },
+        )
+        .size(size)
+        .icon(if paused { "play-fill" } else { "pause-fill" }, 24.)
+        .navigation_overrides(with_down(
+            FocusOverrides::new()
+                .with(
+                    FocusDirection::Left,
+                    FocusOverrideTarget::item("big-picture-sidebar-downloads"),
+                )
+                .with(
+                    FocusDirection::Right,
+                    FocusOverrideTarget::item(HERO_CANCEL_ID),
+                ),
+        ))
+        // disabled in move mode or while not interactive
+        .disabled(actions_disabled)
+        .on_click(pause_resume);
+        pause_button.variant = Variant::Primary;
+        if let Some(accent) = accent {
+            pause_button.color = Some(accent);
+            pause_button.custom_text_color = Some(
+                match hydra_core::dominant_color::contrast_text_color(Some(&hex_of(accent))) {
+                    hydra_core::dominant_color::ContrastText::Light => theme::primary(),
+                    hydra_core::dominant_color::ContrastText::Dark => theme::background(),
+                },
+            );
+        }
+        let cancel_button = Button::new(HERO_CANCEL_ID, exact("Cancel"))
+            .variant(Variant::Danger)
+            .size(size)
+            .navigation_overrides(with_down(
+                FocusOverrides::new()
+                    .with(
+                        FocusDirection::Left,
+                        FocusOverrideTarget::item(HERO_PAUSE_RESUME_ID),
+                    )
+                    .with(FocusDirection::Right, FocusOverrideTarget::Block),
+            ))
+            .disabled(actions_disabled)
+            .on_click(cancel);
+        let (pause, cancel) = (pause_button.render(window), cancel_button.render(window));
+        self.hero_buttons_group(pause.into_any_element(), cancel.into_any_element())
     }
 
     /// The progress and network stats panels.
@@ -1336,8 +1358,14 @@ impl DownloadsPage {
 
         // the cover: 18% of the window's width within 176..272px, 460 / 215
         let viewport_w = f32::from(window.viewport_size().width);
-        let cover_w = (viewport_w * 0.18).clamp(176., 272.);
-        let cover_h = cover_w * 215. / 460.;
+        // Dev-OS fork: Marelle's cards are compact, two columns of them
+        let compact = crate::downloads_face::on();
+        let cover_w = if compact {
+            112.
+        } else {
+            (viewport_w * 0.18).clamp(176., 272.)
+        };
+        let cover_h = if compact { 63. } else { cover_w * 215. / 460. };
         let (cw, ch) = (
             (cover_w * scale).round() as u32,
             (cover_h * scale).round() as u32,
@@ -1358,13 +1386,15 @@ impl DownloadsPage {
             )
         });
         let logo_box = ((cover_w - 24.) * 0.72).min(220.);
-        let logo = download_logo_image_url(game).map(|src| {
-            let (lw, lh) = (
-                (logo_box * scale).round() as u32,
-                ((cover_h - 20.) * 0.6 * scale).round() as u32,
-            );
-            card_logo(&src, lw, lh, scale)
-        });
+        let logo = download_logo_image_url(game)
+            .filter(|_| !compact)
+            .map(|src| {
+                let (lw, lh) = (
+                    (logo_box * scale).round() as u32,
+                    ((cover_h - 20.) * 0.6 * scale).round() as u32,
+                );
+                card_logo(&src, lw, lh, scale)
+            });
         let sheen = art::art(&format!("bp-dl-sheen:{cw}x{ch}"), move |_| {
             let top = [
                 (Premul::rgba(255, 255, 255, 0.12), 0.),
@@ -1390,7 +1420,7 @@ impl DownloadsPage {
             .relative()
             .flex_none()
             .w(px(cover_w))
-            .aspect_ratio(460. / 215.)
+            .aspect_ratio(if compact { 16. / 9. } else { 460. / 215. })
             .rounded(px(8.))
             .overflow_hidden()
             .bg(theme::surface())
@@ -1447,6 +1477,7 @@ impl DownloadsPage {
                 .text_color(color)
                 .child(text)
         };
+        let note = crate::downloads_face::units(&size_label);
         let copy = div()
             .flex()
             .flex_col()
@@ -1506,8 +1537,8 @@ impl DownloadsPage {
                         ),
                 )
         });
-        let status_el = (variant == Variant2::Completed).then(|| {
-            let finished = match number("timestamp") {
+        let finished = {
+            match number("timestamp") {
                 Some(ms) => crate::app::tr_with(
                     "big_picture.downloads_finished_at",
                     &[(
@@ -1517,14 +1548,21 @@ impl DownloadsPage {
                 )
                 .to_string(),
                 None => "Finished".to_string(),
-            };
+            }
+        };
+        let status_el = (variant == Variant2::Completed).then(|| {
             div()
                 .flex()
                 .flex_col()
                 .flex_none()
                 .items_end()
                 .gap(px(4.))
-                .child(line(14., FontWeight::NORMAL, theme::text(), finished))
+                .child(line(
+                    14.,
+                    FontWeight::NORMAL,
+                    theme::text(),
+                    finished.clone(),
+                ))
                 .child(line(
                     14.,
                     FontWeight::NORMAL,
@@ -1608,13 +1646,31 @@ impl DownloadsPage {
             .children(primary)
             .children(play)
             .child(options.render(window));
+        // Dev-OS fork: Marelle's card says it in two lines
+        let (copy, status_el, progress_el) = if compact {
+            let note = match variant {
+                Variant2::Completed => format!("{note}, {}", crate::marelle::decapital(&finished)),
+                _ => format!("{note}, {meta}"),
+            };
+            let percent = (variant != Variant2::Completed).then(|| {
+                line(
+                    16.,
+                    FontWeight::BOLD,
+                    theme::text(),
+                    crate::downloads_face::percent(number("progress").unwrap_or(0.)),
+                )
+            });
+            (marelle::copy(game.title(), note), None, percent)
+        } else {
+            (copy.into_any_element(), status_el, progress_el)
+        };
         let side = div()
             .flex()
             .flex_none()
             .items_center()
             .justify_end()
             .gap(px(16.))
-            .w(px(560.))
+            .when(!compact, |d| d.w(px(560.)))
             .children(progress_el)
             .children(status_el)
             .child(actions);
@@ -1654,8 +1710,23 @@ impl DownloadsPage {
             primary_color,
             grab_level,
         );
+        // Dev-OS fork: Marelle's cards have their ground at rest
+        let rest = if compact {
+            crate::theme::mix(
+                crate::theme::hex(crate::marelle::PANEL),
+                crate::theme::hex(crate::marelle::RAISED),
+                level,
+            )
+        } else {
+            super::library::fade(surface, 0.82 * level)
+        };
+        let border = if compact && grab_level == 0. && drag_level == 0. {
+            super::library::fade(border, 0.)
+        } else {
+            border
+        };
         let bg = crate::theme::mix(
-            super::library::fade(surface, 0.82 * level),
+            rest,
             crate::theme::mix(surface, primary_color, 0.22),
             grab_level,
         );
@@ -1669,6 +1740,9 @@ impl DownloadsPage {
             .w_full()
             .p(px(8.))
             .rounded(px(12.))
+            .when(compact, |d| {
+                d.p(px(9.)).pr(px(14.)).gap(px(16.)).rounded(px(18.))
+            })
             .border_1()
             .border_color(border)
             .bg(bg)
@@ -1696,6 +1770,9 @@ impl DownloadsPage {
             )
             // (the card has a 1px border: the outline goes round it)
             .when(focus_visible, |d| {
+                if compact {
+                    return d.child(crate::big_picture::components::filter_panel::ring(18.));
+                }
                 d.child(outline_around_border(2., 2., 12., 1., theme::ring()))
             });
         if ghost {
@@ -1874,7 +1951,7 @@ fn labeled_button(
         .gap(px(32.))
         .h(px(40.))
         .px(px(16.))
-        .rounded(px(4.))
+        .rounded(px(if crate::downloads_face::on() { 12. } else { 4. }))
         .border_1()
         .border_color(theme::secondary_border())
         .bg(theme::secondary())

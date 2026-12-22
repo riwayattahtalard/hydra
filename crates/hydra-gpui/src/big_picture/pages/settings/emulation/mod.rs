@@ -10,6 +10,10 @@
 mod cloud_modals;
 mod cloud_saves;
 mod detail;
+// Dev-OS fork: Marelle's page of an emulator
+mod detail_face;
+// Dev-OS fork: Marelle's grid
+mod face;
 mod memory_cards;
 
 use std::collections::{BTreeMap, HashMap};
@@ -114,6 +118,9 @@ pub struct EmulationState {
     pub retroarch: Option<RetroArchConfig>,
     /// Each card's executable check (true until answered).
     pub executables: HashMap<String, bool>,
+    /// Dev-OS fork: what an emulator still needs ("bios", "firmware",
+    /// "cores").
+    pub missing: HashMap<String, &'static str>,
     /// The card to focus once the grid shows.
     pub return_system: Option<String>,
     /// The view's focus effect is due.
@@ -301,15 +308,39 @@ pub(super) fn check_executables(cx: &mut App) {
     if let Some(retroarch) = &state.retroarch {
         paths.push(("retroarch".into(), retroarch.executable_path.clone()));
     }
+    // Dev-OS fork: what is missing beside the program
+    let configs: Vec<EmulatorConfig> = state
+        .configs
+        .iter()
+        .flatten()
+        .map(|c| c.1.clone())
+        .collect();
+    let no_cores = state
+        .retroarch
+        .as_ref()
+        .is_some_and(|r| r.executable_path.is_some() && !r.any_core_installed());
     crate::ui_thread::spawn(
         "bp-settings-emulation-exec",
         move || {
-            paths
+            let mut missing: HashMap<String, &'static str> = configs
+                .iter()
+                .filter_map(|c| Some((c.system.clone(), crate::emulator_face::missing(c)?)))
+                .collect();
+            if no_cores {
+                missing.insert("retroarch".into(), "cores");
+            }
+            let found = paths
                 .into_iter()
                 .map(|(system, path)| (system, exists(path.as_deref())))
-                .collect::<HashMap<_, _>>()
+                .collect::<HashMap<_, _>>();
+            (found, missing)
         },
-        |found, cx| with_state(cx, |state| state.executables = found),
+        |(found, missing), cx| {
+            with_state(cx, |state| {
+                state.executables = found;
+                state.missing = missing;
+            })
+        },
     );
 }
 
@@ -738,7 +769,10 @@ pub fn render(state: &EmulationState, width: f32, window: &mut Window) -> AnyEle
         let deep_link = matches!(&state.view, View::Detail(system) if linked(system));
         let target = match &state.view {
             View::Grid => card_focus_id(state.return_system.as_deref().unwrap_or("ps1")),
-            View::Detail(_) if deep_link => detail::EXECUTABLE_BUTTON_ID.to_string(),
+            // Dev-OS fork: Marelle's page starts on its first row
+            View::Detail(_) if deep_link || detail_face::on() => {
+                detail::EXECUTABLE_BUTTON_ID.to_string()
+            }
             View::Detail(_) => detail::BACK_BUTTON_ID.to_string(),
         };
         // on the next frame; a deep link's comes after the route's entry
@@ -763,6 +797,11 @@ pub fn render(state: &EmulationState, width: f32, window: &mut Window) -> AnyEle
         // the cloud save's delete confirmation
         cloud_saves::render_modals(state, window);
         return detail;
+    }
+
+    // Dev-OS fork: Marelle's cards, unless a CSS theme is on
+    if crate::custom_theme::current().is_none() {
+        return face::grid(state, width, window);
     }
 
     let mut cards: Vec<CardData> = SYSTEMS

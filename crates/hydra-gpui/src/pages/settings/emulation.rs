@@ -444,6 +444,55 @@ impl SettingsPage {
         cards
     }
 
+    /// Dev-OS fork: the emulators as Marelle's cards show them.
+    pub(super) fn emulator_list(&self) -> Vec<super::look::Emulator> {
+        use crate::emulator_face::Status;
+        let s = &self.emulation;
+        let one = |system: &str,
+                   configured: bool,
+                   roms: usize,
+                   games: f64,
+                   missing: Option<&'static str>| {
+            let there = s.executables.get(system).copied().unwrap_or(true);
+            super::look::Emulator {
+                system: system.to_string(),
+                status: match missing {
+                    _ if !configured => Status::NotInstalled,
+                    _ if !there => Status::Lost,
+                    Some(what) => Status::Missing(what),
+                    None if roms == 0 => Status::NoRoms,
+                    None => Status::Ready,
+                },
+                games: games as usize,
+                configured,
+            }
+        };
+        let mut list: Vec<_> = known::SYSTEMS
+            .iter()
+            .filter_map(|system| {
+                let c = s.configs.get(*system)?;
+                let met = s.requirements.get(*system).copied().unwrap_or(true);
+                Some(one(
+                    system,
+                    c.executable().is_some(),
+                    c.rom_folders.len(),
+                    c.total_files,
+                    requirement_of(system).filter(|_| !met),
+                ))
+            })
+            .collect();
+        if let Some(r) = &s.retroarch {
+            list.push(one(
+                "retroarch",
+                r.executable().is_some(),
+                r.rom_folders.len(),
+                r.total_files,
+                (!r.any_core_installed()).then_some("cores"),
+            ));
+        }
+        list
+    }
+
     /// The console art: the system's picture (GameCube and Wii side by side).
     fn console_art(id: &str) -> AnyElement {
         if id == "dolphin" {
@@ -777,7 +826,7 @@ impl SettingsPage {
 
     /// Configure (configured): the detail view. Start setup: the setup
     /// wizard (RetroArch's own for its card).
-    fn open_emulator(&mut self, system: &str, configured: bool, cx: &mut Context<Self>) {
+    pub(super) fn open_emulator(&mut self, system: &str, configured: bool, cx: &mut Context<Self>) {
         if configured {
             self.open_detail(system, cx);
         } else {
@@ -814,6 +863,22 @@ impl SettingsPage {
         } else {
             Vec::new()
         };
+        // Dev-OS fork: Marelle's cards
+        if super::look::on() {
+            let probe = canvas(move |b, _, _| grid_bounds.set(Some(b)), |_, _, _, _| {})
+                .absolute()
+                .inset_0();
+            let list = if self.emulation.loaded {
+                self.emulator_list()
+            } else {
+                Vec::new()
+            };
+            return div()
+                .relative()
+                .child(probe)
+                .child(self.emulator_grid(list, width, cx))
+                .into_any_element();
+        }
         let mut rows = Vec::new();
         let mut iter = cards.into_iter().peekable();
         while iter.peek().is_some() {

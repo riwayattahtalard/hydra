@@ -24,6 +24,8 @@
 //!
 //! The copy's text shadow is drawn (the vendored `Styled::text_shadow`).
 
+// Dev-OS fork: Marelle's figures
+mod figures;
 mod sections;
 mod souvenir_cards;
 pub(in crate::big_picture) mod souvenir_lightbox;
@@ -317,6 +319,16 @@ fn press_external_action(action: &'static str, cx: &mut gpui::App) {
 const SCROLL_ID: &str = "page";
 /// The hero's height.
 const HERO_H: f32 = 540.;
+/// Dev-OS fork: Marelle's is lower, for the figures to show under it.
+const HERO_H_MARELLE: f32 = 340.;
+
+fn hero_h() -> f32 {
+    if figures::on() {
+        HERO_H_MARELLE
+    } else {
+        HERO_H
+    }
+}
 
 /// The weekly bars' placeholder (the API has no weekly data yet) and
 /// their opacities.
@@ -1327,8 +1339,8 @@ impl ProfilePage {
                 let mut sections_el = div()
                     .flex()
                     .flex_col()
-                    .gap(px(64.))
-                    .pt(px(128.))
+                    .gap(px(if figures::on() { 40. } else { 64. }))
+                    .pt(px(if figures::on() { 96. } else { 128. }))
                     .child(stats_section(stats.as_ref(), favorite.as_ref(), window));
                 if hero_user.is_some() {
                     // the sync status's up / down (the souvenirs' up, the first
@@ -1536,7 +1548,7 @@ impl ProfilePage {
         let width = f32::from(window.viewport_size().width).max(1.);
         let (device_w, device_h) = (
             (width * scale).round() as u32,
-            (HERO_H * scale).round() as u32,
+            (hero_h() * scale).round() as u32,
         );
         let banner = user.and_then(|u| text(u, "backgroundImageUrl"));
         let fill = |image| {
@@ -1602,9 +1614,13 @@ impl ProfilePage {
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis()
-                    .text_size(px(20.))
+                    .text_size(px(if figures::on() { 40. } else { 20. }))
                     .font_family(crate::marelle::title_font())
-                    .line_height(theme::normal_line_height(20.))
+                    .line_height(theme::normal_line_height(if figures::on() {
+                        40.
+                    } else {
+                        20.
+                    }))
                     .font_weight(FontWeight::BOLD)
                     .child(exact(&name)),
             )
@@ -1748,7 +1764,7 @@ impl ProfilePage {
             .relative()
             .flex_none()
             .w_full()
-            .h(px(HERO_H))
+            .h(px(hero_h()))
             .bg(theme::background())
             .child(
                 div()
@@ -1764,7 +1780,7 @@ impl ProfilePage {
                     .absolute()
                     .left_0()
                     .right_0()
-                    .top(px(HERO_H - 64.))
+                    .top(px(hero_h() - 64.))
                     .flex()
                     .items_end()
                     .justify_between()
@@ -2153,7 +2169,15 @@ fn hero_overlay(device_h: u32) -> art::Art {
 /// a `0 16px 48px` shadow of the background at 80%.
 fn avatar(url: Option<&str>, window: &mut Window) -> AnyElement {
     let scale = window.scale_factor();
-    let inner = 124.;
+    // Dev-OS fork: Marelle's dome
+    let inner = if figures::on() { 128. } else { 124. };
+    fn shape<E: Styled>(el: E) -> E {
+        if figures::on() {
+            crate::marelle::dome(el, 128., 18.)
+        } else {
+            el.rounded(px(theme::spacing(2.) - 2.))
+        }
+    }
     let w = (inner * scale).round() as u32;
     let playing = url
         .filter(|url| crate::images::is_animated_candidate(url))
@@ -2180,9 +2204,15 @@ fn avatar(url: Option<&str>, window: &mut Window) -> AnyElement {
         .items_center()
         .justify_center()
         .size(px(128.))
-        .rounded(px(theme::spacing(2.)))
-        .border_2()
-        .border_color(theme::white(0.18))
+        .map(|d| {
+            if figures::on() {
+                crate::marelle::dome(d, 128., 18.)
+            } else {
+                d.rounded(px(theme::spacing(2.)))
+                    .border_2()
+                    .border_color(theme::white(0.18))
+            }
+        })
         .overflow_hidden()
         .when(!has_image, |d| d.bg(theme::secondary()))
         .shadow(vec![crate::big_picture::components::css_shadow(
@@ -2194,15 +2224,20 @@ fn avatar(url: Option<&str>, window: &mut Window) -> AnyElement {
         .child(match (playing, image) {
             (Some(picture), _) => img(picture)
                 .size(px(inner))
-                .rounded(px(theme::spacing(2.) - 2.))
+                .map(shape)
                 .object_fit(ObjectFit::Fill)
                 .into_any_element(),
             (None, Some(image)) => img(ImageSource::Render(image))
                 .size(px(inner))
-                .rounded(px(theme::spacing(2.) - 2.))
+                .map(shape)
                 .object_fit(ObjectFit::Fill)
                 .into_any_element(),
-            (None, None) => icon("user", 88., theme::text_secondary()).into_any_element(),
+            (None, None) => icon(
+                "user",
+                if figures::on() { 64. } else { 88. },
+                theme::text_secondary(),
+            )
+            .into_any_element(),
         })
         .into_any_element()
 }
@@ -2622,6 +2657,41 @@ fn stats_section(
         (unit * 1.9, unit * 2.)
     };
     let half = (col_w - 4.) / 2.;
+
+    // Dev-OS fork: Marelle's tiles
+    if figures::on() {
+        let scale = window.scale_factor();
+        let side = (76. * scale).round() as u32;
+        let favorite = favorite.map(|f| {
+            let picture = f.image.clone().and_then(|url| {
+                art::picture(
+                    &format!("bp-profile-favorite-tile:{side}:{url}"),
+                    &url,
+                    move |image| Made::from(art::cover_fill(&image, side, side)),
+                )
+                .image()
+            });
+            (
+                picture.map(|image| {
+                    img(ImageSource::Render(image))
+                        .size(px(76.))
+                        .rounded(px(12.))
+                        .into_any_element()
+                }),
+                f.title.clone().into(),
+                hours(Some(f.seconds)).into(),
+            )
+        });
+        return figures::section(
+            figures::Figures {
+                hours: hours(total),
+                achievements: compact_number(number(&["unlockedAchievementSum"])),
+                games: compact_number(library_count),
+                points: compact_number(number(&["achievementsPointsEarnedSum", "value"])),
+            },
+            favorite,
+        );
+    }
 
     // the hours card: the value and the weekly bars, space-between
     let bars = div()

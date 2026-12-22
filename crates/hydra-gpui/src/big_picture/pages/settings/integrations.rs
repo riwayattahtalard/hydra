@@ -42,12 +42,24 @@ struct Provider {
     save_id: &'static str,
 }
 
+/// Dev-OS fork: "Real-Debrid is connected as Noor.", translated.
+fn connected(service: &str, name: Option<&str>) -> String {
+    let say = crate::marelle::say;
+    match name {
+        Some(name) => format!(
+            "{service} {} {name}.",
+            say("is connected as", "est connect\u{e9} au compte")
+        ),
+        None => format!("{service} {}.", say("is connected", "est connect\u{e9}")),
+    }
+}
+
 const PROVIDERS: [Provider; 4] = [
     Provider {
         id: "real-debrid",
         title: "Real-Debrid",
         description: "Real-Debrid is an unrestricted downloader that allows you to quickly download files, only limited by your internet speed.",
-        checkbox_label: "Enable Real-Debrid",
+        checkbox_label: "settings.enable_real_debrid",
         token_key: "realDebridApiToken",
         token_url: "https://real-debrid.com/apitoken",
         checkbox_id: "real-debrid-enabled",
@@ -58,7 +70,7 @@ const PROVIDERS: [Provider; 4] = [
         id: "premiumize",
         title: "Premiumize",
         description: "Premiumize is an unrestricted downloader service that supports fast downloads and cloud transfers.",
-        checkbox_label: "Enable Premiumize",
+        checkbox_label: "settings.enable_premiumize",
         token_key: "premiumizeApiToken",
         token_url: "https://www.premiumize.me/account",
         checkbox_id: "premiumize-enabled",
@@ -69,7 +81,7 @@ const PROVIDERS: [Provider; 4] = [
         id: "all-debrid",
         title: "AllDebrid",
         description: "AllDebrid is an unrestricted downloader service for premium links and magnet downloads.",
-        checkbox_label: "Enable AllDebrid",
+        checkbox_label: "settings.enable_alldebrid",
         token_key: "allDebridApiToken",
         token_url: "https://alldebrid.com/apikeys/",
         checkbox_id: "all-debrid-enabled",
@@ -80,7 +92,7 @@ const PROVIDERS: [Provider; 4] = [
         id: "torbox",
         title: "TorBox",
         description: "TorBox is your premium seedbox service rivaling even the best servers on the market.",
-        checkbox_label: "Enable TorBox",
+        checkbox_label: "settings.enable_torbox",
         token_key: "torBoxApiToken",
         token_url: "https://torbox.app/settings",
         checkbox_id: "torbox-enabled",
@@ -172,8 +184,8 @@ fn save_token(index: usize, token: String, cx: &mut App) {
                     persist(provider, Some(&token), cx);
                     let identity = (!identity.is_empty()).then_some(identity);
                     let message = match &identity {
-                        Some(name) => format!("{} is connected as {name}.", provider.title),
-                        None => format!("{} is connected.", provider.title),
+                        Some(name) => connected(provider.title, Some(name.as_ref())),
+                        None => connected(provider.title, None),
                     };
                     let mut options = settings_toast();
                     options.message = Some(message);
@@ -296,7 +308,7 @@ fn render_provider(
     let region = format!("integrations-{}-region", provider.id);
     let content = Group::vertical(region.clone()).scope(|| {
         let checkbox = Checkbox::new(provider.checkbox_id, enabled)
-            .label(provider.checkbox_label)
+            .label(crate::app::tr(provider.checkbox_label)) // Dev-OS fork: translated
             .block(true)
             .navigation_overrides(FocusOverrides::new().with(FocusDirection::Up, up).with(
                 FocusDirection::Down,
@@ -343,7 +355,7 @@ fn render_provider(
                 input: Input {
                     state: input_state,
                     focus_id: provider.input_id,
-                    placeholder: "API Token".into(),
+                    placeholder: crate::app::tr("settings.api_token"),
                     icon_left: None,
                     navigation_overrides: Some(
                         FocusOverrides::new()
@@ -354,7 +366,7 @@ fn render_provider(
                     collapsed: false,
                 },
                 extras: InputExtras {
-                    label: Some("API Token".into()),
+                    label: Some(crate::app::tr("settings.api_token")),
                     disabled: input_disabled,
                     icon_right: Some(toggle),
                     masked: (!visible).then(|| token.chars().count()),
@@ -403,16 +415,20 @@ fn render_provider(
                 .child(message.clone()),
             Status::Success(identity, _) => {
                 div().text_color(theme::white(0.92)).child(match identity {
-                    Some(name) => format!("{} is connected as {name}.", provider.title),
-                    None => format!("{} is connected.", provider.title),
+                    Some(name) => connected(provider.title, Some(name.as_ref())),
+                    None => connected(provider.title, None),
                 })
             }
             Status::Idle => {
                 let url = provider.token_url;
+                // Dev-OS fork: the translated hint, its link between <0> tags
+                let hint = crate::app::tr("settings.debrid_api_token_hint").to_string();
+                let (before, rest) = hint.split_once("<0>").unwrap_or((&hint, ""));
+                let (here, after) = rest.split_once("</0>").unwrap_or((rest, ""));
                 div()
                     .flex()
                     .text_color(theme::white(0.72))
-                    .child("You can find your API Token\u{a0}")
+                    .child(before.replace(' ', "\u{a0}"))
                     .child(
                         div()
                             .id(SharedString::from(format!("{}-token-link", provider.id)))
@@ -421,9 +437,9 @@ fn render_provider(
                                 d.cursor_pointer()
                                     .on_click(move |_, _, cx| cx.open_url(url))
                             })
-                            .child(crate::big_picture::components::exact("here")),
+                            .child(here.to_string()),
                     )
-                    .child(".")
+                    .child(after.to_string())
             }
         };
 

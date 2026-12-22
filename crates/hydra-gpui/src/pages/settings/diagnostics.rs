@@ -52,7 +52,7 @@ impl SettingsPage {
             .flex_col()
             .gap(px(12.))
             .child(
-                crate::components::checkbox::checkbox(
+                super::look::checkbox(
                     "settings-fps-counter",
                     fps,
                     t(
@@ -73,7 +73,7 @@ impl SettingsPage {
             )
             .child({
                 let oled = crate::oled_theme::enabled();
-                crate::components::checkbox::checkbox(
+                super::look::checkbox(
                     "settings-oled-theme",
                     oled,
                     t(
@@ -96,7 +96,7 @@ impl SettingsPage {
             })
             .child({
                 let admin = crate::services::run_as_admin::enabled();
-                crate::components::checkbox::checkbox(
+                super::look::checkbox(
                     "settings-run-as-admin",
                     admin,
                     t(

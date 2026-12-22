@@ -12,7 +12,7 @@ use gpui::{
 use hydra_core::profile::Relation;
 use serde_json::Value;
 
-use super::{ProfilePage, flag, num, relation_of, text};
+use super::{ProfilePage, flag, marelle, num, relation_of, text};
 use crate::app::{self, tr};
 use crate::assets::icon;
 use crate::components::skeleton::skeleton;
@@ -67,6 +67,13 @@ pub(super) fn profile_button(
                 .opacity(millis(200).with_easing(ease))
         });
     let styled = match kind {
+        // Dev-OS fork: a plum key without an outline
+        Kind::Outline if marelle::on() => base
+            .border_color(white(0.0))
+            .bg(hex(crate::marelle::RAISED))
+            .when(enabled, |d| {
+                d.hover(|s| s.bg(hex(crate::marelle::RAISED_HOVER)))
+            }),
         Kind::Outline => base
             .border_color(hex(theme::BODY))
             .bg(black(0.0))
@@ -349,7 +356,7 @@ impl ProfilePage {
                             .overflow_hidden()
                             .whitespace_nowrap()
                             .text_ellipsis()
-                            .text_size(px(21.))
+                            .text_size(px(if marelle::on() { 38. } else { 21. })) // Dev-OS fork
                             .font_family(crate::marelle::title_font())
                             .font_weight(FontWeight::BOLD)
                             .text_color(hex(theme::MUTED))
@@ -422,9 +429,13 @@ impl ProfilePage {
             .id("profile-avatar")
             .map(crate::components::focus::keyboard_button)
             .relative()
-            .size(px(96.))
+            .size(px(marelle::face_size()))
             .flex_none()
             .rounded(px(4.))
+            // Dev-OS fork: the dome
+            .when(marelle::on(), |d| {
+                crate::marelle::dome(d, marelle::face_size(), 16.)
+            })
             .bg(hex(theme::BACKGROUND))
             .shadow(vec![
                 BoxShadow::new(px(0.), px(0.), black(0.7)).blur_radius(px(glow)),
@@ -457,7 +468,11 @@ impl ProfilePage {
                 )
             })
             .on_click(cx.listener(|page, _, window, cx| page.open_avatar(window, cx)))
-            .child(super::rail::profile_avatar(avatar, has_avatar, 96.));
+            .child(super::rail::profile_avatar(
+                avatar,
+                has_avatar,
+                marelle::face_size(),
+            ));
         let mut actions: Vec<AnyElement> = Vec::new();
         if loaded {
             match relation {
@@ -607,6 +622,97 @@ impl ProfilePage {
                 crate::custom_theme::slot::PROFILE_HERO_PLAIN_ACTIONS,
             )
         };
+        let banner_button = me.then(|| {
+            let label = if !viewer_subscriber {
+                tr("user_profile.upload_banner")
+            } else if has_banner_url {
+                tr("user_profile.change_banner")
+            } else {
+                tr("user_profile.upload_banner")
+            };
+            let after = viewer_subscriber && has_banner_url;
+            let label = if viewer_subscriber && !has_banner_url && banner_uploading {
+                tr("user_profile.uploading_banner")
+            } else {
+                label
+            };
+            div()
+                .id("profile-banner-button")
+                .map(crate::components::focus::keyboard_button)
+                .h(px(40.))
+                .px(px(17.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                // Dev-OS fork: plum glass, citron on hover
+                .rounded(px(12.))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::rgba8(13, 14, 16, 0.72))
+                .shadow(vec![
+                    BoxShadow::new(px(0.), px(8.), theme::navy_shadow(0.6)).blur_radius(px(20.)),
+                ])
+                .hover(|s| {
+                    s.bg(hex(theme::SURFACE_HOVER))
+                        .border_color(theme::cyan(0.42))
+                })
+                .cursor_pointer()
+                .text_size(px(theme::BUTTON_SIZE))
+                .text_color(hex(theme::MUTED))
+                .relative()
+                .when(!banner_uploading, |b| {
+                    b.on_click(cx.listener(|page, _, _, cx| page.banner_clicked(cx)))
+                })
+                .when(banner_uploading, |b| b.opacity(theme::DISABLED_OPACITY))
+                .child({
+                    let cell = banner_anchor.clone();
+                    gpui::canvas(move |b, _, _| cell.set(Some(b)), |_, _, _, _| {})
+                        .absolute()
+                        .inset_0()
+                })
+                .when(!after, |b| {
+                    b.child(
+                        svg()
+                            .path(icon("upload"))
+                            .size(px(16.))
+                            .text_color(hex(theme::MUTED)),
+                    )
+                })
+                .child(label)
+                .when(after, |b| {
+                    b.child(
+                        svg()
+                            .path(icon("more-vertical"))
+                            .size(px(16.))
+                            .text_color(hex(theme::MUTED)),
+                    )
+                })
+        });
+        // Dev-OS fork: Marelle's banner
+        if marelle::on() {
+            let gift = can_gift.then(|| {
+                profile_button(
+                    "profile-gift",
+                    Kind::Cloud,
+                    Some("gift-16"),
+                    tr("user_profile.gift_cloud"),
+                    !busy,
+                )
+                .when(!busy, |b| {
+                    b.on_click(cx.listener(|page, _, _, cx| page.gift(cx)))
+                })
+                .into_any_element()
+            });
+            return marelle::hero(marelle::Hero {
+                banner,
+                colors: gradient(),
+                face: avatar_box.into_any_element(),
+                has_face: has_avatar,
+                identity: identity.into_any_element(),
+                corner: banner_button.map(IntoElement::into_any_element).or(gift),
+                actions,
+            });
+        }
         // section.profile-hero__content-box (its banner image above the
         // theme's background)
         div()
@@ -675,77 +781,10 @@ impl ProfilePage {
                     ),
                 )
             })
-            .when(me, |d| {
-                let label = if !viewer_subscriber {
-                    tr("user_profile.upload_banner")
-                } else if has_banner_url {
-                    tr("user_profile.change_banner")
-                } else {
-                    tr("user_profile.upload_banner")
-                };
-                let after = viewer_subscriber && has_banner_url;
-                let label = if viewer_subscriber && !has_banner_url && banner_uploading {
-                    tr("user_profile.uploading_banner")
-                } else {
-                    label
-                };
-                d.child(
-                    div().absolute().top(px(16.)).right(px(16.)).child(
-                        div()
-                            .id("profile-banner-button")
-                            .map(crate::components::focus::keyboard_button)
-                            .h(px(40.))
-                            .px(px(17.))
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            // Dev-OS fork: plum glass, citron on hover
-                            .rounded(px(12.))
-                            .border_1()
-                            .border_color(theme::border())
-                            .bg(theme::rgba8(13, 14, 16, 0.72))
-                            .shadow(vec![
-                                BoxShadow::new(px(0.), px(8.), theme::navy_shadow(0.6))
-                                    .blur_radius(px(20.)),
-                            ])
-                            .hover(|s| {
-                                s.bg(hex(theme::SURFACE_HOVER))
-                                    .border_color(theme::cyan(0.42))
-                            })
-                            .cursor_pointer()
-                            .text_size(px(theme::BUTTON_SIZE))
-                            .text_color(hex(theme::MUTED))
-                            .relative()
-                            .when(!banner_uploading, |b| {
-                                b.on_click(cx.listener(|page, _, _, cx| page.banner_clicked(cx)))
-                            })
-                            .when(banner_uploading, |b| b.opacity(theme::DISABLED_OPACITY))
-                            .child({
-                                let cell = banner_anchor.clone();
-                                gpui::canvas(move |b, _, _| cell.set(Some(b)), |_, _, _, _| {})
-                                    .absolute()
-                                    .inset_0()
-                            })
-                            .when(!after, |b| {
-                                b.child(
-                                    svg()
-                                        .path(icon("upload"))
-                                        .size(px(16.))
-                                        .text_color(hex(theme::MUTED)),
-                                )
-                            })
-                            .child(label)
-                            .when(after, |b| {
-                                b.child(
-                                    svg()
-                                        .path(icon("more-vertical"))
-                                        .size(px(16.))
-                                        .text_color(hex(theme::MUTED)),
-                                )
-                            }),
-                    ),
-                )
-            })
+            .children(
+                banner_button
+                    .map(|button| div().absolute().top(px(16.)).right(px(16.)).child(button)),
+            )
             .child(
                 // the frosted panel
                 div()

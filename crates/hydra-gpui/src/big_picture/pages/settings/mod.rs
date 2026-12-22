@@ -20,6 +20,8 @@ mod language_modal;
 mod notifications;
 mod screenshots;
 mod section;
+// Dev-OS fork: Marelle's column of sections
+pub(in crate::big_picture) mod side;
 
 use std::time::Instant;
 
@@ -345,8 +347,17 @@ impl SettingsPage {
             .map(|(id, label)| TabsItem::new(*id, crate::big_picture::components::exact(label)))
             .collect();
         let content_w = self.content_width(window);
-        let two_col = content_w >= 860.;
-        let panel_w = if two_col {
+        // Dev-OS fork: Marelle's sections stand in a column at the left
+        let side = side::on() && content_w >= 760.;
+        // an emulator's own page takes the whole width
+        let alone = side
+            && shown == "emulation"
+            && matches!(self.emulation.view, emulation::View::Detail(_));
+        let side_w = if alone { 0. } else { side::WIDTH + side::GAP };
+        let two_col = !side && content_w >= 860.;
+        let panel_w = if side {
+            content_w - side_w
+        } else if two_col {
             (content_w - 320. - 32.).max(360.)
         } else {
             content_w
@@ -423,7 +434,11 @@ impl SettingsPage {
             crate::big_picture::components::modal::layer_portal(modal);
         }
         let content = nav::elements::in_scroll(SCROLL_ID, || {
-            Group::vertical(nav_ids::SETTINGS_PAGE_REGION_ID).scope(|| {
+            let mut region = Group::vertical(nav_ids::SETTINGS_PAGE_REGION_ID);
+            if side && !alone {
+                region = region.navigation_overrides(side::from_rows(&self.tab));
+            }
+            region.scope(|| {
                 let panel = match shown.as_str() {
                     "general" => general::render(general, panel_w, window),
                     "downloads" => downloads::render(downloads, window),
@@ -439,6 +454,31 @@ impl SettingsPage {
                     }
                     _ => div().into_any_element(),
                 };
+                // Dev-OS fork: the rows, beside the column
+                if side {
+                    return div()
+                        .relative()
+                        .w(px(page_w))
+                        .pt(px(theme::spacing(24.)))
+                        .pb(px(theme::spacing(12.)))
+                        .pl(px((page_w - content_w) / 2. + side_w))
+                        .child(nav::elements::region_probe(
+                            nav_ids::SETTINGS_PAGE_REGION_ID,
+                        ))
+                        .child(
+                            div()
+                                .w(px(panel_w))
+                                .opacity(panel_opacity)
+                                .text_color(theme::text_secondary())
+                                .line_height(gpui::relative(1.4))
+                                .flex()
+                                .flex_col()
+                                .gap(px(20.))
+                                .when(!alone, |d| d.child(side::heading(&tabs, &shown)))
+                                .child(panel),
+                        )
+                        .into_any_element();
+                }
                 // the stack: as wide as its content, centered
                 div()
                     .relative()
@@ -516,6 +556,17 @@ impl SettingsPage {
                             ),
                     ),
             )
+            // Dev-OS fork: the column stays put while the rows scroll
+            .when(side && !alone, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top(px(theme::spacing(24.) - theme::HEADER_HEIGHT))
+                        .left(px((page_w - content_w) / 2.))
+                        .opacity(self.page_fade.value(now))
+                        .child(side::column(&tabs, &self.tab, &self.this)),
+                )
+            })
             .into_any_element()
     }
 

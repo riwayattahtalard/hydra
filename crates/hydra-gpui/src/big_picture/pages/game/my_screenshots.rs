@@ -699,10 +699,10 @@ pub fn render(
             .flex()
             .flex_col()
             .gap(px(theme::spacing(3.)))
-            .mt(px(1.))
+            .when(!super::marelle::on(), |d| d.mt(px(1.)))
             .p(px(16.))
-            .rounded_b(px(12.))
-            .bg(theme::secondary());
+            .rounded_b(px(18.))
+            .bg(super::sidebar::card_bg());
         if show_grid {
             // the lightbox's entries, on the uploads feed's paging
             let entries = viewer_entries(state);
@@ -756,13 +756,23 @@ pub fn render(
                 div()
                     .flex()
                     .items_center()
-                    .justify_center()
+                    .when(!super::marelle::on(), |d| d.justify_center())
                     .p(px(16.))
-                    .rounded_t(px(12.))
-                    .bg(theme::secondary())
+                    .rounded_t(px(18.))
+                    .bg(super::sidebar::card_bg())
                     .child(
                         super::super::library::hero::tight_line(16., 16.)
-                            .text_color(theme::text_secondary())
+                            // Dev-OS fork: Marelle's heading
+                            .when(super::marelle::on(), |d| {
+                                d.font_family(crate::marelle::title_font())
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_size(px(19.))
+                            })
+                            .text_color(if super::marelle::on() {
+                                theme::text()
+                            } else {
+                                theme::text_secondary()
+                            })
                             .letter_spacing(px(0.16))
                             .whitespace_nowrap()
                             .child(title),

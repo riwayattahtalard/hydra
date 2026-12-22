@@ -6,6 +6,7 @@
 //! (`stats.rs`). The page needs an account: signed out, it asks to sign in.
 
 mod board;
+mod marelle; // Dev-OS fork
 mod side;
 mod stats;
 
@@ -13,6 +14,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use gpui::prelude::FluentBuilder as _; // Dev-OS fork
 use gpui::{
     Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, RenderImage,
     ScrollWheelEvent, SharedString, Styled, Task, Window, div, px,
@@ -1557,6 +1559,10 @@ impl LeaderboardsPage {
         let title = hydra_i18n::intl::week_range(&language, start, end - 1);
         let subtitle = i18n.t_with("leaderboards.resets_in", &[("countdown", countdown.into())]);
         self.start_countdown(end, cx);
+        // Dev-OS fork: Marelle's title and chips
+        if marelle::on() {
+            return self.marelle_header(title, subtitle, cx);
+        }
         div()
             .px(px(24.))
             .pt(px(24.))
@@ -1668,13 +1674,18 @@ impl Render for LeaderboardsPage {
             .child(header)
             .child(
                 div().flex_1().flex().child(rail).child(
-                    div().flex_1().min_w_0().p(px(24.)).child(
-                        div().flex().justify_center().child(
-                            div()
-                                .w(px(if tab == "stats" { stats_w } else { board_w }))
-                                .child(content),
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .p(px(24.))
+                        .when(marelle::on(), |d| d.pt_0())
+                        .child(
+                            div().flex().justify_center().child(
+                                div()
+                                    .w(px(if tab == "stats" { stats_w } else { board_w }))
+                                    .child(content),
+                            ),
                         ),
-                    ),
                 ),
             );
         let body = self.scroll.render(now, window, column);

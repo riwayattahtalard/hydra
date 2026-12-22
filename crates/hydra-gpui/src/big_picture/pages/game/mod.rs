@@ -13,9 +13,11 @@
 //! them), the assets with the artwork selection, stats, HowLongToBeat,
 //! ProtonDB, similar games, achievements. Reads only.
 
+// Dev-OS fork: Marelle's hero and cards
 mod description;
 mod hero;
 pub(in crate::big_picture) mod local_sidebar;
+pub(super) mod marelle;
 mod media;
 pub(crate) mod media_viewer;
 mod my_screenshots;
@@ -778,6 +780,13 @@ impl GamePage {
                                 down: targets.below_hero(),
                                 sidebar_entry: nav::get_item_focus_target(ids::SIDEBAR_STATS_ID),
                                 cloud: cloud_button(&view),
+                                facts: marelle::Facts::of(
+                                    display_game,
+                                    view.is_game_running,
+                                    data.hltb.as_deref(),
+                                    data.achievements.as_deref(),
+                                ),
+                                identity: (shop, object_id),
                                 on_download: open_download_modal(download_props.clone()),
                                 on_open_settings: open_settings_modal(view.game.clone()),
                                 on_toggle_favorite: toggle_favorite_handler(&view, &preferred),
@@ -952,12 +961,15 @@ impl GamePage {
                             .pr(px(theme::spacing(16.)))
                             .pb(px(theme::spacing(6.)))
                             .pl(px(theme::spacing(16.)))
-                            .child(playtime_bar(
-                                view.game.as_ref(),
-                                display_game,
-                                view.is_game_running,
-                                view.running_session_duration_in_millis,
-                            ))
+                            // Dev-OS fork: the hero's card says it in Marelle
+                            .when(!marelle::on(), |d| {
+                                d.child(playtime_bar(
+                                    view.game.as_ref(),
+                                    display_game,
+                                    view.is_game_running,
+                                    view.running_session_duration_in_millis,
+                                ))
+                            })
                             .child(
                                 div()
                                     .flex()

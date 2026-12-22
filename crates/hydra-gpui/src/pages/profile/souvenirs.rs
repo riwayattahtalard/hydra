@@ -502,6 +502,8 @@ impl ProfilePage {
             .rounded(px(8.))
             .overflow_hidden()
             .bg(hex(theme::BACKGROUND))
+            // Dev-OS fork
+            .when(super::marelle::on(), |d| d.bg(hex(crate::marelle::PANEL)))
             .when_some(variant, |d, (_, glow)| {
                 d.shadow(vec![
                     BoxShadow::new(px(0.), px(0.), glow).blur_radius(px(12.)),

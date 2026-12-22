@@ -24,7 +24,7 @@ use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use hydra_emulators::config::{EmulatorConfig, RetroArchConfig};
 use hydra_emulators::retroarch;
 
-use super::{EmulationState, View, binary_label, octicon, system_label, with_state};
+use super::{EmulationState, View, binary_label, detail_face, octicon, system_label, with_state};
 use crate::app::{tr, tr_with};
 use crate::big_picture::components::button::{Button, Variant};
 use crate::big_picture::components::{fx, outline};
@@ -776,8 +776,11 @@ pub(super) fn section_header(
     description: Option<SharedString>,
     actions: Vec<AnyElement>,
 ) -> AnyElement {
+    let marelle = detail_face::on();
     div()
         .flex()
+        // Dev-OS fork: the rows are close together, the sections less so
+        .when(marelle, |d| d.pt(px(14.)))
         .items_center()
         .gap(px(16.))
         .child(
@@ -794,7 +797,12 @@ pub(super) fn section_header(
                         .gap(px(12.))
                         .child(
                             line(21.)
-                                .font_weight(FontWeight::SEMIBOLD)
+                                .when(marelle, |d| d.font_family(crate::marelle::title_font()))
+                                .font_weight(if marelle {
+                                    FontWeight::BOLD
+                                } else {
+                                    FontWeight::SEMIBOLD
+                                })
                                 .letter_spacing(px(-0.42))
                                 .text_color(bright())
                                 .child(title),
@@ -861,6 +869,11 @@ fn dot() -> AnyElement {
 /// The detail view for `system`.
 pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Window) -> AnyElement {
     let retro = system == RETROARCH;
+    // the rows' width: the page's, less Marelle's left column
+    let left_w = detail_face::on()
+        .then(|| detail_face::left_width(width))
+        .flatten();
+    let rows_w = left_w.map_or(width, |left| width - left - 32.);
     let config = config_of(state, system).unwrap_or_else(|| EmulatorConfig::empty(system));
     let configured = config.executable_path.is_some();
     let exists = configured && state.executables.get(system).copied().unwrap_or(true);
@@ -873,6 +886,22 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
         .last()
         .map(|f| folder_remove_id(&f.id))
         .unwrap_or_else(|| ADD_FOLDER_ID.to_string());
+    // Dev-OS fork: in Marelle the button that adds a folder stands under the
+    // folders, and the one that removes the emulator at the end
+    let marelle = detail_face::on();
+    let first_folder = config
+        .rom_folders
+        .first()
+        .map_or_else(|| ADD_FOLDER_ID.to_string(), |f| folder_toggle_id(&f.id));
+    let has_save_location =
+        hydra_emulators::save_location::key_prefix(system).is_some() && configured;
+    let folders_up = if retro {
+        CORES_FOLDER_CHANGE_ID
+    } else if marelle && has_save_location {
+        SAVE_LOCATION_BROWSE_ID
+    } else {
+        EXECUTABLE_BUTTON_ID
+    };
     let rom_down = if memory_cards {
         MEMORY_CARDS_PICK_ID
     } else {
@@ -880,9 +909,11 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
     };
     let exec_down = if retro {
         INSTALL_ALL_CORES_ID
-    } else if hydra_emulators::save_location::key_prefix(system).is_some() && configured {
+    } else if has_save_location {
         // a save location and an executable
         SAVE_LOCATION_BROWSE_ID
+    } else if marelle {
+        first_folder.as_str()
     } else {
         ADD_FOLDER_ID
     };
@@ -907,7 +938,11 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                 .label(tr("settings.back_to_emulation").to_string())
                 .navigation_overrides(overrides(
                     FocusOverrideTarget::Block,
-                    item(REMOVE_EMULATOR_ID),
+                    if marelle {
+                        FocusOverrideTarget::Block
+                    } else {
+                        item(REMOVE_EMULATOR_ID)
+                    },
                     None,
                     Some(item(EXECUTABLE_BUTTON_ID)),
                 ))
@@ -921,7 +956,11 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                         .rounded(px(4.))
                         .text_color(back_color)
                         .child(octicon("chevron-left-12", 12., back_color))
-                        .child(line(14.).child(tr("settings.back_to_emulation")))
+                        .child(
+                            line(if marelle { 16. } else { 14. })
+                                .when(marelle, |d| d.font_weight(FontWeight::SEMIBOLD))
+                                .child(tr("settings.back_to_emulation")),
+                        )
                         .when(nav::is_focus_visible(BACK_BUTTON_ID), |d| {
                             d.child(outline(1., 2., 4., theme::ring()))
                         }),
@@ -1080,7 +1119,7 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                         .rounded(px(2.))
                         .when(busy, |d| d.opacity(0.6))
                         .child(
-                            line(13.)
+                            line(if marelle { 14.5 } else { 13. })
                                 .min_w_0()
                                 .overflow_hidden()
                                 .whitespace_nowrap()
@@ -1108,12 +1147,38 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                                     if path_lit { bright() } else { soft() },
                                 )),
                         )
-                        .when(nav::is_focus_visible(EXECUTABLE_BUTTON_ID), |d| {
-                            d.child(outline(1., 2., 2., theme::ring()))
-                        }),
+                        .when(
+                            !marelle && nav::is_focus_visible(EXECUTABLE_BUTTON_ID),
+                            |d| d.child(outline(1., 2., 2., theme::ring())),
+                        ),
                 );
             let exec_row = Group::horizontal(EXECUTABLE_REGION_ID).scope(|| {
                 let system = system.to_string();
+                let redetect_button = Button::new(REDETECT_BUTTON_ID, tr("settings.re_detect"))
+                    .variant(Variant::Secondary)
+                    .icon_asset("sync-13", 13.)
+                    .disabled(busy)
+                    .navigation_overrides(overrides(
+                        item(EXECUTABLE_BUTTON_ID),
+                        FocusOverrideTarget::Block,
+                        Some(item(if marelle {
+                            BACK_BUTTON_ID
+                        } else {
+                            REMOVE_EMULATOR_ID
+                        })),
+                        Some(item(exec_down)),
+                    ))
+                    .on_click(Handler::new(move |_, cx| redetect(system.clone(), cx)))
+                    .render(window);
+                if marelle {
+                    return detail_face::executable(
+                        nav::is_focus_visible(EXECUTABLE_BUTTON_ID),
+                        path_button.into_any_element(),
+                        redetect_button.into_any_element(),
+                    )
+                    .child(nav::elements::region_probe(EXECUTABLE_REGION_ID))
+                    .into_any_element();
+                }
                 div()
                     .relative()
                     .flex()
@@ -1121,10 +1186,7 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                     .gap(px(16.))
                     .py(px(16.))
                     .px(px(24.))
-                    .bg(theme::rgba8(0x0d, 0x0d, 0x0d, 1.))
-                    .border_1()
-                    .border_color(theme::rgba8(0x1c, 0x1c, 0x1c, 1.))
-                    .rounded(px(12.))
+                    .map(detail_face::boxed)
                     .child(nav::elements::region_probe(EXECUTABLE_REGION_ID))
                     .child(
                         emulator_icon(&config.binary, 28., 6., window).unwrap_or_else(|| {
@@ -1165,47 +1227,91 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                             )
                             .child(div().flex().child(path_button)),
                     )
-                    .child(
-                        div().flex().flex_none().gap(px(6.)).child(
-                            Button::new(REDETECT_BUTTON_ID, tr("settings.re_detect"))
-                                .variant(Variant::Secondary)
-                                .icon_asset("sync-13", 13.)
-                                .disabled(busy)
-                                .navigation_overrides(overrides(
-                                    item(EXECUTABLE_BUTTON_ID),
-                                    FocusOverrideTarget::Block,
-                                    Some(item(REMOVE_EMULATOR_ID)),
-                                    Some(item(exec_down)),
-                                ))
-                                .on_click(Handler::new(move |_, cx| redetect(system.clone(), cx)))
-                                .render(window),
-                        ),
-                    )
+                    .child(div().flex().flex_none().gap(px(6.)).child(redetect_button))
                     .into_any_element()
             });
-            let exec_section = div()
-                .flex()
-                .flex_col()
-                .gap(px(16.))
-                .child(section_header(
-                    tr("settings.emulator_section_title"),
-                    badge,
-                    Some(tr("settings.emulator_section_description")),
-                    Vec::new(),
-                ))
-                .child(exec_row);
+            let (exec_row, exec_section) = if marelle {
+                (exec_row, None)
+            } else {
+                (
+                    div().into_any_element(),
+                    Some(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(16.))
+                            .child(section_header(
+                                tr("settings.emulator_section_title"),
+                                badge,
+                                Some(tr("settings.emulator_section_description")),
+                                Vec::new(),
+                            ))
+                            .child(exec_row),
+                    ),
+                )
+            };
 
             // the save location section, when the system has one
             let save_location_section = hydra_emulators::save_location::key_prefix(system)
                 .map(|prefix| render_save_location(state, &config, prefix, window));
-            let cores_section = retro
-                .then(|| state.retroarch.as_ref())
-                .flatten()
-                .map(|ra| render_cores(ra, busy, window));
+            let cores_section = retro.then(|| state.retroarch.as_ref()).flatten().map(|ra| {
+                let down = if marelle {
+                    first_folder.as_str()
+                } else {
+                    ADD_FOLDER_ID
+                };
+                render_cores(ra, busy, down, window)
+            });
 
             // the ROM folders section
             let folders = config.rom_folders.clone();
             let rom_section = Group::vertical(ROM_FOLDERS_REGION_ID).scope(|| {
+                if marelle {
+                    let mut rows: Vec<AnyElement> = (0..folders.len())
+                        .map(|index| {
+                            render_folder(
+                                system,
+                                &folders,
+                                index,
+                                &folders[index],
+                                (folders_up, ADD_FOLDER_ID),
+                                window,
+                            )
+                        })
+                        .collect();
+                    rows.push(detail_face::action(detail_face::Action {
+                        id: ADD_FOLDER_ID,
+                        name: crate::marelle::say("Add a ROM folder", "Ajouter un dossier de ROM")
+                            .into(),
+                        line: folders
+                            .is_empty()
+                            .then(|| tr("settings.rom_folders_section_description")),
+                        icon: "plus-14",
+                        disabled: busy,
+                        overrides: overrides(
+                            FocusOverrideTarget::Block,
+                            FocusOverrideTarget::Block,
+                            Some(item(if folders.is_empty() {
+                                folders_up
+                            } else {
+                                &last_folder
+                            })),
+                            Some(item(rom_down)),
+                        ),
+                        run: {
+                            let system = system.to_string();
+                            Handler::new(move |_, cx| add_folder(system.clone(), cx))
+                        },
+                    }));
+                    return div()
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .gap(px(12.))
+                        .child(nav::elements::region_probe(ROM_FOLDERS_REGION_ID))
+                        .children(rows)
+                        .into_any_element();
+                }
                 let first = folders.first().map(|f| folder_toggle_id(&f.id));
                 let add = Button::new(ADD_FOLDER_ID, tr("settings.add_folder"))
                     .variant(Variant::Secondary)
@@ -1232,7 +1338,14 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                     .iter()
                     .enumerate()
                     .map(|(index, folder)| {
-                        render_folder(system, &folders, index, folder, rom_down, window)
+                        render_folder(
+                            system,
+                            &folders,
+                            index,
+                            folder,
+                            (ADD_FOLDER_ID, rom_down),
+                            window,
+                        )
                     })
                     .collect();
                 div()
@@ -1269,9 +1382,9 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                 super::memory_cards::render_section(
                     state,
                     system,
-                    width,
+                    rows_w,
                     super::memory_cards::Targets {
-                        up: &last_folder,
+                        up: if marelle { ADD_FOLDER_ID } else { &last_folder },
                         down: RESCAN_ID,
                     },
                     window,
@@ -1281,10 +1394,62 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
             // the library stats section
             let rescan_up = if memory_cards {
                 MEMORY_CARDS_DETECT_ID.to_string()
+            } else if marelle {
+                ADD_FOLDER_ID.to_string()
             } else {
                 last_folder.clone()
             };
             let library_section = Group::vertical(LIBRARY_REGION_ID).scope(|| {
+                if marelle {
+                    let rescan = detail_face::action(detail_face::Action {
+                        id: RESCAN_ID,
+                        name: tr("settings.rescan"),
+                        line: Some(scan_line(config.last_scan_at)),
+                        icon: "sync-16",
+                        disabled: busy,
+                        overrides: overrides(
+                            FocusOverrideTarget::Block,
+                            FocusOverrideTarget::Block,
+                            Some(item(&rescan_up)),
+                            configured.then(|| item(REMOVE_EMULATOR_ID)),
+                        ),
+                        run: {
+                            let system = system.to_string();
+                            Handler::new(move |_, cx| rescan(system.clone(), cx))
+                        },
+                    });
+                    let remove = configured.then(|| {
+                        detail_face::action(detail_face::Action {
+                            id: REMOVE_EMULATOR_ID,
+                            name: tr("settings.remove_emulator"),
+                            line: Some(
+                                crate::marelle::say(
+                                    "Your ROMs stay on the disk",
+                                    "Vos ROM restent sur le disque",
+                                )
+                                .into(),
+                            ),
+                            icon: "trash-16",
+                            disabled: busy,
+                            overrides: overrides(
+                                FocusOverrideTarget::Block,
+                                FocusOverrideTarget::Block,
+                                Some(item(RESCAN_ID)),
+                                None,
+                            ),
+                            run: Handler::new(|_, cx| set_remove_emulator(true, cx)),
+                        })
+                    });
+                    return div()
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .gap(px(12.))
+                        .child(nav::elements::region_probe(LIBRARY_REGION_ID))
+                        .child(rescan)
+                        .children(remove)
+                        .into_any_element();
+                }
                 let rescan = Button::new(RESCAN_ID, tr("settings.rescan"))
                     .variant(Variant::Secondary)
                     .label_style(13., 20., muted())
@@ -1347,9 +1512,68 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
             // the cloud saves section (PS1 / PS2, PSP, Dolphin)
             let cloud_section = (memory_cards || system == "psp" || system == "dolphin")
                 .then(|| {
-                    super::cloud_saves::render_section(state, system, width, RESCAN_ID, window)
+                    let up = if marelle && configured {
+                        REMOVE_EMULATOR_ID
+                    } else {
+                        RESCAN_ID
+                    };
+                    super::cloud_saves::render_section(state, system, rows_w, up, window)
                 })
                 .flatten();
+
+            if marelle {
+                let bios = memory_cards.then(|| {
+                    detail_face::note(
+                        "BIOS",
+                        tr_with("settings.bios_note", &[("name", name.into())]),
+                    )
+                });
+                let rows = [bios, save_location_section, cores_section]
+                    .into_iter()
+                    .flatten();
+                let rows = [exec_row]
+                    .into_iter()
+                    .chain(rows)
+                    .chain([rom_section])
+                    .chain(memory_section)
+                    .chain([library_section])
+                    .chain(cloud_section)
+                    .collect();
+                let platforms = state.retroarch.as_ref().filter(|_| retro).map(|ra| {
+                    let counts: Vec<String> = hydra_emulators::known::RETROARCH_PLATFORMS
+                        .iter()
+                        .filter_map(|platform| {
+                            let count = ra.per_platform_counts.get(*platform).copied()?;
+                            (count > 0.).then(|| {
+                                let label =
+                                    hydra_emulators::known::retroarch_platform_label(platform);
+                                format!("{label} {count}")
+                            })
+                        })
+                        .collect();
+                    SharedString::from(counts.join(" · "))
+                });
+                let left = detail_face::left(
+                    state,
+                    system,
+                    &config,
+                    left_w.unwrap_or(width),
+                    platforms.filter(|text| !text.is_empty()),
+                );
+                return div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .gap(px(18.))
+                    .w_full()
+                    .text_size(px(14.))
+                    .line_height(theme::normal_line_height(14.))
+                    .text_color(theme::text())
+                    .child(nav::elements::region_probe(REGION_ID))
+                    .child(div().flex().child(breadcrumb))
+                    .child(detail_face::columns(left, rows, left_w.is_some()))
+                    .into_any_element();
+            }
 
             div()
                 .relative()
@@ -1364,7 +1588,7 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                 .child(div().flex().child(breadcrumb))
                 .child(hero)
                 .children(bios)
-                .child(exec_section)
+                .children(exec_section)
                 .children(save_location_section)
                 .children(cores_section)
                 .child(rom_section)
@@ -1475,7 +1699,12 @@ fn set_cores_dir(change: bool, cx: &mut App) {
 /// The Cores section: Re-detect (install every core), the cores row (the
 /// core list, installed count, the folder), Change folder and Use default
 /// folder.
-fn render_cores(config: &RetroArchConfig, busy: bool, window: &mut Window) -> AnyElement {
+fn render_cores(
+    config: &RetroArchConfig,
+    busy: bool,
+    down: &str,
+    window: &mut Window,
+) -> AnyElement {
     let cores = &hydra_emulators::known::RETROARCH_CORES;
     let total = cores.len();
     let installed = cores
@@ -1517,7 +1746,7 @@ fn render_cores(config: &RetroArchConfig, busy: bool, window: &mut Window) -> An
                 FocusOverrideTarget::Block
             },
             Some(item(INSTALL_ALL_CORES_ID)),
-            Some(item(ADD_FOLDER_ID)),
+            Some(item(down)),
         ))
         .on_click(Handler::new(|_, cx| set_cores_dir(true, cx)))
         .render(window);
@@ -1532,7 +1761,7 @@ fn render_cores(config: &RetroArchConfig, busy: bool, window: &mut Window) -> An
                 item(CORES_FOLDER_CHANGE_ID),
                 FocusOverrideTarget::Block,
                 Some(item(INSTALL_ALL_CORES_ID)),
-                Some(item(ADD_FOLDER_ID)),
+                Some(item(down)),
             ))
             .on_click(Handler::new(|_, cx| set_cores_dir(false, cx)))
             .render(window)
@@ -1559,10 +1788,7 @@ fn render_cores(config: &RetroArchConfig, busy: bool, window: &mut Window) -> An
             .gap(px(24.))
             .py(px(16.))
             .px(px(24.))
-            .bg(theme::rgba8(0x0d, 0x0d, 0x0d, 1.))
-            .border_1()
-            .border_color(theme::rgba8(0x1c, 0x1c, 0x1c, 1.))
-            .rounded(px(12.))
+            .map(detail_face::boxed)
             .child(octicon(
                 if all {
                     "check-circle-fill-24"
@@ -1763,10 +1989,7 @@ fn render_save_location(
                     .gap(px(16.))
                     .py(px(16.))
                     .px(px(24.))
-                    .bg(theme::rgba8(0x0d, 0x0d, 0x0d, 1.))
-                    .border_1()
-                    .border_color(theme::rgba8(0x1c, 0x1c, 0x1c, 1.))
-                    .rounded(px(12.))
+                    .map(detail_face::boxed)
                     // the path breaks anywhere
                     .child(div().flex_1().min_w_0().child(root.clone()))
                     .child(
@@ -1829,7 +2052,8 @@ fn render_folder(
     folders: &[hydra_emulators::config::RomFolder],
     index: usize,
     folder: &hydra_emulators::config::RomFolder,
-    down: &str,
+    // where up from the first folder and down from the last one go
+    (up, down): (&str, &str),
     window: &mut Window,
 ) -> AnyElement {
     let vw = f32::from(window.viewport_size().width);
@@ -1838,10 +2062,16 @@ fn render_folder(
     let path_size = (vw * 0.014).clamp(13., 16.);
     let meta_size = (vw * 0.011).clamp(11., 13.);
     let box_size = (vw * 0.013).clamp(13., 16.);
+    let marelle = detail_face::on();
+    let (path_size, meta_size) = if marelle {
+        (18., 14.5)
+    } else {
+        (path_size, meta_size)
+    };
     let toggle = folder_toggle_id(&folder.id);
     let remove = folder_remove_id(&folder.id);
     let up_of = |f: fn(&str) -> String| match index {
-        0 => item(ADD_FOLDER_ID),
+        0 => item(up),
         _ => item(&f(&folders[index - 1].id)),
     };
     let down_of = |f: fn(&str) -> String| match folders.get(index + 1) {
@@ -1856,13 +2086,7 @@ fn render_folder(
         },
         &[("count", folder.file_count.into())],
     );
-    let scanned = match folder.last_scan_at {
-        Some(ts) => tr_with(
-            "settings.last_scan_relative",
-            &[("value", super::format_relative(Some(ts)).into())],
-        ),
-        None => tr("settings.last_scan_never"),
-    };
+    let scanned = scan_line(folder.last_scan_at);
     let toggle_lit = nav::is_focus_visible(&toggle);
     let remove_focus = nav::is_focus_visible(&remove);
     let remove_hover = nav::pointer_events() && fx::hovered(&remove);
@@ -1880,11 +2104,10 @@ fn render_folder(
         .gap(px(24.))
         .py(px(16.))
         .px(px(24.))
-        .bg(theme::rgba8(0x0d, 0x0d, 0x0d, 1.))
-        .border_1()
-        .border_color(theme::rgba8(0x1c, 0x1c, 0x1c, 1.))
-        .rounded(px(12.))
-        .child(octicon("file-directory-24", 24., theme::text()))
+        .map(detail_face::boxed)
+        .when(!marelle, |d| {
+            d.child(octicon("file-directory-24", 24., theme::text()))
+        })
         .child(
             div()
                 .flex_1()
@@ -1927,12 +2150,25 @@ fn render_folder(
                         .flex()
                         .items_center()
                         .gap(px(8.))
-                        .child(native_checkbox(folder.scan_subfolders, box_size))
+                        .relative()
+                        .when(!marelle, |d| {
+                            d.child(native_checkbox(folder.scan_subfolders, box_size))
+                        })
                         .child(
                             line(meta_size)
                                 .text_color(if toggle_lit { bright() } else { soft() })
-                                .child(tr("settings.scan_subfolders")),
-                        ),
+                                .child(if marelle {
+                                    crate::marelle::say("Subfolders", "Sous-dossiers").into()
+                                } else {
+                                    tr("settings.scan_subfolders")
+                                }),
+                        )
+                        .when(marelle, |d| {
+                            d.child(crate::big_picture::pages::settings::side::switch(
+                                folder.scan_subfolders,
+                            ))
+                            .when(toggle_lit, |d| d.child(outline(3., 5., 14., theme::ring())))
+                        }),
                 ),
         )
         .child(
@@ -1959,6 +2195,17 @@ fn render_folder(
                 ),
         )
         .into_any_element()
+}
+
+/// "Dernière analyse il y a 2 jours", "Jamais analysé".
+fn scan_line(at: Option<f64>) -> SharedString {
+    match at {
+        Some(at) => tr_with(
+            "settings.last_scan_relative",
+            &[("value", super::format_relative(Some(at)).into())],
+        ),
+        None => tr("settings.last_scan_never"),
+    }
 }
 
 /// A native checkbox as Windows draws it (the toggle has no styles of its

@@ -302,8 +302,16 @@ impl Button {
         // container and no rule (the rule would reach 16px past the icon,
         // out of the box).
         let has_label = self.label.is_some();
+        let look = crate::custom_theme::current().is_none();
+        let (gap, weight) = if look {
+            (10., FontWeight::SEMIBOLD)
+        } else {
+            (theme::spacing(8.), FontWeight::NORMAL)
+        };
+        let border = border.filter(|_| !look);
         let rule_side = |d: gpui::Div| {
-            if !has_label {
+            // Dev-OS fork: no rule in Marelle, the icon sits by the label
+            if !has_label || look {
                 return d;
             }
             d.child(
@@ -402,7 +410,7 @@ impl Button {
                     .text_center()
                     .text_size(px(self.font_size))
                     .line_height(px(16.59))
-                    .font_weight(FontWeight::NORMAL)
+                    .font_weight(weight)
                     .child(label);
             }
             div()
@@ -416,7 +424,7 @@ impl Button {
                 .py(px(theme::spacing(2.)))
                 .text_size(px(self.font_size))
                 .line_height(px(16.59))
-                .font_weight(FontWeight::NORMAL)
+                .font_weight(weight)
                 .whitespace_nowrap()
                 .when_some(self.label_style, |d, (line_height, color)| {
                     d.line_height(px(line_height)).text_color(color)
@@ -442,12 +450,12 @@ impl Button {
             })
             .items_center()
             .justify_center()
-            .gap(px(theme::spacing(8.)))
+            .gap(px(gap))
             .h(px(height))
             .map(|d| match self.size {
                 Size::Icon => d.w(px(height)),
                 _ if self.variant == Variant::Link => d,
-                _ => d.px(px(theme::spacing(4.))),
+                _ => d.px(px(if look { 20. } else { theme::spacing(4.) })),
             })
             .when_some(self.min_width, |d, w| d.min_w(px(w)))
             .when(self.full_width, |d| d.w_full())

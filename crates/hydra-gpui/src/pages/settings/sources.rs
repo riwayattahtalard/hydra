@@ -444,6 +444,40 @@ impl SettingsPage {
             } else {
                 1.0
             };
+            // Dev-OS fork: Marelle's row
+            if super::look::on() {
+                return super::look::source_row(
+                    i,
+                    super::look::Source {
+                        name: text("name").into(),
+                        count: count_label,
+                        url: text("url").into(),
+                        status,
+                        tone: match text("status").as_str() {
+                            "MATCHED" => super::look::Tone::Good,
+                            "FAILED" | "DEAD" => super::look::Tone::Bad,
+                            _ => super::look::Tone::Waiting,
+                        },
+                    },
+                    (!fingerprint.is_empty()).then(|| {
+                        cx.listener(move |_, _: &gpui::ClickEvent, _, cx| {
+                            cx.emit(NavEvent::Navigate(format!(
+                                "/catalogue?downloadSourceFingerprint={}",
+                                crate::nav::encode(&fingerprint)
+                            )))
+                        })
+                    }),
+                    button(("source-remove", i), ButtonTheme::Outline)
+                        .disabled(self.sources_removing)
+                        .glyph("trash-16", 16.)
+                        .on_click(cx.listener(move |page: &mut SettingsPage, _, _, cx| {
+                            page.remove_source(Some(id.clone()), cx)
+                        }))
+                        .into_any_element(),
+                )
+                .opacity(opacity)
+                .into_any_element();
+            }
             div()
                 .id(SharedString::from(format!("source-row-{id}")))
                 .relative()
@@ -636,7 +670,16 @@ impl SettingsPage {
                             })),
                     ),
             )
-            .children(cards)
+            .map(|d| {
+                // Dev-OS fork: one panel, a line between the sources
+                if !super::look::on() {
+                    return d.children(cards);
+                }
+                d.children((!cards.is_empty()).then(|| {
+                    super::group(crate::marelle::say("My sources", "Mes sources").into())
+                        .children(cards)
+                }))
+            })
             .into_any_element()
     }
 }

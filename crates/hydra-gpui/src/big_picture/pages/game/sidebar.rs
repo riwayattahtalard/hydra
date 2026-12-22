@@ -81,6 +81,20 @@ fn section_overrides(id: &str) -> hydra_bp_nav::FocusOverrides {
     o
 }
 
+/// Dev-OS fork: Marelle's cards are one panel each; upstream's are rows 4px
+/// apart.
+pub(super) fn card_bg() -> gpui::Rgba {
+    if super::marelle::on() {
+        crate::theme::hex(crate::marelle::PANEL)
+    } else {
+        theme::secondary()
+    }
+}
+
+fn seam() -> f32 {
+    if super::marelle::on() { 0. } else { 4. }
+}
+
 /// A sidebar section: a frosted glass card matching RecompLauncher.
 fn section(id: &'static str, order: f64, el: gpui::Stateful<gpui::Div>) -> AnyElement {
     let focus_visible = nav::is_focus_visible(id);
@@ -90,10 +104,16 @@ fn section(id: &'static str, order: f64, el: gpui::Stateful<gpui::Div>) -> AnyEl
         .wrap(
             el.relative()
                 .rounded(px(18.))
-                .bg(rgba8(14, 21, 31, 0.88))
+                .bg(if super::marelle::on() {
+                    card_bg()
+                } else {
+                    rgba8(14, 21, 31, 0.88)
+                })
                 .border_1()
                 .border_color(if focus_visible {
                     theme::ring()
+                } else if super::marelle::on() {
+                    card_bg()
                 } else {
                     white(0.12)
                 })
@@ -116,6 +136,14 @@ fn text16(text: impl Into<SharedString>, color: gpui::Rgba, weight: FontWeight) 
 
 /// A frosted section header inside the card.
 fn title(text: impl Into<SharedString>) -> gpui::Div {
+    // Dev-OS fork: Marelle's heading
+    if super::marelle::on() {
+        return div()
+            .px(px(18.))
+            .pt(px(16.))
+            .pb(px(8.))
+            .child(crate::marelle::title(text, 19.));
+    }
     div()
         .flex()
         .items_center()
@@ -131,6 +159,15 @@ fn title(text: impl Into<SharedString>) -> gpui::Div {
                 .font_weight(FontWeight::BOLD)
                 .child(text.into().to_uppercase()),
         )
+}
+
+/// A header row's text.
+fn heading(text: SharedString) -> gpui::Div {
+    if super::marelle::on() {
+        crate::marelle::title(text, 19.)
+    } else {
+        text16(text, theme::text_secondary(), FontWeight::NORMAL)
+    }
 }
 
 /// A label / value row with hairline divider.
@@ -213,7 +250,7 @@ pub fn render(props: SidebarProps, window: &mut Window) -> AnyElement {
                     .id(STATS_ID)
                     .flex()
                     .flex_col()
-                    .gap(px(4.))
+                    .gap(px(seam()))
                     .child(title(exact("Game Stats")))
                     .child(row(exact("Rating"), rating, false, false))
                     .child(row(
@@ -335,7 +372,7 @@ fn protondb(data: &game_data::ProtonDb) -> AnyElement {
             .items_center()
             .justify_between()
             .p(px(16.))
-            .bg(theme::secondary())
+            .bg(card_bg())
             .when(last, |d| d.rounded_b(px(12.)))
             .child(meta(mark, label))
             .child(value(text))
@@ -352,7 +389,7 @@ fn protondb(data: &game_data::ProtonDb) -> AnyElement {
             .id(PROTONDB_ID)
             .flex()
             .flex_col()
-            .gap(px(4.))
+            .gap(px(seam()))
             .w_full()
             .child(title(exact("ProtonDB")))
             .child(proton_row(
@@ -398,7 +435,7 @@ fn how_long_to_beat(list: &[game_data::Hltb]) -> AnyElement {
                     .justify_center()
                     .gap(px(8.))
                     .p(px(16.))
-                    .bg(theme::secondary())
+                    .bg(card_bg())
                     .child(icon("clock", 28., theme::text_secondary()))
                     .child(
                         tight_line(32., 32.)
@@ -413,7 +450,7 @@ fn how_long_to_beat(list: &[game_data::Hltb]) -> AnyElement {
                     .justify_center()
                     .p(px(16.))
                     .rounded_b(px(12.))
-                    .bg(theme::secondary())
+                    .bg(card_bg())
                     .child(text16(
                         item.title.clone(),
                         theme::text_secondary(),
@@ -421,6 +458,22 @@ fn how_long_to_beat(list: &[game_data::Hltb]) -> AnyElement {
                     )),
             )
     });
+    // Dev-OS fork: Marelle's bars
+    if super::marelle::on() {
+        return section(
+            HLTB_ID,
+            1.,
+            div()
+                .id(HLTB_ID)
+                .flex()
+                .flex_col()
+                .child(title(crate::marelle::say(
+                    "Time to finish",
+                    "Durée pour finir",
+                )))
+                .child(super::marelle::how_long(list)),
+        );
+    }
     section(
         HLTB_ID,
         1.,
@@ -428,7 +481,7 @@ fn how_long_to_beat(list: &[game_data::Hltb]) -> AnyElement {
             .id(HLTB_ID)
             .flex()
             .flex_col()
-            .gap(px(4.))
+            .gap(px(seam()))
             .child(
                 div()
                     .flex()
@@ -436,7 +489,7 @@ fn how_long_to_beat(list: &[game_data::Hltb]) -> AnyElement {
                     .justify_center()
                     .p(px(16.))
                     .rounded_t(px(12.))
-                    .bg(theme::secondary())
+                    .bg(card_bg())
                     .child(text16(
                         exact("How Long to Beat"),
                         theme::text_secondary(),
@@ -472,7 +525,7 @@ fn controller_support(details: &Obj) -> Option<AnyElement> {
             .justify_between()
             .gap(px(16.))
             .p(px(16.))
-            .bg(theme::secondary())
+            .bg(card_bg())
             .child(
                 div()
                     .flex()
@@ -509,7 +562,7 @@ fn controller_support(details: &Obj) -> Option<AnyElement> {
             .id(CONTROLLER_SUPPORT_ID)
             .flex()
             .flex_col()
-            .gap(px(4.))
+            .gap(px(seam()))
             .child(title(crate::app::tr("game_details.controller_support")))
             .child(pad_row(
                 "xbox",
@@ -530,9 +583,12 @@ fn controller_support(details: &Obj) -> Option<AnyElement> {
                     .justify_center()
                     .p(px(16.))
                     .rounded_b(px(12.))
-                    .bg(theme::secondary())
+                    .bg(card_bg())
                     .child(
                         div()
+                            // Dev-OS fork: the text wraps inside the card
+                            .w_full()
+                            .min_w_0()
                             .text_size(px(16.))
                             .line_height(px(23.2))
                             .text_center()
@@ -621,7 +677,7 @@ fn achievements(
             .items_center()
             .gap(px(16.))
             .p(px(16.))
-            .bg(theme::secondary())
+            .bg(card_bg())
             .child(media)
             .child(
                 div()
@@ -669,8 +725,9 @@ fn achievements(
                 .relative()
                 .flex()
                 .flex_col()
-                .gap(px(4.))
-                .rounded(px(12.))
+                .gap(px(seam()))
+                .overflow_hidden()
+                .rounded(px(18.))
                 .cursor_pointer()
                 .child(
                     div()
@@ -679,12 +736,8 @@ fn achievements(
                         .justify_between()
                         .p(px(16.))
                         .rounded_t(px(12.))
-                        .bg(theme::secondary())
-                        .child(text16(
-                            exact("Achievements"),
-                            theme::text_secondary(),
-                            FontWeight::NORMAL,
-                        ))
+                        .bg(card_bg())
+                        .child(heading(exact("Achievements")))
                         .child(value(format!("{unlocked} / {}", list.len()))),
                 )
                 .children(rows)
@@ -695,7 +748,7 @@ fn achievements(
                         .gap(px(16.))
                         .p(px(16.))
                         .rounded_b(px(12.))
-                        .bg(theme::secondary())
+                        .bg(card_bg())
                         .child(locked_icon("eye"))
                         .child(
                             div()
@@ -822,7 +875,7 @@ fn metadata(details: &Obj, launchbox: bool) -> AnyElement {
             .id(METADATA_ID)
             .flex()
             .flex_col()
-            .gap(px(4.))
+            .gap(px(seam()))
             .children(
                 rows.into_iter()
                     .enumerate()
@@ -854,7 +907,7 @@ fn requirements(details: &Obj, recommended: bool) -> AnyElement {
             .py(px(12.))
             .when(first, |d| d.rounded_l(px(8.)))
             .when(!first, |d| d.rounded_r(px(8.)))
-            .when(active, |d| d.bg(theme::secondary()))
+            .when(active, |d| d.bg(card_bg()))
             .text_color(if active {
                 theme::text()
             } else {
@@ -872,7 +925,7 @@ fn requirements(details: &Obj, recommended: bool) -> AnyElement {
             .id(REQUIREMENTS_ID)
             .flex()
             .flex_col()
-            .gap(px(4.))
+            .gap(px(seam()))
             .child(
                 div()
                     .flex()
@@ -880,7 +933,11 @@ fn requirements(details: &Obj, recommended: bool) -> AnyElement {
                     .justify_between()
                     .gap(px(4.))
                     .p(px(16.))
-                    .bg(theme::secondary())
+                    // Dev-OS fork: the title over the two tabs
+                    .when(super::marelle::on(), |d| {
+                        d.flex_col().items_start().gap(px(12.))
+                    })
+                    .bg(card_bg())
                     .map(|d| {
                         if empty {
                             d.rounded(px(12.))
@@ -888,11 +945,7 @@ fn requirements(details: &Obj, recommended: bool) -> AnyElement {
                             d.rounded_t(px(12.))
                         }
                     })
-                    .child(text16(
-                        exact("System Requirements"),
-                        theme::text_secondary(),
-                        FontWeight::NORMAL,
-                    ))
+                    .child(heading(exact("System Requirements")))
                     .child(
                         div()
                             .flex()
@@ -912,7 +965,7 @@ fn requirements(details: &Obj, recommended: bool) -> AnyElement {
                     .justify_between()
                     .gap(px(16.))
                     .p(px(16.))
-                    .bg(theme::secondary())
+                    .bg(card_bg())
                     .when(i + 1 == count, |d| d.rounded_b(px(12.)))
                     .text_size(px(16.))
                     .line_height(px(20.))
@@ -975,7 +1028,7 @@ fn languages(details: &Obj) -> Option<AnyElement> {
             .id(LANGUAGES_ID)
             .flex()
             .flex_col()
-            .gap(px(4.))
+            .gap(px(seam()))
             .child(
                 div()
                     .flex()
@@ -984,12 +1037,8 @@ fn languages(details: &Obj) -> Option<AnyElement> {
                     .gap(px(16.))
                     .p(px(16.))
                     .rounded_t(px(12.))
-                    .bg(theme::secondary())
-                    .child(text16(
-                        exact("Languages"),
-                        theme::text_secondary(),
-                        FontWeight::NORMAL,
-                    ))
+                    .bg(card_bg())
+                    .child(heading(exact("Languages")))
                     .child(
                         div()
                             .flex()
@@ -1019,7 +1068,7 @@ fn languages(details: &Obj) -> Option<AnyElement> {
                     .justify_between()
                     .gap(px(16.))
                     .p(px(16.))
-                    .bg(theme::secondary())
+                    .bg(card_bg())
                     .when(i + 1 == count, |d| d.rounded_b(px(12.)))
                     .text_size(px(16.))
                     .line_height(px(20.))

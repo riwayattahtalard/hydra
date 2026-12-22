@@ -8,7 +8,16 @@ use serde_json::Value;
 
 use crate::helpers::date::parse_iso;
 
-pub const BUILTIN_TABS: [&str; 5] = ["all", "moderns", "classics", "favorites", "completed"];
+pub const BUILTIN_TABS: [&str; 7] = [
+    "all",
+    "moderns",
+    "classics",
+    "favorites",
+    "completed",
+    // Dev-OS fork
+    "emulation",
+    "recomps",
+];
 
 pub const VIEW_MODE_STORAGE_KEY: &str = "hydra:big-picture:library-view-mode";
 pub const SORT_BY_STORAGE_KEY: &str = "hydra:big-picture:library-sort-by";
@@ -200,6 +209,9 @@ pub fn matches_tab(game: &LibraryGame, tab: &str) -> bool {
     match tab {
         "moderns" => game.shop() != "launchbox",
         "classics" => game.shop() == "launchbox",
+        // Dev-OS fork: the classics without the PC ports, and the ports
+        "emulation" => game.shop() == "launchbox" && !hydra_core::library::is_recompilation(game),
+        "recomps" => hydra_core::library::is_recompilation(game),
         "favorites" => game.flag("favorite"),
         "completed" => is_completed(game),
         "all" => true,

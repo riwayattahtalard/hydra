@@ -865,6 +865,16 @@ impl BigPicture {
         let viewport = window.viewport_size();
         let width = 640f32.min(f32::from(viewport.width) - 48.);
         let max_height = 720f32.min(f32::from(viewport.height) - 48.);
+        // Dev-OS fork: Marelle's side panel, the whole height at the right
+        let marelle = crate::custom_theme::current().is_none();
+        let (left, top, width, max_height) = if marelle {
+            let (w, h) = (f32::from(viewport.width), f32::from(viewport.height));
+            let width = 460f32.min(w - 48.);
+            (w - width, 0., width, h)
+        } else {
+            (left, top, width, max_height)
+        };
+        let list_height = if marelle { max_height - 96. } else { 464. };
         let initial = merged.first().map(|n| n.item_focus_id());
         let close = {
             let this = this.clone();
@@ -940,6 +950,11 @@ impl BigPicture {
                                     .p(px(6.))
                                     .rounded(px(6.))
                                     .bg(theme::secondary())
+                                    // Dev-OS fork: the dome
+                                    .when(marelle, |d| {
+                                        crate::marelle::dome(d, 36., 8.)
+                                            .bg(hex(crate::marelle::RAISED))
+                                    })
                                     .child(child)
                                     .into_any_element()
                             };
@@ -1094,7 +1109,26 @@ impl BigPicture {
                                 .gap(px(16.))
                                 .p(px(16.))
                                 .text_color(hex(TEXT_MAIN))
-                                .when(lit, |d| d.bg(white(0.08)))
+                                .map(|d| {
+                                    if !marelle {
+                                        return d.when(lit, |d| d.bg(white(0.08)));
+                                    }
+                                    // Dev-OS fork: a card, the ring around it
+                                    d.py(px(12.))
+                                        .rounded(px(14.))
+                                        .bg(hex(if lit {
+                                            crate::marelle::RAISED
+                                        } else {
+                                            crate::marelle::PANEL
+                                        }))
+                                        .when(item_visible, |d| {
+                                            d.child(
+                                                crate::big_picture::components::filter_panel::ring(
+                                                    14.,
+                                                ),
+                                            )
+                                        })
+                                })
                                 .transitions(|t| t.bg(css(200, crate::theme::ease)))
                                 .when(pointer, |d| {
                                     let this = this.clone();
@@ -1154,24 +1188,31 @@ impl BigPicture {
                         })
                         .collect();
 
-                    let list = div().flex().flex_col().pt(px(16.)).map(|d| {
-                        if items.is_empty() {
-                            d.child(
-                                div()
-                                    .py(px(theme::spacing(8.)))
-                                    .px(px(theme::spacing(4.)))
-                                    .text_color(hex(TEXT_SECONDARY))
-                                    .text_size(px(18.))
-                                    .line_height(theme::normal_line_height(18.))
-                                    .text_center()
-                                    .child(crate::big_picture::components::exact(
-                                        "No notifications",
-                                    )),
-                            )
-                        } else {
-                            d.children(items)
-                        }
-                    });
+                    let list = div()
+                        .flex()
+                        .flex_col()
+                        .pt(px(16.))
+                        .when(marelle, |d| {
+                            d.px(px(24.)).pt(px(8.)).pb(px(24.)).gap(px(10.))
+                        })
+                        .map(|d| {
+                            if items.is_empty() {
+                                d.child(
+                                    div()
+                                        .py(px(theme::spacing(8.)))
+                                        .px(px(theme::spacing(4.)))
+                                        .text_color(hex(TEXT_SECONDARY))
+                                        .text_size(px(18.))
+                                        .line_height(theme::normal_line_height(18.))
+                                        .text_center()
+                                        .child(crate::big_picture::components::exact(
+                                            "No notifications",
+                                        )),
+                                )
+                            } else {
+                                d.children(items)
+                            }
+                        });
                     let scroll = self.sidebar.notifications.scroll.clone();
                     let list = nav::elements::in_scroll(SCROLL_ID, || list.into_any_element());
 
@@ -1180,6 +1221,7 @@ impl BigPicture {
                         .items_center()
                         .justify_between()
                         .p(px(16.))
+                        .when(marelle, |d| d.px(px(24.)).pt(px(24.)).pb(px(12.)))
                         .child(
                             div()
                                 .flex()
@@ -1192,6 +1234,14 @@ impl BigPicture {
                                 .text_size(px(16.))
                                 .line_height(theme::normal_line_height(16.))
                                 .font_weight(FontWeight::MEDIUM)
+                                // Dev-OS fork: Marelle's title
+                                .when(marelle, |d| {
+                                    d.opacity(1.)
+                                        .text_size(px(28.))
+                                        .line_height(px(34.))
+                                        .font_family(crate::marelle::title_font())
+                                        .font_weight(FontWeight::BOLD)
+                                })
                                 // a 20px shadow of the background colour
                                 .text_shadow(crate::big_picture::components::modal::title_shadow())
                                 .child(crate::big_picture::components::exact("Notifications"))
@@ -1206,6 +1256,12 @@ impl BigPicture {
                                             .rounded(px(999.))
                                             .bg(theme::error())
                                             .text_color(theme::primary())
+                                            // Dev-OS fork: a citron tag
+                                            .when(marelle, |d| {
+                                                d.rounded(px(6.))
+                                                    .bg(hex(crate::marelle::CITRON))
+                                                    .text_color(hex(crate::marelle::ON_ACCENT))
+                                            })
                                             .text_size(px(12.))
                                             .line_height(px(12.))
                                             .font_weight(FontWeight::MEDIUM)
@@ -1247,6 +1303,7 @@ impl BigPicture {
                         .border_1()
                         .border_t_2()
                         .border_color(theme::secondary())
+                        .when(marelle, |d| d.h(px(max_height)).rounded(px(0.)).border_0())
                         .shadow(vec![
                             gpui::BoxShadow::new(
                                 px(0.),
@@ -1263,19 +1320,21 @@ impl BigPicture {
                         })
                         .child(nav::elements::region_probe(DROPDOWN_REGION_ID))
                         .child(header)
-                        .child(div().h(px(1.)).mx(px(16.)).bg(white(0.1)))
+                        .when(!marelle, |d| {
+                            d.child(div().h(px(1.)).mx(px(16.)).bg(white(0.1)))
+                        })
                         .child(
                             div()
                                 .id("sidebar-notifications-dropdown-scroll-box")
                                 .relative()
                                 .flex_shrink_1()
                                 .min_h_0()
-                                .max_h(px(464.))
+                                .max_h(px(list_height))
                                 .child(nav::elements::scroll_probe(SCROLL_ID, &scroll))
                                 .child(
                                     div()
                                         .id("sidebar-notifications-dropdown-scroll")
-                                        .max_h(px(464.))
+                                        .max_h(px(list_height))
                                         .overflow_y_scroll()
                                         .track_scroll(&scroll)
                                         .child(list),

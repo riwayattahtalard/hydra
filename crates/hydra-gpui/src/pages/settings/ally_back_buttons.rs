@@ -183,7 +183,7 @@ impl SettingsPage {
                     }),
             )
             .child(
-                crate::components::checkbox::checkbox(
+                super::look::checkbox(
                     "ally-enabled",
                     enabled,
                     t(

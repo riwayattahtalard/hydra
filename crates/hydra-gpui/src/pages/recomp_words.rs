@@ -40,6 +40,7 @@ pub fn size(label: &str) -> String {
     match label.trim().split_once(' ') {
         Some((value, unit)) => {
             let unit = match unit {
+                "B" => "o",
                 "KB" => "Ko",
                 "MB" => "Mo",
                 "GB" => "Go",

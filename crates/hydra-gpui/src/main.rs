@@ -48,6 +48,8 @@ mod library;
 mod library_detail;
 mod library_modals;
 // Dev-OS fork
+mod downloads_face;
+mod emulator_face;
 mod marelle;
 mod nav;
 mod overlay;

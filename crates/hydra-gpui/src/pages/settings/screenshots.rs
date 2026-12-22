@@ -15,9 +15,9 @@ use gpui::{
 use hydra_core::screenshots::preferences::{self as sp, Hotkey};
 use serde_json::{Map, Value, json};
 
+use super::look::checkbox;
 use super::{SettingsPage, group};
 use crate::app::tr;
-use crate::components::checkbox::checkbox;
 use crate::components::select::{Select, SelectOption};
 use crate::components::tooltip::{self, Place};
 use crate::components::{ButtonTheme, button};
@@ -463,7 +463,14 @@ impl SettingsPage {
                         page.shots_toggle(key, cx);
                     }
                 }))
-                .map(super::group_checkbox)
+                // Dev-OS fork: Marelle's row is in order already
+                .map(|d| {
+                    if super::look::on() {
+                        d
+                    } else {
+                        super::group_checkbox(d)
+                    }
+                })
         };
         let muted_label = |text: SharedString| {
             div()

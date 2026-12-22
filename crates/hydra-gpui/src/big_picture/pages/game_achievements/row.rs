@@ -48,6 +48,7 @@ pub struct Row<'a> {
 fn row_icon(achievement: &Achievement, concealed: bool, scale: f32) -> gpui::Div {
     let px56 = (56. * scale).round() as u32;
     let locked = !achievement.unlocked;
+    let corner = if super::marelle::on() { 16. } else { 8. }; // Dev-OS fork
     // the concealed box keeps the picture, hidden: it loads meanwhile
     let picture = (!achievement.icon.is_empty()).then(|| {
         art::picture(
@@ -76,7 +77,7 @@ fn row_icon(achievement: &Achievement, concealed: bool, scale: f32) -> gpui::Div
             .items_center()
             .justify_center()
             .size(px(56.))
-            .rounded(px(8.))
+            .rounded(px(corner))
             .bg(white(0.04))
             .border_1()
             .border_dashed()
@@ -86,13 +87,27 @@ fn row_icon(achievement: &Achievement, concealed: bool, scale: f32) -> gpui::Div
     div()
         .flex_none()
         .size(px(56.))
-        .rounded(px(8.))
+        .rounded(px(corner))
         .shadow(vec![css_shadow(0., 4., 4., rgba8(0, 0, 0, 0.25))])
         .when(locked, |d| d.opacity(0.55))
+        // Dev-OS fork: a trophy where the art is missing
+        .when(super::marelle::on() && achievement.icon.is_empty(), |d| {
+            use crate::marelle::{CITRON, MUTE, ON_ACCENT, RAISED};
+            let (ground, ink) = if locked {
+                (RAISED, MUTE)
+            } else {
+                (CITRON, ON_ACCENT)
+            };
+            d.bg(crate::theme::hex(ground))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon("trophy", 24., crate::theme::hex(ink)))
+        })
         .children(picture.and_then(|p| p.image()).map(|image| {
             img(ImageSource::Render(image))
                 .size_full()
-                .rounded(px(8.))
+                .rounded(px(corner))
                 .object_fit(ObjectFit::Fill)
         }))
 }
@@ -308,7 +323,7 @@ fn status(id: &str, unlocked: bool, unlocked_at: Option<&str>, window: &mut Wind
             .child(icon("lock", 24., theme::text_secondary()))
             .into_any_element();
     }
-    let check = icon("check-circle-fill", 28., theme::primary()).into_any_element();
+    let check = icon("check-circle-fill", 28., theme::ring()).into_any_element();
     let mut tooltip = Tooltip::new(
         SharedString::from(format!("{id}-unlocked-at")),
         unlocked_at.unwrap_or_default().to_string(),
@@ -332,6 +347,7 @@ impl Row<'_> {
         let has_souvenir = a.unlocked && a.image_url.as_deref().is_some_and(|u| !u.is_empty());
         let focused = nav::is_focused(&id);
         let focus_visible = nav::is_focus_visible(&id);
+        let look = super::marelle::on(); // Dev-OS fork
         // @keyframes game-achievement-reveal: from opacity 0, translateY(4px)
         let reveal = |el: gpui::Div, rest: f32| match self.reveal {
             Some(t) if t < 1. => el
@@ -393,11 +409,20 @@ impl Row<'_> {
                 .min_h(px(88.))
                 .p(px(16.))
                 .bg(theme::secondary())
+                .when(look, |d| {
+                    d.rounded(px(18.))
+                        .bg(crate::theme::hex(crate::marelle::PANEL))
+                })
                 .child(icon_el)
                 .child(info_el)
                 .child(meta)
                 .when(focus_visible, |d| {
-                    d.child(outline(2., 4., 0., crate::big_picture::theme::ring()))
+                    d.child(outline(
+                        if look { 3. } else { 2. },
+                        if look { 3. } else { 4. },
+                        if look { 18. } else { 0. },
+                        crate::big_picture::theme::ring(),
+                    ))
                 }),
         )
         .into_any_element()

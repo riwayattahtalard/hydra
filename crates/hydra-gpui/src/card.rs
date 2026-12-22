@@ -498,7 +498,8 @@ pub fn card(
                 ),
         ));
     }
-    if info.show_playtime {
+    // Dev-OS fork: Marelle has it under the cover
+    if info.show_playtime && crate::custom_theme::current().is_some() {
         let playtime_fg = crate::custom_theme::apply::text_color(
             crate::custom_theme::slot::LIBRARY_CARD_PLAYTIME,
         )

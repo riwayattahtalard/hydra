@@ -10,6 +10,8 @@ pub(in crate::big_picture::pages) mod cards;
 mod context_menu;
 pub(in crate::big_picture) mod filters;
 pub(in crate::big_picture) mod hero;
+// Dev-OS fork: Marelle's page
+pub(in crate::big_picture) mod shelf;
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -189,6 +191,8 @@ pub struct LibraryPage {
     download_modal: DownloadGameModal,
     /// The game settings modal.
     settings_modal: crate::big_picture::modals::game_settings::GameSettingsModal,
+    /// Dev-OS fork: Marelle's page (shelf.rs).
+    shelf: shelf::Shelf,
     /// The page's window origin (last frame).
     origin: Rc<std::cell::Cell<gpui::Point<Pixels>>>,
 }
@@ -234,6 +238,7 @@ impl LibraryPage {
                 settings_explorer_access,
                 "sidebar-modal-library-game-settings",
             ),
+            shelf: shelf::Shelf::default(),
             origin: Rc::new(std::cell::Cell::new(point(px(0.), px(0.)))),
         }
     }
@@ -494,6 +499,10 @@ impl LibraryPage {
 
     /// The page for `/library`.
     pub fn render(&mut self, window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement {
+        // Dev-OS fork: Marelle's page, unless a CSS theme is on
+        if crate::custom_theme::current().is_none() {
+            return self.render_shelf(window, cx);
+        }
         art::begin_frame();
         self.request_collections();
         self.ensure_rotation(cx);
@@ -977,6 +986,17 @@ pub(in crate::big_picture::pages) fn launch_or_download(
 ) -> Handler {
     if hydra_bp_data::library_page::is_playable(game) {
         return launch_handler(game);
+    }
+    // Dev-OS fork: a port installs from its own page
+    if hydra_core::library::is_recompilation(game) {
+        let path = hydra_bp_data::helpers::game::game_details_path(
+            game.shop(),
+            game.object_id(),
+            Some(game.title()),
+        );
+        return Handler::new(move |_, cx| {
+            crate::big_picture::navigate(&path, cx);
+        });
     }
     let restore = restore_focus.map(str::to_string);
     let props = DownloadGame {

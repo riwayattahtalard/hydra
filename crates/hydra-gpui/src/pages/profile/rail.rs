@@ -26,6 +26,10 @@ pub(super) fn profile_avatar(
     has_source: bool,
     size: f32,
 ) -> Div {
+    // Dev-OS fork: the dome
+    if super::marelle::on() {
+        return crate::marelle::face(image.filter(|_| has_source), size);
+    }
     div()
         .relative()
         .size(px(size))
@@ -67,7 +71,7 @@ pub(super) fn profile_avatar(
 }
 
 /// top_percentile with the API's number as JS prints it.
-fn percentile(value: &Value) -> String {
+pub(super) fn percentile(value: &Value) -> String {
     let p = num(value, "topPercentile");
     let shown = if p.fract() == 0.0 {
         format!("{}", p as i64)
@@ -88,6 +92,7 @@ fn list_link(id: impl Into<gpui::ElementId>, slot: &'static str) -> gpui::Statef
         .relative()
         .rounded(px(4.))
         .bg(white(0.0))
+        .when(super::marelle::on(), |d| d.rounded(px(10.))) // Dev-OS fork
         .map(|d| crate::custom_theme::apply::surface(d, slot, 4.))
         .transitions(|t| {
             crate::custom_theme::apply::eased(t.bg(millis(100).with_easing(ease)), slot)
@@ -113,6 +118,7 @@ impl ProfilePage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let marelle = super::marelle::on(); // Dev-OS fork: plain panels
         let open = self.section_open[index];
         let tween = &mut self.section_tweens[index];
         tween.set(if open { 1.0 } else { 0.0 }, now);
@@ -139,9 +145,14 @@ impl ProfilePage {
             .relative()
             .rounded(px(12.))
             .bg(hex(theme::BACKGROUND))
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(4.), black(0.1)).blur_radius(px(12.)),
-            ])
+            .when(!marelle, |d| {
+                d.shadow(vec![
+                    BoxShadow::new(px(0.), px(4.), black(0.1)).blur_radius(px(12.)),
+                ])
+            })
+            .when(marelle, |d| {
+                d.rounded(px(18.)).bg(hex(crate::marelle::PANEL))
+            })
             .map(|d| {
                 crate::custom_theme::apply::surface(
                     d,
@@ -164,6 +175,11 @@ impl ProfilePage {
                     .gap(px(8.))
                     .rounded_t(px(11.))
                     .when(openness <= 0.0, |d| d.rounded_b(px(11.)))
+                    .when(marelle, |d| {
+                        d.px(px(20.))
+                            .rounded_t(px(17.))
+                            .when(openness <= 0., |d| d.rounded_b(px(17.)))
+                    })
                     .map(|d| crate::custom_theme::apply::surface(d, button_slot, 11.))
                     .hover(move |s| {
                         crate::custom_theme::apply::hover(s.bg(white(0.1)), button_slot)
@@ -187,6 +203,10 @@ impl ProfilePage {
                         div()
                             .font_weight(FontWeight::BOLD)
                             .text_color(button_fg)
+                            .when(marelle, |d| {
+                                d.font_family(crate::marelle::title_font())
+                                    .text_size(px(19.))
+                            })
                             .map(|d| crate::custom_theme::apply::text(d, button_slot))
                             .child(title),
                     )
@@ -237,6 +257,9 @@ impl ProfilePage {
                     .overflow_hidden()
                     .rounded_b(px(11.))
                     .bg(hex(theme::DARK_BACKGROUND))
+                    .when(marelle, |d| {
+                        d.rounded_b(px(17.)).bg(hex(crate::marelle::PANEL))
+                    })
                     .when_some(box_slot, |d, slot| {
                         crate::custom_theme::apply::surface(d, slot, 11.)
                     })
@@ -251,14 +274,16 @@ impl ProfilePage {
                         ),
                     ),
             )
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .rounded(px(12.))
-                    .border_1()
-                    .border_color(white(0.05)),
-            )
+            .when(!marelle, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(12.))
+                        .border_1()
+                        .border_color(white(0.05)),
+                )
+            })
             .into_any_element()
     }
 
@@ -475,7 +500,8 @@ impl ProfilePage {
             ));
         }
         // ---- the stats box
-        if let Some(stats) = self.stats.clone() {
+        // Dev-OS fork: Marelle has them in the tiles under the banner
+        if let Some(stats) = self.stats.clone().filter(|_| !super::marelle::on()) {
             let mut body = div().p(px(16.)).flex().flex_col().gap(px(16.));
             let sum = stats.get("unlockedAchievementSum").filter(|v| !v.is_null());
             if me || sum.is_some() {
@@ -601,6 +627,7 @@ impl ProfilePage {
                         .gap(px(16.))
                         .rounded(px(4.))
                         .bg(white(0.05))
+                        .when(super::marelle::on(), |d| d.rounded(px(12.))) // Dev-OS fork
                         // div.badges-box__item
                         .map(|d| {
                             crate::custom_theme::apply::boxed(
@@ -1025,6 +1052,10 @@ impl ProfilePage {
                 window,
                 cx,
             ));
+            // Dev-OS fork: the friends first
+            if super::marelle::on() {
+                sections.rotate_right(1);
+            }
         }
         let column = div()
             .flex()

@@ -338,6 +338,9 @@ impl Modal {
                             .text_size(px(style.title_size))
                             .line_height(theme::normal_line_height(style.title_size))
                             .font_weight(FontWeight::BOLD)
+                            .when(crate::custom_theme::current().is_none(), |d| {
+                                d.font_family(crate::marelle::title_font())
+                            })
                             .when_some(style.title_shadow, |d, shadow| d.text_shadow(shadow))
                             .children(
                                 style
@@ -418,10 +421,17 @@ impl Modal {
                 .max_w_full()
                 .max_h(px(max_h))
                 .when_some(style.height, |d, h| d.h(px(h)))
-                .rounded(px(style.radius))
+                // Dev-OS fork: Marelle's dialogs have round corners, no line
+                .map(|d| {
+                    if crate::custom_theme::current().is_none() {
+                        d.rounded(px(style.radius.max(20.)))
+                    } else {
+                        d.rounded(px(style.radius))
+                            .border_1()
+                            .border_color(style.border)
+                    }
+                })
                 .bg(style.background)
-                .border_1()
-                .border_color(style.border)
                 .text_color(theme::text())
                 .shadow(vec![
                     gpui::BoxShadow::new(px(0.), px(24.), crate::big_picture::theme::black(0.55))

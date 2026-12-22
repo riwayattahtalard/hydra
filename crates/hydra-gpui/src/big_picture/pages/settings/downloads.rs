@@ -39,7 +39,8 @@ const ACTIONS_REGION_ID: &str = "downloads-sources-actions-region";
 const SYNC_BUTTON_ID: &str = "downloads-sources-sync-button";
 const DELETE_ALL_BUTTON_ID: &str = "downloads-sources-delete-all-button";
 const EMPTY_STATE_ID: &str = "downloads-sources-empty-state";
-const SETTINGS_SIDEBAR_ITEM_ID: &str = "big-picture-sidebar-settings";
+// Dev-OS fork: the section's name in Marelle's column
+const SETTINGS_SIDEBAR_ITEM_ID: &str = "settings-side-downloads";
 
 /// A stored download source.
 #[derive(Clone, Debug)]

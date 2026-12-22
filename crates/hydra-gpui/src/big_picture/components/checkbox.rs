@@ -136,6 +136,17 @@ impl Checkbox {
         if !self.disabled {
             item = item.accept_mouse_in_gamepad_mode().on_click(toggle.clone());
         }
+        // Dev-OS fork: Marelle's rows end in a switch; the whole row is the item
+        if self.block && crate::custom_theme::current().is_none() {
+            return marelle_row(
+                id,
+                self.label,
+                self.secondary_text,
+                (checked, self.disabled, focus_visible, pointer),
+                self.width,
+                item,
+            );
+        }
         // the block row ignores clicks on the box itself
         let input = div()
             .id(SharedString::from(format!("{id}-box")))
@@ -234,4 +245,63 @@ impl Checkbox {
             })
             .into_any_element()
     }
+}
+
+/// Dev-OS fork: a block checkbox as Marelle draws it: the label, what it does
+/// under it, and a switch at the end of the row.
+fn marelle_row(
+    id: String,
+    label: Option<SharedString>,
+    note: Option<SharedString>,
+    (checked, disabled, focus_visible, pointer): (bool, bool, bool, bool),
+    width: Option<f32>,
+    item: FocusItem,
+) -> AnyElement {
+    use crate::{marelle, theme::hex};
+    item.wrap(
+        div()
+            .id(SharedString::from(id))
+            .relative()
+            .flex()
+            .items_center()
+            .gap(px(18.))
+            .map(|d| match width {
+                Some(w) => d.w(px(w)),
+                None => d.w_full(),
+            })
+            .min_h(px(58.))
+            .px(px(20.))
+            .py(px(12.))
+            .rounded(px(16.))
+            .bg(hex(marelle::PANEL))
+            .when(pointer, |d| {
+                d.cursor_pointer().hover(|s| s.bg(hex(marelle::RAISED)))
+            })
+            .when(disabled, |d| d.opacity(0.5))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .line_height(relative(1.3))
+                    .children(label.map(|label| {
+                        div()
+                            .text_size(px(16.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(hex(marelle::INK))
+                            .child(label)
+                    }))
+                    .children(note.map(|note| {
+                        div()
+                            .text_size(px(14.))
+                            .text_color(hex(marelle::MUTE))
+                            .child(note)
+                    })),
+            )
+            .child(crate::big_picture::pages::settings::side::switch(checked))
+            .when(focus_visible, |d| d.child(super::filter_panel::ring(16.))),
+    )
+    .into_any_element()
 }

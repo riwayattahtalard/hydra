@@ -386,6 +386,7 @@ impl ProfilePage {
         now: Instant,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let radius = super::marelle::cover_radius(); // Dev-OS fork
         let scale_px = app::scale();
         let card_px = (w * scale_px).round() as u32;
         let plan = self.cover_plan(game, card_px);
@@ -475,14 +476,16 @@ impl ProfilePage {
                 // the card's overflow clip is square: each image rounds its
                 // own corners (border-radius: 4px), the placeholder too
                 .when(cover_source.is_none(), |d| {
-                    d.children(placeholder.map(|p| crate::components::cover::cover_rounded(p, 4.)))
+                    d.children(
+                        placeholder.map(|p| crate::components::cover::cover_rounded(p, radius)),
+                    )
                 })
                 .children(cover_source.map(|source| {
                     img(source)
                         .absolute()
                         .inset_0()
                         .size_full()
-                        .rounded(px(4.))
+                        .rounded(px(radius))
                         .object_fit(gpui::ObjectFit::Cover)
                 }))
                 .into_any_element(),
@@ -498,17 +501,17 @@ impl ProfilePage {
                         .relative()
                         .w(px(nw * fit))
                         .h(px(nh * fit))
-                        .rounded(px(4.))
+                        .rounded(px(radius))
                         .overflow_hidden()
                         .shadow(vec![
                             BoxShadow::new(px(0.), px(5.), black(0.09)).blur_radius(px(5.)),
                         ])
-                        .child(img(c).size_full().rounded(px(4.)))
+                        .child(img(c).size_full().rounded(px(radius)))
                         .child(
                             div()
                                 .absolute()
                                 .inset_0()
-                                .rounded(px(4.))
+                                .rounded(px(radius))
                                 .border_1()
                                 .border_color(white(0.12)),
                         )
@@ -516,7 +519,7 @@ impl ProfilePage {
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded(px(4.))
+                    .rounded(px(radius))
                     .bg(hex(theme::DARK_BACKGROUND))
                     .flex()
                     .items_center()
@@ -528,7 +531,7 @@ impl ProfilePage {
                             .absolute()
                             .inset_0()
                             .size_full()
-                            .rounded(px(4.))
+                            .rounded(px(radius))
                             .object_fit(gpui::ObjectFit::Cover)
                             .opacity(0.65)
                     }))
@@ -538,7 +541,7 @@ impl ProfilePage {
             _ => div()
                 .absolute()
                 .inset_0()
-                .rounded(px(4.))
+                .rounded(px(radius))
                 .bg(white(0.06))
                 .flex()
                 .items_center()
@@ -560,7 +563,7 @@ impl ProfilePage {
             .w(px(w))
             .h(px(h))
             .map(|d| crate::components::grow::scaled(d, card_scale))
-            .rounded(px(4.))
+            .rounded(px(radius))
             .overflow_hidden()
             .bg(hex(theme::BACKGROUND))
             // li.user-library-game__wrapper
@@ -658,7 +661,7 @@ impl ProfilePage {
                             crate::components::tooltip::Place::Top,
                         ))
                     })
-                    .child(
+                    .children((!super::marelle::on() || manual).then(|| {
                         div()
                             .id(SharedString::from(format!("profile-game-playtime-{key}")))
                             .p(px(5.))
@@ -710,8 +713,8 @@ impl ProfilePage {
                                 } else {
                                     d
                                 }
-                            }),
-                    ),
+                            })
+                    })), // Dev-OS fork: the caption has the hours
             )
             .when(show_achievements, |d| {
                 d.child(
@@ -1115,6 +1118,7 @@ impl ProfilePage {
         let cols = tracks(width);
         let card_w = (width - 16.0 * (cols as f32 - 1.0)) / cols as f32;
         let card_h = card_w * COVER_HEIGHT_PER_WIDTH;
+        let row_step = card_h + super::marelle::row_gap(); // Dev-OS fork
         let base = hex(0x444444);
         let mut column = div().flex().flex_col().child(filters);
         if awaiting {
@@ -1122,13 +1126,19 @@ impl ProfilePage {
             column = column.child(
                 div()
                     .relative()
-                    .h(px(rows as f32 * (card_h + 16.0) - 16.0))
+                    .h(px(rows as f32 * row_step - 16.0))
                     .children((0..12).map(|i| {
                         div()
                             .absolute()
                             .left(px((i % cols) as f32 * (card_w + 16.0)))
-                            .top(px((i / cols) as f32 * (card_h + 16.0)))
-                            .child(skeleton(Some(card_w), card_h, 4., self.started, base))
+                            .top(px((i / cols) as f32 * row_step))
+                            .child(skeleton(
+                                Some(card_w),
+                                card_h,
+                                super::marelle::cover_radius(),
+                                self.started,
+                                base,
+                            ))
                     })),
             );
         } else if !has_any {
@@ -1216,7 +1226,7 @@ impl ProfilePage {
             for (i, game) in pinned.iter().enumerate() {
                 let (x, y) = (
                     (i % cols) as f32 * (card_w + 16.0),
-                    (i / cols) as f32 * (card_h + 16.0),
+                    (i / cols) as f32 * row_step,
                 );
                 let key = format!("pinned-{}", text(game, "objectId"));
                 cards.push(self.game_card(
@@ -1231,6 +1241,7 @@ impl ProfilePage {
                     now,
                     cx,
                 ));
+                cards.extend(super::marelle::caption(game, x, y + card_h, card_w));
             }
             column = column.child(
                 div()
@@ -1245,14 +1256,13 @@ impl ProfilePage {
                     .child(
                         div()
                             .relative()
-                            .h(px(rows as f32 * (card_h + 16.0) - 16.0))
+                            .h(px(rows as f32 * row_step - 16.0))
                             .children(cards)
                             .child(measure_top(self.covers.pinned_top.clone())),
                     ),
             );
         }
         if !awaiting && !self.library.is_empty() {
-            let row_step = card_h + 16.0;
             let library = self.library.clone();
             let rows = library.len().div_ceil(cols);
             let grid_top = self.grid_top.get().unwrap_or(0.0);
@@ -1279,6 +1289,7 @@ impl ProfilePage {
                     now,
                     cx,
                 ));
+                cards.extend(super::marelle::caption(game, x, y + card_h, card_w));
             }
             let count = self
                 .stats

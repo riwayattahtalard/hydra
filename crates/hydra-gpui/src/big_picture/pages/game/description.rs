@@ -292,7 +292,8 @@ pub fn render(
     let scale = window.scale_factor();
     clips.drop_retired(window);
     let mut cx = Ctx {
-        width,
+        // Dev-OS fork: inside the card's padding and border
+        width: width - 46.,
         scale,
         window,
         clips,
@@ -343,7 +344,7 @@ pub fn render(
                     .p(px(22.))
                     .min_w_0()
                     .rounded(px(18.))
-                    .bg(crate::theme::rgba8(14, 21, 31, 0.84))
+                    .bg(super::sidebar::card_bg())
                     .border_1()
                     .border_color(if focus_visible {
                         theme::ring()

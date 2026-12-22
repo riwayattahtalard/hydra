@@ -40,6 +40,8 @@ pub(crate) mod randomizer;
 mod reviews;
 pub(crate) mod rich;
 mod side;
+// Dev-OS fork: Marelle's hero and facts
+mod marelle;
 mod side_achievements;
 mod torrent_step;
 mod torrent_tree;
@@ -143,7 +145,8 @@ const ACTIVATING_PRESS: Duration = Duration::from_millis(250);
 /// fractional wobble of its container's height while the page scrolls doesn't
 /// change the painted band (see the fade's canvas).
 const FADE_HEIGHT_STEP: f32 = 64.0;
-pub const HERO_HEIGHT: f32 = 350.0;
+// Dev-OS fork: taller, for Marelle's name and actions on the art (350 upstream)
+pub const HERO_HEIGHT: f32 = 400.0;
 /// The blur of the hero copy the panel and the glass buttons paint in place
 /// of a live backdrop blur, in the copy's own pixels.
 pub(crate) const HERO_BLUR_SIGMA: f32 = 2.5;
@@ -2160,9 +2163,11 @@ impl Render for GamePage {
                         )
                     })
                     .when(
-                        !crate::custom_theme::apply::has_background(
-                            crate::custom_theme::slot::GAME_DETAILS_DESCRIPTION_CONTAINER,
-                        ),
+                        // Dev-OS fork: Marelle's page is one plain ground
+                        !marelle::on()
+                            && !crate::custom_theme::apply::has_background(
+                                crate::custom_theme::slot::GAME_DETAILS_DESCRIPTION_CONTAINER,
+                            ),
                         |d| {
                             d.child(
                                 canvas(

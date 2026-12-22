@@ -11,6 +11,7 @@
 //! caret (0.15s ease), the souvenir overlay (0.2s ease) and the viewer's
 //! backdrop (0.2s ease-in-out).
 
+mod marelle; // Dev-OS fork
 mod row;
 mod souvenir;
 
@@ -107,13 +108,13 @@ struct Slot {
 }
 
 /// The measurements: each entry after the last one and the gap.
-fn slots(sizes: &[f32]) -> Vec<Slot> {
+fn slots(sizes: &[f32], gap: f32) -> Vec<Slot> {
     let mut start = 0.;
     sizes
         .iter()
         .map(|&size| {
             let slot = Slot { start, size };
-            start += size + GAP;
+            start += size + gap;
             slot
         })
         .collect()
@@ -744,7 +745,7 @@ impl GameAchievementsPage {
                 })
             })
             .collect();
-        let list_slots = slots(&sizes);
+        let list_slots = slots(&sizes, marelle::row_gap());
         let total = list_slots.last().map(|s| s.start + s.size).unwrap_or(0.);
         self.follow_virtual_range(&list_slots, window);
         self.drive_focus_scroll(window);
@@ -941,15 +942,26 @@ impl GameAchievementsPage {
         let this = self.this.clone();
         let status = self.status;
         let sort = self.sort;
+        let look = marelle::on(); // Dev-OS fork
+        let page_title = self.title.clone().unwrap_or_default();
+        let has_navigated = self.has_navigated;
+        let mut left = look.then(|| {
+            marelle::summary(
+                &preferred.hero_src,
+                &page_title,
+                unlocked,
+                achievements.len(),
+                summary_bar,
+                has_navigated,
+                window,
+            )
+        });
         let content = nav::elements::in_scroll(SCROLL_ID, || {
             Group::vertical(PAGE_REGION_ID).scope(|| {
-                let hero = hero(&preferred.hero_src, &preferred.logo_src, hero_since, window);
-                let summary = summary(
-                    unlocked,
-                    achievements.len(),
-                    summary_bar,
-                    self.has_navigated,
-                );
+                let hero = (!look)
+                    .then(|| hero(&preferred.hero_src, &preferred.logo_src, hero_since, window));
+                let summary = (!look)
+                    .then(|| summary(unlocked, achievements.len(), summary_bar, has_navigated));
                 let toolbar = toolbar(
                     &achievements,
                     self.search.as_ref().expect("made above"),
@@ -985,10 +997,8 @@ impl GameAchievementsPage {
                     .flex()
                     .flex_col()
                     .gap(px(24.))
-                    .pt(px(24.))
-                    .px(px(96.))
-                    .pb(px(64.))
-                    .child(summary)
+                    .when(!look, |d| d.pt(px(24.)).px(px(96.)).pb(px(64.)))
+                    .children(summary)
                     .child(toolbar)
                     .child(div().flex().flex_col().gap(px(4.)).child(list));
                 div()
@@ -996,7 +1006,7 @@ impl GameAchievementsPage {
                     .flex_col()
                     .w_full()
                     .child(nav::elements::region_probe(PAGE_REGION_ID))
-                    .child(hero)
+                    .children(hero)
                     .child(body)
                     .into_any_element()
             })
@@ -1015,6 +1025,14 @@ impl GameAchievementsPage {
             )
         });
         art::end_frame(window);
+        if let Some(summary) = left.take() {
+            return div()
+                .relative()
+                .size_full()
+                .child(marelle::page(summary, content, &self.scroll))
+                .children(viewer)
+                .into_any_element();
+        }
         div()
             .relative()
             .size_full()
@@ -1186,7 +1204,11 @@ fn bar(width: Option<f32>, fraction: f32) -> gpui::Div {
                 .h_full()
                 .w(gpui::relative(fraction.clamp(0., 1.)))
                 .rounded(px(300.))
-                .bg(theme::text()),
+                .bg(if marelle::on() {
+                    theme::ring() // Dev-OS fork: citron
+                } else {
+                    theme::text()
+                }),
         )
 }
 
@@ -1360,6 +1382,7 @@ fn toolbar(
         .filter_map(|a| a.points)
         .sum();
     let total: i64 = list.iter().filter_map(|a| a.points).sum();
+    let look = marelle::on();
     let number = |v: i64| crate::app::i18n().format_number(v as f64);
     let item = FocusOverrideTarget::item;
     let up = item(SUMMARY_ID);
@@ -1380,7 +1403,7 @@ fn toolbar(
             focus_id: SEARCH_ID,
             placeholder: crate::app::tr("achievement.search_achievements").into(),
             icon_left: Some("magnifying-glass"),
-            navigation_overrides: Some(overrides(FocusOverrideTarget::Block, item(STATUS_ID))),
+            navigation_overrides: Some(overrides(item(SUMMARY_ID), item(STATUS_ID))),
             collapsed: false,
         }
         .render(window);
@@ -1456,10 +1479,17 @@ fn toolbar(
             .items_center()
             .gap(px(16.))
             .child(nav::elements::region_probe(TOOLBAR_REGION_ID))
-            .child(div().w(px(480.)).max_w_full().child(field))
+            .child(
+                div()
+                    .w(px(480.))
+                    .max_w_full()
+                    .when(look, |d| d.w_auto().flex_1().min_w_0()) // Dev-OS fork
+                    .child(field),
+            )
             .child(status_select)
             .child(sort_select)
-            .child(
+            // Dev-OS fork: the points only where there are some
+            .children((!look || subscribed).then(|| {
                 // pushed right; 16px / 600, the label 400 secondary
                 div()
                     .ml_auto()
@@ -1487,8 +1517,8 @@ fn toolbar(
                             .text_color(theme::alert())
                             .child("??? / ???")
                             .into_any_element()
-                    }),
-            )
+                    })
+            }))
             .into_any_element()
     })
 }

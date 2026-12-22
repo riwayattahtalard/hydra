@@ -29,6 +29,8 @@ use crate::nav::NavEvent;
 use crate::theme::{self, Tween, ease, hex, white};
 use crate::ui_thread;
 
+mod marelle; // Dev-OS fork
+
 const STAGGER_DELAY_MS: u64 = 70;
 const EXIT_DURATION_MS: u64 = 250;
 
@@ -744,12 +746,20 @@ impl NotificationsPage {
         } else {
             slot::NOTIFICATION_ITEM
         };
+        // Dev-OS fork: citron under a new one's icon
+        let look = marelle::on();
+        let lit = look && unread && picture.is_none() && lb_info.is_none();
+        let (corner, ground, ink) = match (look, lit) {
+            (false, _) => (8., theme::BACKGROUND, theme::MUTED),
+            (true, true) => (14., crate::marelle::CITRON, crate::marelle::ON_ACCENT),
+            (true, false) => (14., crate::marelle::RAISED, theme::MUTED),
+        };
         // div.notification-item__picture
         let picture_box = div()
             .size(px(48.))
             .flex_none()
-            .rounded(px(8.))
-            .bg(hex(theme::BACKGROUND))
+            .rounded(px(corner))
+            .bg(hex(ground))
             .overflow_hidden()
             .map(|d| {
                 apply::boxed(
@@ -786,7 +796,7 @@ impl NotificationsPage {
                 (None, picture) => match picture {
                     Some(image) if badge => d.child(img(image).size(px(32.))),
                     // image-fit: cover, the 8px corners on the image itself
-                    Some(image) => d.child(crate::components::cover::cover_rounded(image, 8.)),
+                    Some(image) => d.child(crate::components::cover::cover_rounded(image, corner)),
                     None if glyph == "ra" => d.child(
                         img(SharedString::from("icons/retroachievements.png")).size(px(32.)),
                     ),
@@ -803,14 +813,40 @@ impl NotificationsPage {
                             "heart" => "heart-fill-24",
                             _ => "person-24",
                         };
-                        d.child(svg().path(icon(file)).size(px(24.)).text_color(if amber {
-                            hex(0xf5a623)
-                        } else {
-                            hex(theme::MUTED)
-                        }))
+                        d.child(
+                            svg()
+                                .path(icon(file))
+                                .size(px(24.))
+                                .text_color(if amber && !lit {
+                                    hex(0xf5a623)
+                                } else {
+                                    hex(ink)
+                                }),
+                        )
                     }
                 },
             });
+        if look {
+            return self.marelle_row(
+                marelle::Entry {
+                    leads: !text(n, "url").is_empty() || target(n).is_some(),
+                    time: time_label(n),
+                    icon: picture_box.into_any_element(),
+                    line: description,
+                    key,
+                    title,
+                    unread,
+                    friend_request,
+                    opacity: if unread {
+                        opacity
+                    } else {
+                        enter * (1.0 - leave)
+                    },
+                    shift,
+                },
+                cx,
+            );
+        }
         let content =
             div()
                 .flex_1()
@@ -1230,6 +1266,18 @@ impl Render for NotificationsPage {
                         cx.listener(|page: &mut NotificationsPage, _, _, cx| page.clear_all(cx)),
                     ),
             );
+        // Dev-OS fork
+        let look = marelle::on();
+        let header = if look {
+            self.marelle_header(
+                unread,
+                mark_all_disabled,
+                self.clearing || list.is_empty(),
+                cx,
+            )
+        } else {
+            header
+        };
         let viewport_h = self.scroll.viewport_height().max(400.0);
         let body: AnyElement =
             if self.first_load && self.loading {
@@ -1327,6 +1375,12 @@ impl Render for NotificationsPage {
                 .flex()
                 .flex_col()
                 .gap(px(16.))
+                .when(look, |d| {
+                    d.max_w_full()
+                        .mx(px(marelle::SIDE))
+                        .pt(px(20.))
+                        .gap(px(24.))
+                })
                 // div.notifications
                 .map(|d| {
                     let slot = crate::custom_theme::slot::NOTIFICATIONS;

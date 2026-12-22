@@ -39,6 +39,19 @@ pub struct RouteAnchor {
     pub collapsed: bool,
 }
 
+/// Dev-OS fork: the row of the open page is citron with Marelle.
+fn marelle() -> bool {
+    crate::custom_theme::current().is_none()
+}
+
+fn active_ink() -> gpui::Rgba {
+    if marelle() {
+        crate::theme::hex(crate::marelle::ON_ACCENT)
+    } else {
+        theme::primary()
+    }
+}
+
 /// The row's box: shared with the Power button.
 pub fn anchor_box(
     id: &str,
@@ -58,14 +71,12 @@ pub fn anchor_box(
         .gap(px(theme::spacing(3.)))
         .p(px(pad))
         .when(with_subtitle, |d| d.h(px(48.)).py(px(theme::SPACING_UNIT)))
-        .rounded(px(theme::SPACING_UNIT))
+        .rounded(px(if marelle() { 12. } else { theme::SPACING_UNIT }))
         .map(|d| if collapsed { d.w(px(48.)) } else { d.w_full() })
-        .text_color(if active {
-            theme::primary()
-        } else {
-            theme::text()
-        })
-        .bg(if active {
+        .text_color(if active { active_ink() } else { theme::text() })
+        .bg(if active && marelle() {
+            crate::theme::hex(crate::marelle::CITRON)
+        } else if active {
             theme::secondary_hover()
         } else if focus_visible {
             theme::secondary()
@@ -75,7 +86,23 @@ pub fn anchor_box(
         // background-color 0.2s ease-in-out, box-shadow 0ms linear
         .transitions(|t| t.bg(super::ease_in_out_200()))
         .when(pointer, |d| d.hover(|s| s.bg(theme::secondary())))
-        .when(focus_visible, |d| {
+        .when(focus_visible && marelle(), |d| {
+            // Dev-OS fork: the citron ring, light on the citron row
+            let ring = if active {
+                crate::theme::hex(crate::marelle::INK)
+            } else {
+                theme::ring()
+            };
+            d.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(12.))
+                    .border_2()
+                    .border_color(ring),
+            )
+        })
+        .when(focus_visible && !marelle(), |d| {
             // box-shadow: inset 0 0 0 1px var(--text-secondary)
             d.shadow(vec![
                 gpui::BoxShadow::new(px(0.), px(0.), gpui::rgb_to_hsla(theme::text_secondary()))
@@ -112,7 +139,7 @@ impl RouteAnchor {
     pub fn render(mut self) -> AnyElement {
         let game_icon = matches!(self.icon, AnchorIcon::Game(_));
         let color = if self.active {
-            theme::primary()
+            active_ink()
         } else {
             theme::text()
         };

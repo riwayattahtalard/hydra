@@ -18,6 +18,34 @@ pub fn settings_section(
     description: AnyElement,
     content: Option<AnyElement>,
 ) -> AnyElement {
+    // Dev-OS fork: Marelle's heading
+    if super::side::on() {
+        return div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .w_full()
+            .min_w_0()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(crate::marelle::title(
+                        crate::big_picture::components::exact(title),
+                        20.,
+                    ))
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .line_height(relative(1.4))
+                            .text_color(crate::theme::hex(crate::marelle::MUTE))
+                            .child(description),
+                    ),
+            )
+            .children(content)
+            .into_any_element();
+    }
     div()
         .flex()
         .flex_col()

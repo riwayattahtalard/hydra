@@ -15,7 +15,7 @@ use hydra_core::rival::{self, Race, RaceKind};
 use image::{DynamicImage, Rgba, RgbaImage};
 
 use super::{
-    LeaderboardsPage, Pic, View, duration, number, ordinal, place, race_line, rich_line,
+    LeaderboardsPage, Pic, View, duration, marelle, number, ordinal, place, race_line, rich_line,
     rival_amount, rival_unit, rival_value, tr_s,
 };
 use crate::anim_image::fill;
@@ -129,6 +129,10 @@ pub(super) fn avatar(
     size: f32,
     inner_border: bool,
 ) -> Div {
+    // Dev-OS fork: the dome
+    if marelle::on() {
+        return crate::marelle::face(image, size);
+    }
     div()
         .relative()
         .size(px(size))
@@ -181,7 +185,7 @@ pub(super) fn avatar(
 }
 
 /// The strip row's "You" pill.
-fn you_pill() -> Div {
+pub(super) fn you_pill() -> Div {
     div()
         .h(px(18.))
         .px(px(8.))
@@ -334,16 +338,18 @@ fn gap_mark() -> Div {
 }
 
 /// What every row of one ranking shares.
-struct RowLook {
-    medals: bool,
-    can_report: bool,
-    metric: Metric,
-    game: Option<(String, String)>,
+pub(super) struct RowLook {
+    pub medals: bool,
+    pub can_report: bool,
+    pub metric: Metric,
+    pub game: Option<(String, String)>,
+    /// Dev-OS fork: the first player's value, what the bars measure.
+    pub best: f64,
 }
 
 /// .leaderboards__report: a 24px icon button (rgba(0,0,0,.45) -> .7), shown
 /// while its row (`group`) is hovered.
-fn report_button(
+pub(super) fn report_button(
     entry: &lb::Entry,
     look: &RowLook,
     group: SharedString,
@@ -495,6 +501,8 @@ impl LeaderboardsPage {
             ),
             _ => Vec::new(),
         };
+        // Dev-OS fork: the first three stand on Marelle's podium
+        let podium = !has_error && marelle::podium_ready(&rows);
         let title = self.open_title(view);
         let subtitle = if game.is_some() {
             tr_with(
@@ -522,9 +530,9 @@ impl LeaderboardsPage {
                 .into_any_element()
         } else {
             match (&race, &viewer) {
-                (Some(race), Some(viewer)) if race.is_race() => {
-                    self.race_body(view, race, viewer, &board_key, width, now, window, cx)
-                }
+                (Some(race), Some(viewer)) if race.is_race() => self.race_body(
+                    view, race, viewer, &board_key, width, podium, now, window, cx,
+                ),
                 (Some(race), Some(viewer)) => {
                     self.enter = None;
                     self.standing(view, race, viewer, &title, cx)
@@ -539,6 +547,28 @@ impl LeaderboardsPage {
             }
         };
 
+        // Dev-OS fork: the podium, the viewer's race, then everyone else
+        if podium {
+            let look = RowLook {
+                medals: true,
+                can_report: self.can_report(),
+                metric,
+                game,
+                best: rows[0].entry.value,
+            };
+            let total = board.as_ref().and_then(|b| b.total).unwrap_or(0.0);
+            let more = race
+                .as_ref()
+                .is_some_and(|race| whole.is_none() && race.total.max(total) > rows.len() as f64);
+            let busy =
+                self.expanded.as_deref() == Some(board_key.as_str()) && self.full_board.loading;
+            let (first, rest) = rows.split_at(marelle::STEPS);
+            let steps = self.podium(first, &look, width, cx);
+            let ranking = (!rest.is_empty() || more)
+                .then(|| self.ranking(Some(rest), &look, more.then_some(busy), board_key, cx));
+            return marelle::board(steps, body, ranking);
+        }
+
         let art = self.hero_art(view, width, window, cx);
         let shade = |from: f32, to: f32| {
             linear_gradient(
@@ -549,7 +579,7 @@ impl LeaderboardsPage {
         };
         let hero = div()
             .relative()
-            .rounded(px(4.))
+            .rounded(px(marelle::art_radius())) // Dev-OS fork
             .overflow_hidden()
             .bg(hex(0x1a1a1a))
             .flex()
@@ -605,6 +635,7 @@ impl LeaderboardsPage {
                 can_report: self.can_report(),
                 metric,
                 game,
+                best: rows.first().map_or(0., |row| row.entry.value),
             };
             // "View full ranking": while the board has more players than the
             // list shows, until the whole board is loaded
@@ -639,7 +670,7 @@ impl LeaderboardsPage {
             art.absolute()
                 .inset_0()
                 .size_full()
-                .rounded(px(4.))
+                .rounded(px(marelle::art_radius())) // Dev-OS fork
                 .object_fit(gpui::ObjectFit::Cover)
         };
         if view.open_game.is_some() {
@@ -681,6 +712,7 @@ impl LeaderboardsPage {
         viewer: &lb::User,
         board_key: &str,
         width: f32,
+        podium: bool,
         now: Instant,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -854,6 +886,7 @@ impl LeaderboardsPage {
             }
         });
 
+        let said = (gap_big.clone(), gap_small.to_string()); // Dev-OS fork
         let gap = div()
             .when(!compact, |d| d.flex_none())
             .when(!narrow, |d| d.min_w(px(150.)))
@@ -967,11 +1000,13 @@ impl LeaderboardsPage {
                     .child(child)
             };
             let row = div()
-                .mx(px(24.))
-                .py(px(12.))
-                .px(px(16.))
-                .rounded(px(4.))
-                .bg(white(0.05))
+                .when(!podium, |d| {
+                    d.mx(px(24.))
+                        .py(px(12.))
+                        .px(px(16.))
+                        .rounded(px(marelle::art_radius().min(12.))) // Dev-OS fork
+                        .bg(white(0.05))
+                })
                 .flex()
                 .flex_wrap()
                 .items_center()
@@ -1016,6 +1051,10 @@ impl LeaderboardsPage {
                 )
             });
 
+        // Dev-OS fork: the podium has the faces, the card what it takes
+        if podium {
+            return marelle::race_card(said.0, said.1, callout, chaser);
+        }
         div()
             .flex()
             .flex_col()
@@ -1140,6 +1179,10 @@ impl LeaderboardsPage {
         look: &RowLook,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // Dev-OS fork: Marelle's row
+        if marelle::on() {
+            return self.marelle_row(row, look, cx);
+        }
         let entry = &row.entry;
         let banner = self.image(entry.user.background_image_url.as_deref(), Pic::Row, cx);
         let picture = self.image(entry.user.profile_image_url.as_deref(), Pic::Avatar, cx);
@@ -1293,6 +1336,7 @@ impl LeaderboardsPage {
             .flex()
             .flex_col()
             .gap(px(8.))
+            .when(marelle::on(), marelle::panel) // Dev-OS fork
             .child(
                 div()
                     .text_size(px(16.))
