@@ -66,7 +66,7 @@ fn fact(label: &'static str, value: String) -> Div {
 
 impl RecompilationPage {
     /// A port of the catalog, not one of Hydra's own.
-    fn from_catalog(&self) -> bool {
+    pub(super) fn from_catalog(&self) -> bool {
         hydra_recomp::is_catalog_object_id(&self.object_id())
     }
 

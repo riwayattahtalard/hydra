@@ -532,7 +532,7 @@ fn action_uninstall(item: CatalogItem, cx: &mut App) {
     let db = crate::app::db();
     let downloads = crate::pages::recompilation::downloads_path();
     std::thread::spawn(move || {
-        let res = recomp::uninstall(&db, &r, &downloads);
+        let res = recomp::remove(&db, &r, &downloads);
         crate::ui_thread::invoke(move |cx| {
             if res.ok {
                 toast_msg(
@@ -571,7 +571,7 @@ fn action_delete_game(item: CatalogItem, installed: bool, cx: &mut App) {
     let downloads = crate::pages::recompilation::downloads_path();
     std::thread::spawn(move || {
         if installed {
-            let _ = recomp::uninstall(&h.db, &r, &downloads);
+            let _ = recomp::remove(&h.db, &r, &downloads);
         }
         let _ = hydra_core::library_actions::remove_from_library(
             &h.db,

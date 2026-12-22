@@ -939,7 +939,7 @@ pub(crate) fn uninstall_recomp_game(
     let r = hydra_emulators::recompilation::Ref::parse(object_id, slug)
         .ok_or_else(|| "invalid recomp ref".to_string())?;
     let downloads = crate::pages::recompilation::downloads_path();
-    let res = hydra_emulators::recompilation::uninstall(db, &r, &downloads);
+    let res = hydra_emulators::recompilation::remove(db, &r, &downloads);
     if res.ok {
         Ok(())
     } else {

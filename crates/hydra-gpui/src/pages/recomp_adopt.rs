@@ -70,6 +70,7 @@ fn adopt_one(db: &hydra_db::Db, catalog: &Catalog, install: &KnownInstall) -> Re
             installed_at: hydra_core::library_actions::now_iso(),
             name: Some(name.clone()),
             icon_url: Some(item.icon_url.clone()),
+            ..recomp::Marker::default()
         },
     )
     .map_err(|e| format!("marker: {e}"))?;
@@ -398,6 +399,8 @@ pub(crate) fn link_folder(
         installed_at: hydra_core::library_actions::now_iso(),
         name: Some(item.name.clone()),
         icon_url: Some(item.icon_url.clone()),
+        verified: true,
+        ..recomp::Marker::default()
     };
     if let Err(error) = recomp::write_marker(path, &marker) {
         log::warn!("[recomp-scan] link {}: {error}", item.slug);

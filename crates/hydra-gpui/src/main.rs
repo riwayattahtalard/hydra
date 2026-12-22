@@ -247,6 +247,7 @@ fn main() {
     if services::run_as_admin::relaunch_if_needed(&raw_args) {
         return;
     }
+    let restarted = hydra_update::apply::restarted(&raw_args);
     // started by the updater: the old build lets go of the lock first
     services::app_update::wait_for_previous(&raw_args);
     // restarted after a page panicked: the report, once the crashed run is gone
@@ -577,6 +578,9 @@ fn main() {
             .detach();
             if !start_hidden {
                 cx.activate(true);
+                if restarted && let Ok(window) = &window {
+                    let _ = window.update(cx, |_, window, _| services::main_window::raise(window));
+                }
             }
             if launch_big_picture {
                 once_running(big_picture::open_at_startup, cx);
