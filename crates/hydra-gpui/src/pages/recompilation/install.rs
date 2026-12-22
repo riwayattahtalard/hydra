@@ -723,6 +723,10 @@ impl RecompilationPage {
                 if added {
                     crate::shell::reload_library(cx);
                 }
+                // Dev-OS fork: a catalog port's game and artwork
+                if result.ok {
+                    crate::pages::recomp_adopt::refresh_library_entries();
+                }
                 let _ = weak.update(cx, |page, cx| {
                     if !result.ok && result.reason.as_deref() != Some("already_installing") {
                         page.progress = None;

@@ -16,7 +16,7 @@ use gpui::{
     px,
 };
 
-use super::data::{Edge, Mode};
+use super::data::Edge;
 use crate::big_picture::components::source_anchor::{self, SourceAnchor};
 use crate::big_picture::components::vertical_game_card::cover_art;
 use crate::big_picture::components::{css, fx, icon, outline_around_border, skeleton::skeleton};
@@ -966,8 +966,8 @@ fn classics_vignette(w: u32, h: u32) -> Option<gpui::Img> {
             .object_fit(ObjectFit::Fill)
     })
 }
-pub fn skeleton_card(mode: Mode, width: f32, window: &mut Window) -> AnyElement {
-    let cover_h = (width * 1.42).round();
+pub fn skeleton_card(width: f32, window: &mut Window) -> AnyElement {
+    let cover_h = (width * 4. / 3.).round();
     div()
         .w(px(width))
         .flex()
@@ -977,7 +977,7 @@ pub fn skeleton_card(mode: Mode, width: f32, window: &mut Window) -> AnyElement 
             skeleton(2800., window)
                 .w(px(width))
                 .h(px(cover_h))
-                .rounded(px(16.)),
+                .rounded(px(14.)),
         )
         .child(
             skeleton(2800., window)

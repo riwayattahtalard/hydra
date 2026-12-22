@@ -4,18 +4,15 @@
 
 use std::collections::HashMap;
 
-use gpui::{
-    AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
-};
+use gpui::{AnyElement, App, IntoElement, ParentElement, SharedString, Styled, Window, div, px};
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 
 use super::data::{FilterType, Metadata, Mode, Values, js_number};
 use super::geometry::Position;
-use crate::big_picture::components::icon;
-use crate::big_picture::nav::{self, Handler, elements::FocusItem, elements::Group};
+use crate::big_picture::components::catalogue_tile::{self, Face};
+use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::big_picture::theme;
-use crate::theme::{rgba8, white};
+use crate::theme::rgba8;
 
 pub const HEADER_CONTROLS_REGION_ID: &str = "catalogue-header-controls";
 pub const SEARCH_PILL_ID: &str = "catalogue-pill-search";
@@ -202,66 +199,12 @@ fn filter_pill(
     handler: Handler,
 ) -> AnyElement {
     let id = id.into();
-    let focused = nav::is_focus_visible(&id);
-    let pointer = nav::pointer_events();
-
-    let bg = if active {
-        theme::primary()
-    } else if focused {
-        theme::glass_strong()
-    } else {
-        theme::glass()
+    // Dev-OS fork: search and filters show their icon alone
+    let face = match leading_icon {
+        Some(glyph) => Face::Icon(glyph, label),
+        None => Face::Words(label),
     };
-    let fg = if active {
-        theme::background()
-    } else {
-        theme::text()
-    };
-    let border = if focused {
-        theme::ring()
-    } else if active {
-        theme::primary()
-    } else {
-        white(0.10)
-    };
-
-    FocusItem::new(id.clone())
-        .label(label.to_string())
-        .primary(handler.clone())
-        .on_click(handler)
-        .accept_mouse_in_gamepad_mode()
-        .suppress_auto_scroll(suppress_auto_scroll)
-        .navigation_overrides(overrides)
-        .wrap(
-            div()
-                .id(SharedString::from(id))
-                .h(px(38.))
-                .px(px(16.))
-                .rounded(px(12.))
-                .bg(bg)
-                .border(px(if focused { 2. } else { 1. }))
-                .border_color(border)
-                .text_color(fg)
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(8.))
-                .whitespace_nowrap()
-                .cursor_pointer()
-                .when(pointer, |d| d.hover(|s| s.opacity(0.92)))
-                .children(leading_icon.map(|ic| icon(ic, 15., fg)))
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .font_weight(if active {
-                            FontWeight::BOLD
-                        } else {
-                            FontWeight::SEMIBOLD
-                        })
-                        .child(label),
-                ),
-        )
-        .into_any_element()
+    catalogue_tile::choice(&id, face, active, overrides, suppress_auto_scroll, handler)
 }
 
 pub fn render(
@@ -277,24 +220,22 @@ struct QuickFilter {
     filter: FilterType,
     value: String,
     label: String,
-    icon: Option<&'static str>,
 }
 
 fn quick_filters_for(mode: Mode, meta: &Metadata) -> Vec<QuickFilter> {
     match mode {
         Mode::Modern => [
-            ("Action", t("Action", "Action"), Some("fire-bold")),
-            ("Adventure", t("Adventure", "Aventure"), Some("compass")),
-            ("RPG", "RPG", Some("sparkle")),
-            ("Indie", t("Indie", "Indé"), Some("heart")),
-            ("Strategy", t("Strategy", "Stratégie"), Some("squares-four")),
+            ("Action", t("Action", "Action")),
+            ("Adventure", t("Adventure", "Aventure")),
+            ("RPG", "RPG"),
+            ("Indie", t("Indie", "Indé")),
+            ("Strategy", t("Strategy", "Stratégie")),
         ]
         .into_iter()
-        .map(|(value, label, ic)| QuickFilter {
+        .map(|(value, label)| QuickFilter {
             filter: FilterType::Genres,
             value: value.to_string(),
             label: label.to_string(),
-            icon: ic.filter(|name| *name != "compass"),
         })
         .collect(),
         Mode::Classics => {
@@ -319,7 +260,6 @@ fn quick_filters_for(mode: Mode, meta: &Metadata) -> Vec<QuickFilter> {
                         filter: FilterType::Platforms,
                         value: key.clone(),
                         label: (*short_label).to_string(),
-                        icon: Some("game-controller"),
                     });
                 }
             }
@@ -331,7 +271,6 @@ fn quick_filters_for(mode: Mode, meta: &Metadata) -> Vec<QuickFilter> {
 fn render_controls(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
     let values = props.values;
     let filters = active_filters(values, props.meta);
-    let current_sort = values.sort_option();
     let quick_list = quick_filters_for(values.mode, props.meta);
 
     let active_count = filters.len() + usize::from(values.sort != 0);
@@ -412,40 +351,9 @@ fn render_controls(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
         t("PC Games", "Jeux PC")
     };
 
-    let scope_desc = if values.mode == Mode::Classics {
-        t(
-            "Classics & retro console games",
-            "Classiques & jeux consoles rétro",
-        )
-    } else {
-        t("PC & Steam games catalog", "Catalogue de jeux PC & Steam")
-    };
-
-    let subtitle = if !values.title.is_empty() {
-        format!(
-            "{} “{}” · {}: {}",
-            t("Search:", "Recherche :"),
-            values.title,
-            t("Sort", "Tri"),
-            localized_sort_label(current_sort.value)
-        )
-    } else if props.count > 0 {
-        format!(
-            "{} {} · {} · {}: {}",
-            props.count,
-            t("games", "jeux"),
-            scope_desc,
-            t("Sort", "Tri"),
-            localized_sort_label(current_sort.value)
-        )
-    } else {
-        format!(
-            "{} · {}: {}",
-            scope_desc,
-            t("Sort", "Tri"),
-            localized_sort_label(current_sort.value)
-        )
-    };
+    // what is searched, which the closed search does not show
+    let searched = (!values.title.is_empty())
+        .then(|| format!("{} « {} »", t("Search:", "Recherche :"), values.title));
 
     let mut pills = Vec::with_capacity(pill_ids.len());
     pills.push(filter_pill(
@@ -497,7 +405,7 @@ fn render_controls(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
         pills.push(filter_pill(
             pill_id,
             q.label.into(),
-            q.icon,
+            None,
             is_selected,
             overrides_for(idx),
             props.suppress_auto_scroll,
@@ -534,36 +442,14 @@ fn render_controls(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
         .w_full()
         .flex()
         .flex_col()
-        .gap(px(16.))
+        .gap(px(8.))
         .child(nav::elements::region_probe(HEADER_CONTROLS_REGION_ID))
-        .child(
+        .child(catalogue_tile::heading(page_title, pills))
+        .children(searched.map(|text| {
             div()
-                .flex()
-                .flex_col()
-                .gap(px(4.))
-                .child(
-                    div()
-                        .text_size(px(30.))
-                        .font_family(crate::marelle::title_font())
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(theme::text())
-                        .child(page_title),
-                )
-                .child(
-                    div()
-                        .text_size(px(14.))
-                        .text_color(theme::text_secondary())
-                        .child(subtitle),
-                ),
-        )
-        .child(
-            div()
-                .w_full()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(px(10.))
-                .children(pills),
-        )
+                .text_size(px(15.))
+                .text_color(theme::text_secondary())
+                .child(text)
+        }))
         .into_any_element()
 }

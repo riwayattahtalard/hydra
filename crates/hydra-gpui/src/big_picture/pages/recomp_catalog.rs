@@ -1,11 +1,9 @@
 //! Dev-OS fork: Big Picture RecompLauncher catalog page (`/recompilations`).
 //!
-//! Styled after RecompLauncher Big Picture (Images 5 & 7): full-width 6–7
-//! column portrait cover grid with rounded 16px artwork, clean white focus
-//! outlines, horizontal pill filter strip (`Tout`, `Configuration facile`,
-//! `Multijoueur`, `Super sur console portable`, `Installés`), and a slide-over
-//! right `"Trier et filtrer"` drawer. Clicking or pressing A / Y on a game
-//! navigates to `/recompilation/:objectId/:slug`.
+//! Marelle's look: the title and the choices on one line, seven covers a
+//! row, their line under them, and the "Sort and filter" panel on the right,
+//! a layer of its own. A opens a port, X installs or plays it, Y opens the
+//! panel.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -13,25 +11,29 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, FontWeight, ImageSource, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, RenderImage, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, img, prelude::*, px,
+    AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderImage,
+    ScrollHandle, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use hydra_bp_data::toast::{FallbackVisual, ToastOptions, ToastType};
 use hydra_bp_nav::layout::RECOMP_CATALOG_REGION_ID;
+use hydra_bp_nav::screen_actions::ScreenActionDefinition;
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use hydra_emulators::recompilation as recomp;
 use hydra_recomp::model::Catalog;
 use hydra_recomp::query::{InstallInfo, Query, QueryResult, ResultItem, SortBy};
 
-use crate::big_picture::components::icon;
 use crate::big_picture::components::input::{Input, InputState};
+use crate::big_picture::components::{
+    catalogue_tile::{self, Face},
+    filter_panel,
+};
 use crate::big_picture::nav::{
     self, Handler, ItemActions,
-    elements::{FocusItem, Group},
+    elements::{FocusItem, Group, Layer},
 };
 use crate::big_picture::theme;
-use crate::theme::{rgba8, white};
+use crate::marelle;
+use crate::pages::recomp_words as words;
 
 const PAGE_SIZE: usize = 70;
 const SCROLL_ID: &str = "recomp-catalog-scroll";
@@ -46,10 +48,11 @@ const DRAWER_SORT_ID: &str = "recomp-drawer-sort";
 const DRAWER_ORIGIN_ID: &str = "recomp-drawer-origin";
 const DRAWER_GENRE_ID: &str = "recomp-drawer-genre";
 const DRAWER_HANDHELD_ID: &str = "recomp-drawer-handheld";
-const DRAWER_INSTALLED_ID: &str = "recomp-drawer-installed";
 const DRAWER_UPDATES_ID: &str = "recomp-drawer-updates";
-const DRAWER_RESET_ID: &str = "recomp-drawer-reset";
 const DRAWER_CLOSE_ID: &str = "recomp-drawer-close";
+const DRAWER_REGION_ID: &str = "recomp-filter-drawer-region";
+const PANEL_SCROLL_ID: &str = "recomp-filter-drawer-scroll";
+const PICKER_FIRST_ID: &str = "recomp-choice-first";
 const SEARCH_INPUT_ID: &str = "recomp-search-input";
 
 fn fr() -> bool {
@@ -68,13 +71,34 @@ enum Load {
     Error(String),
 }
 
+/// A choice the panel shows as a list.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Picker {
+    Sort,
+    Origin,
+    Genre,
+}
+
+impl Picker {
+    /// The row that opens it, which takes the focus back.
+    fn row_id(self) -> &'static str {
+        match self {
+            Picker::Sort => DRAWER_SORT_ID,
+            Picker::Origin => DRAWER_ORIGIN_ID,
+            Picker::Genre => DRAWER_GENRE_ID,
+        }
+    }
+}
+
 struct State {
     load: Load,
     installed: HashMap<String, InstallInfo>,
     query: Query,
-    easy_only: bool,
     search_open: bool,
     drawer_open: bool,
+    /// The list open in the panel.
+    picker: Option<Picker>,
+    panel_scroll: ScrollHandle,
     search_input: Option<Rc<InputState>>,
     images: HashMap<String, Option<Arc<RenderImage>>>,
     scroll: ScrollHandle,
@@ -91,9 +115,10 @@ impl Default for State {
                 limit: Some(PAGE_SIZE),
                 ..Query::default()
             },
-            easy_only: false,
             search_open: false,
             drawer_open: false,
+            picker: None,
+            panel_scroll: ScrollHandle::new(),
             search_input: None,
             images: HashMap::new(),
             scroll: ScrollHandle::new(),
@@ -276,13 +301,6 @@ fn quick_install_or_play(row: &ResultItem, cx: &mut App) {
     });
 }
 
-fn is_easy_setup(item: &hydra_recomp::model::CatalogItem) -> bool {
-    item.needs
-        .as_deref()
-        .is_none_or(|n| n.trim().is_empty() || n.to_lowercase().contains("nothing"))
-        || item.tags.iter().any(|tag| tag.eq_ignore_ascii_case("easy"))
-}
-
 fn sort_label(sort: SortBy) -> &'static str {
     match sort {
         SortBy::Popular => t("Popular", "Populaires"),
@@ -293,182 +311,300 @@ fn sort_label(sort: SortBy) -> &'static str {
     }
 }
 
-fn cycle_sort(sort: SortBy) -> SortBy {
-    match sort {
-        SortBy::Popular => SortBy::Stars,
-        SortBy::Stars => SortBy::Recent,
-        SortBy::Recent => SortBy::Added,
-        SortBy::Added => SortBy::Name,
-        SortBy::Name => SortBy::Popular,
-    }
-}
-
 fn open_details(object_id: &str, slug: &str, cx: &mut App) {
     crate::big_picture::navigate(&format!("/recompilation/{object_id}/{slug}"), cx);
 }
 
-fn filter_pill(
-    id: &'static str,
-    label: SharedString,
-    leading_icon: Option<&'static str>,
+fn pill(
+    id: &str,
+    face: Face,
     active: bool,
     overrides: FocusOverrides,
     handler: Handler,
 ) -> AnyElement {
-    let focused = nav::is_focus_visible(id);
-    let pointer = nav::pointer_events();
-
-    let bg = if active {
-        theme::primary()
-    } else if focused {
-        theme::glass_strong()
-    } else {
-        theme::glass()
-    };
-    let fg = if active {
-        theme::background()
-    } else {
-        theme::text()
-    };
-    let border = if focused {
-        theme::ring()
-    } else if active {
-        theme::primary()
-    } else {
-        white(0.10)
-    };
-
-    FocusItem::new(id)
-        .label(label.to_string())
-        .on_click(handler)
-        .accept_mouse_in_gamepad_mode()
-        .navigation_overrides(overrides)
-        .wrap(
-            div()
-                .id(id)
-                .h(px(38.))
-                .px(px(16.))
-                .rounded(px(12.))
-                .bg(bg)
-                .border(px(if focused { 2. } else { 1. }))
-                .border_color(border)
-                .text_color(fg)
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(8.))
-                .whitespace_nowrap()
-                .when(pointer, |d| d.cursor_pointer().hover(|s| s.opacity(0.92)))
-                .children(leading_icon.map(|ic| icon(ic, 15., fg)))
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .font_weight(if active {
-                            FontWeight::BOLD
-                        } else {
-                            FontWeight::SEMIBOLD
-                        })
-                        .child(label),
-                ),
-        )
-        .into_any_element()
+    catalogue_tile::choice(id, face, active, overrides, false, handler)
 }
 
-fn drawer_row(
-    id: &'static str,
-    icon_name: &'static str,
-    title: &'static str,
-    value: SharedString,
-    active_accent: bool,
-    handler: Handler,
-) -> AnyElement {
-    let focused = nav::is_focus_visible(id);
-    let pointer = nav::pointer_events();
+/// Something is chosen that only the panel shows.
+fn in_panel(query: &Query) -> bool {
+    query.origin.is_some() || query.genre.is_some() || query.updates_only || query.new_only
+}
 
-    FocusItem::new(id)
-        .label(title)
-        .on_click(handler)
-        .accept_mouse_in_gamepad_mode()
-        .wrap(
-            div()
-                .id(id)
-                .w_full()
-                .px(px(16.))
-                .py(px(13.))
-                .rounded(px(14.))
-                .bg(if focused {
-                    theme::glass_strong()
-                } else {
-                    theme::glass()
-                })
-                .border(px(if focused { 2. } else { 1. }))
-                .border_color(if focused {
-                    theme::ring()
-                } else if active_accent {
-                    theme::with_alpha(theme::accent_teal(), 0.45)
-                } else {
-                    white(0.08)
-                })
-                .flex()
-                .items_center()
-                .gap(px(14.))
-                .when(pointer, |d| {
-                    d.cursor_pointer().hover(|s| s.bg(theme::glass_strong()))
-                })
-                .child(icon(
-                    icon_name,
-                    18.,
-                    if active_accent {
-                        theme::accent_teal()
-                    } else {
-                        theme::text_secondary()
-                    },
-                ))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .child(
-                            div()
-                                .text_size(px(14.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(theme::text())
-                                .child(title),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(12.))
-                                .text_color(if active_accent {
-                                    theme::accent_teal()
-                                } else {
-                                    theme::text_secondary()
-                                })
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .child(value),
-                        ),
+fn edit_query(edit: impl FnOnce(&mut Query), cx: &mut App) {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        edit(&mut s.query);
+        s.query.limit = Some(PAGE_SIZE);
+        s.scroll.set_offset(gpui::point(px(0.), px(0.)));
+    });
+    notify_bp(cx);
+}
+
+/// Every filter off, the search too; the order stays.
+fn clear_filters(cx: &mut App) {
+    let input = STATE.with(|s| s.borrow().search_input.clone());
+    if let Some(input) = input {
+        input.set_value("", cx);
+    }
+    edit_query(
+        |query| {
+            *query = Query {
+                os: query.os.clone(),
+                limit: Some(PAGE_SIZE),
+                sort_by: query.sort_by,
+                ..Query::default()
+            };
+        },
+        cx,
+    );
+}
+
+fn open_drawer(cx: &mut App) {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.drawer_open = true;
+        s.picker = None;
+        s.panel_scroll.set_offset(gpui::point(px(0.), px(0.)));
+    });
+    notify_bp(cx);
+}
+
+/// Closes the panel; its layer gives the focus back.
+fn close_drawer(cx: &mut App) {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.drawer_open = false;
+        s.picker = None;
+    });
+    notify_bp(cx);
+}
+
+/// Opens a list of the panel, or goes back to the rows with `None`.
+fn show_picker(next: Option<Picker>, cx: &mut App) {
+    let before = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.panel_scroll.set_offset(gpui::point(px(0.), px(0.)));
+        std::mem::replace(&mut s.picker, next)
+    });
+    let target = match next {
+        Some(_) => PICKER_FIRST_ID,
+        None => before.map_or(DRAWER_SORT_ID, Picker::row_id),
+    };
+    filter_panel::focus_when_drawn(target);
+    notify_bp(cx);
+}
+
+/// One line of a list of the panel.
+fn choice(
+    index: usize,
+    label: String,
+    on: bool,
+    pick: impl Fn(&mut Query) + 'static,
+) -> AnyElement {
+    let id = if index == 0 {
+        PICKER_FIRST_ID.to_string()
+    } else {
+        format!("recomp-choice-{index}")
+    };
+    filter_panel::row(
+        &id,
+        if on { "check-circle-fill" } else { "circle" },
+        label,
+        "",
+        on,
+        false,
+        FocusOverrides::new(),
+        Handler::new(move |_, cx| {
+            edit_query(&pick, cx);
+            show_picker(None, cx);
+        }),
+    )
+}
+
+/// The panel's rows, or the list open in it.
+fn panel_rows(
+    query: &Query,
+    picker: Option<Picker>,
+    result: Option<&QueryResult>,
+) -> Vec<AnyElement> {
+    let origins = result.map(|r| r.origins.as_slice()).unwrap_or_default();
+    let genres = result.map(|r| r.genres.as_slice()).unwrap_or_default();
+    let origin_name = |id: &str| {
+        origins
+            .iter()
+            .find(|o| o.id == id)
+            .map_or_else(|| id.to_string(), |o| o.name.clone())
+    };
+    match picker {
+        Some(Picker::Sort) => {
+            let mut rows = vec![filter_panel::title(t("Sort by", "Trier")).into_any_element()];
+            for (i, sort) in [
+                SortBy::Popular,
+                SortBy::Stars,
+                SortBy::Recent,
+                SortBy::Added,
+                SortBy::Name,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                rows.push(choice(
+                    i,
+                    sort_label(sort).into(),
+                    query.sort_by == sort,
+                    move |q| q.sort_by = sort,
+                ));
+            }
+            rows
+        }
+        Some(Picker::Origin) => {
+            let mut rows = vec![
+                filter_panel::title(t("Original console", "Console d'origine")).into_any_element(),
+                choice(0, t("All", "Toutes").into(), query.origin.is_none(), |q| {
+                    q.origin = None
+                }),
+            ];
+            for (i, origin) in origins.iter().enumerate() {
+                let id = origin.id.clone();
+                rows.push(choice(
+                    i + 1,
+                    origin.name.clone(),
+                    query.origin.as_ref() == Some(&id),
+                    move |q| q.origin = Some(id.clone()),
+                ));
+            }
+            rows
+        }
+        Some(Picker::Genre) => {
+            let mut rows = vec![
+                filter_panel::title("Genre").into_any_element(),
+                choice(0, t("All", "Tous").into(), query.genre.is_none(), |q| {
+                    q.genre = None
+                }),
+            ];
+            for (i, genre) in genres.iter().enumerate() {
+                let id = genre.id.clone();
+                rows.push(choice(
+                    i + 1,
+                    words::genre(&id),
+                    query.genre.as_ref() == Some(&id),
+                    move |q| q.genre = Some(id.clone()),
+                ));
+            }
+            rows
+        }
+        None => {
+            let opens = |id, glyph, title: &'static str, value: String, on, picker| {
+                filter_panel::row(
+                    id,
+                    glyph,
+                    title,
+                    value,
+                    on,
+                    true,
+                    FocusOverrides::new(),
+                    Handler::new(move |_, cx| show_picker(Some(picker), cx)),
+                )
+            };
+            let switch = |id, glyph, title: &'static str, on, flip: fn(&mut Query)| {
+                filter_panel::toggle(
+                    id,
+                    glyph,
+                    title,
+                    on,
+                    Handler::new(move |_, cx| edit_query(flip, cx)),
+                )
+            };
+            let count = result.map_or(0, |r| r.total);
+            let see = match count {
+                0 => t("No port matches", "Aucune recomp ne correspond").to_string(),
+                1 => t("See 1 recomp", "Voir 1 recomp").to_string(),
+                n => format!("{} {n} recomps", t("See", "Voir")),
+            };
+            vec![
+                filter_panel::title(t("Sort and filter", "Trier et filtrer")).into_any_element(),
+                opens(
+                    DRAWER_SORT_ID,
+                    "sort-ascending",
+                    t("Sort by", "Trier"),
+                    sort_label(query.sort_by).into(),
+                    query.sort_by != SortBy::Popular,
+                    Picker::Sort,
                 ),
-        )
-        .into_any_element()
+                opens(
+                    DRAWER_ORIGIN_ID,
+                    "game-controller",
+                    t("Original console", "Console d'origine"),
+                    query
+                        .origin
+                        .as_deref()
+                        .map_or_else(|| t("All", "Toutes").into(), origin_name),
+                    query.origin.is_some(),
+                    Picker::Origin,
+                ),
+                opens(
+                    DRAWER_GENRE_ID,
+                    "squares-four",
+                    "Genre",
+                    query
+                        .genre
+                        .as_deref()
+                        .map_or_else(|| t("All", "Tous").into(), words::genre),
+                    query.genre.is_some(),
+                    Picker::Genre,
+                ),
+                switch(
+                    "recomp-drawer-easy",
+                    "check-circle",
+                    t("Easy setup", "Configuration facile"),
+                    query.easy_only,
+                    |q| q.easy_only = !q.easy_only,
+                ),
+                switch(
+                    DRAWER_HANDHELD_ID,
+                    "monitor",
+                    t("Great on a handheld", "Pour console portable"),
+                    query.handheld_only,
+                    |q| q.handheld_only = !q.handheld_only,
+                ),
+                switch(
+                    "recomp-drawer-new",
+                    "sparkle",
+                    t("New ones", "Nouveautés"),
+                    query.new_only,
+                    |q| q.new_only = !q.new_only,
+                ),
+                switch(
+                    DRAWER_UPDATES_ID,
+                    "arrows-clockwise",
+                    t("Updates available", "Mises à jour disponibles"),
+                    query.updates_only,
+                    |q| q.updates_only = !q.updates_only,
+                ),
+                div()
+                    .pt(px(8.))
+                    .child(filter_panel::button(
+                        DRAWER_CLOSE_ID,
+                        see,
+                        None,
+                        filter_panel::Tone::Main,
+                        true,
+                        FocusOverrides::new(),
+                        Handler::new(|_, cx| close_drawer(cx)),
+                    ))
+                    .into_any_element(),
+            ]
+        }
+    }
 }
 
 fn cover_card(
     row: &ResultItem,
-    card_w: f32,
-    cover_h: f32,
+    size: (f32, f32),
     device_w: u32,
     overrides: FocusOverrides,
-    cx: &mut App,
 ) -> AnyElement {
     let focus_id = format!("recomp-card:{}", row.item.slug);
-    let focused = nav::is_focus_visible(&focus_id);
-    let pointer = nav::pointer_events();
-    let easy = is_easy_setup(&row.item);
-    let pack_count = row.item.games.len();
     let cover_src = row
         .item
         .cover_url
@@ -483,21 +619,12 @@ fn cover_card(
         open_details(&obj, &slug, cx);
     });
 
-    let row_y = row.clone();
-    let y_obj = row_y.item.object_id.clone();
-    let y_slug = row_y.item.slug.clone();
-
     let row_x = row.clone();
 
     let mut card_actions = ItemActions::default();
-    card_actions.press.y = Some(Handler::new(move |_, cx| {
-        open_details(&y_obj, &y_slug, cx);
-    }));
     card_actions.press.x = Some(Handler::new(move |_, cx| {
         quick_install_or_play(&row_x, cx);
     }));
-
-    let _ = cx;
 
     FocusItem::new(focus_id.clone())
         .label(row.item.name.clone())
@@ -505,145 +632,63 @@ fn cover_card(
         .accept_mouse_in_gamepad_mode()
         .navigation_overrides(overrides)
         .actions(card_actions)
-        .wrap(
-            div()
-                .id(SharedString::from(focus_id))
-                .w(px(card_w))
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .when(pointer, |d| d.cursor_pointer())
-                // Portrait rounded cover box
-                .child(
-                    div()
-                        .relative()
-                        .w(px(card_w))
-                        .h(px(cover_h))
-                        .rounded(px(16.))
-                        .overflow_hidden()
-                        .bg(theme::glass())
-                        .border(px(if focused { 3. } else { 1. }))
-                        .border_color(if focused { theme::ring() } else { white(0.08) })
-                        .children(cover_img.map(|img_src| {
-                            img(ImageSource::Render(img_src))
-                                .absolute()
-                                .inset_0()
-                                .size_full()
-                                .object_fit(ObjectFit::Cover)
-                        }))
-                        // Subtle bottom gradient inside cover for readability of overlay badges
-                        .child(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .right_0()
-                                .bottom_0()
-                                .h(px(48.))
-                                .bg(gpui::linear_gradient(
-                                    180.,
-                                    gpui::linear_color_stop(rgba8(11, 17, 25, 0.0), 0.),
-                                    gpui::linear_color_stop(rgba8(11, 17, 25, 0.85), 1.),
-                                )),
-                        )
-                        // Bottom badges row inside cover (matching Image 7!)
-                        .child(
-                            div()
-                                .absolute()
-                                .left(px(8.))
-                                .right(px(8.))
-                                .bottom(px(8.))
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .gap(px(6.))
-                                .child(if easy {
-                                    div()
-                                        .px(px(8.))
-                                        .py(px(3.))
-                                        .rounded(px(8.))
-                                        .bg(rgba8(11, 17, 25, 0.82))
-                                        .border_1()
-                                        .border_color(white(0.14))
-                                        .text_size(px(10.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(theme::text())
-                                        .overflow_hidden()
-                                        .text_ellipsis()
-                                        .whitespace_nowrap()
-                                        .child(t("Easy setup", "Configuration facile"))
-                                        .into_any_element()
-                                } else {
-                                    div()
-                                        .size(px(20.))
-                                        .rounded_full()
-                                        .bg(rgba8(11, 17, 25, 0.78))
-                                        .border_1()
-                                        .border_color(theme::with_alpha(theme::accent_teal(), 0.5))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .text_size(px(10.))
-                                        .text_color(theme::accent_teal())
-                                        .child("◎")
-                                        .into_any_element()
-                                })
-                                .children((pack_count > 1).then(|| {
-                                    div()
-                                        .px(px(7.))
-                                        .py(px(3.))
-                                        .rounded(px(6.))
-                                        .bg(rgba8(11, 17, 25, 0.85))
-                                        .border_1()
-                                        .border_color(white(0.14))
-                                        .text_size(px(10.))
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(theme::text())
-                                        .child(format!("◈ {pack_count}"))
-                                })),
-                        ),
-                )
-                // Title + teal check mark / update indicator below cover
-                .child(
-                    div()
-                        .w_full()
-                        .px(px(2.))
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_size(px(13.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(if focused {
-                                    theme::ring()
-                                } else {
-                                    theme::text()
-                                })
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .child(row.item.name.clone()),
-                        )
-                        .when(row.installed, |d| {
-                            d.child(
-                                div()
-                                    .size(px(15.))
-                                    .rounded_full()
-                                    .bg(theme::accent_teal())
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(icon("check", 10., theme::background())),
-                            )
-                        }),
-                ),
-        )
+        .wrap(catalogue_tile::cover(
+            &focus_id,
+            size,
+            cover_img,
+            words::badge(&row.item, row.installed, row.update_available)
+                .map(|(label, color)| (label, color, words::badge_ink(color))),
+            row.item.name.clone(),
+            words::under_cover(&row.item),
+        ))
         .into_any_element()
 }
 
 pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
+    let (page, panel) = Group::vertical(RECOMP_CATALOG_REGION_ID)
+        .scope(|| nav::elements::in_scroll(SCROLL_ID, || render_page(window, cx)));
+    // the panel is a layer of its own, outside the page's region
+    div()
+        .relative()
+        .size_full()
+        .child(page)
+        .children(panel.map(|panel| render_panel(panel, window)))
+        .into_any_element()
+}
+
+/// What the open panel shows.
+struct Panel {
+    query: Query,
+    picker: Option<Picker>,
+    result: Option<QueryResult>,
+}
+
+fn render_panel(panel: Panel, window: &mut Window) -> AnyElement {
+    let scroll = STATE.with(|s| s.borrow().panel_scroll.clone());
+    Layer::new("recomp-filter-drawer-layer")
+        .root_region(DRAWER_REGION_ID)
+        .initial_focus(DRAWER_SORT_ID)
+        .scope(|| {
+            nav::elements::without_region(|| {
+                Group::vertical(DRAWER_REGION_ID).scope(|| {
+                    nav::elements::in_scroll(PANEL_SCROLL_ID, || {
+                        filter_panel::panel(
+                            "recomp-filter-drawer-veil",
+                            DRAWER_REGION_ID,
+                            PANEL_SCROLL_ID,
+                            &scroll,
+                            Handler::new(|_, cx| close_drawer(cx)),
+                            panel_rows(&panel.query, panel.picker, panel.result.as_ref()),
+                            window,
+                        )
+                    })
+                })
+            })
+        })
+}
+
+/// The page, and what its panel shows when it is open.
+fn render_page(window: &mut Window, cx: &mut App) -> (AnyElement, Option<Panel>) {
     ensure_loaded();
 
     // Ensure search InputState exists and is subscribed once
@@ -684,7 +729,7 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
             catalog,
             s.installed.clone(),
             s.query.clone(),
-            s.easy_only,
+            s.picker,
             s.search_open,
             s.drawer_open,
             s.scroll.clone(),
@@ -695,7 +740,7 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
         catalog_res,
         installed,
         query,
-        easy_only,
+        picker,
         search_open,
         drawer_open,
         scroll,
@@ -712,22 +757,10 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
 
     let viewport = window.viewport_size();
     let vw = f32::from(viewport.width).max(1.);
-    let side_pad = 40.;
+    let side_pad = theme::spacing(16.);
     let grid_w = (vw - 2. * side_pad).max(1.);
-    let cols: usize = if vw >= 1440. {
-        7
-    } else if vw >= 1160. {
-        6
-    } else if vw >= 920. {
-        5
-    } else if vw >= 680. {
-        4
-    } else {
-        3
-    };
-    let gap = 16.;
-    let card_w = ((grid_w - (cols.saturating_sub(1) as f32) * gap) / cols as f32).floor();
-    let cover_h = (card_w * 1.42).round();
+    let cols = catalogue_tile::columns(vw);
+    let (card_w, cover_h) = catalogue_tile::cover_size(grid_w, cols, window.scale_factor());
     let device_w = ((card_w * window.scale_factor()).round() as u32).max(200);
 
     let (result_opt, load_error): (Option<QueryResult>, Option<String>) = match catalog_res {
@@ -735,29 +768,37 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
         Some(Err(e)) => (None, Some(e)),
         Some(Ok(catalog)) => {
             let now = chrono::Utc::now();
-            let mut qr = hydra_recomp::query::run(&catalog, &installed, &query, now);
-            if easy_only {
-                qr.items.retain(|r| is_easy_setup(&r.item));
-                qr.total = qr.items.len();
-            }
+            let qr = hydra_recomp::query::run(&catalog, &installed, &query, now);
             (Some(qr), None)
         }
     };
 
-    let total_count = result_opt.as_ref().map(|r| r.all_count).unwrap_or(0);
     let visible_items = result_opt
         .as_ref()
         .map(|r| r.items.clone())
         .unwrap_or_default();
-    let origins = result_opt
-        .as_ref()
-        .map(|r| r.origins.clone())
-        .unwrap_or_default();
-    let genres = result_opt
-        .as_ref()
-        .map(|r| r.genres.clone())
-        .unwrap_or_default();
-
+    let total = result_opt.as_ref().map_or(0, |r| r.total);
+    let capped =
+        visible_items.len() < total && visible_items.len() >= hydra_recomp::query::MAX_LIMIT;
+    // the next ones come before the end is reached
+    if visible_items.len() < total && !capped {
+        let last_rows = visible_items.len().saturating_sub(cols * 3);
+        let near = nav::current_focus_id().is_some_and(|id| {
+            visible_items[last_rows..]
+                .iter()
+                .any(|r| id.strip_prefix("recomp-card:") == Some(r.item.slug.as_str()))
+        });
+        let left = f32::from(scroll.max_offset().y) + f32::from(scroll.offset().y);
+        let scrolled = f32::from(scroll.offset().y) < 0. && left < cover_h * 2.;
+        if near || scrolled {
+            STATE.with(|s| {
+                let query = &mut s.borrow_mut().query;
+                let next = visible_items.len() + PAGE_SIZE;
+                query.limit = Some(next.min(hydra_recomp::query::MAX_LIMIT));
+            });
+            window.request_animation_frame();
+        }
+    }
     let header_up = FocusOverrideTarget::Region {
         region_id: crate::big_picture::nav::layout::BIG_PICTURE_HEADER_REGION_ID.into(),
         entry_direction: Some(FocusDirection::Down),
@@ -778,24 +819,20 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
             prefer_remembered_focus: None,
         });
 
-    let all_active = !easy_only
+    let all_active = !query.easy_only
         && !query.multiplayer_only
         && !query.handheld_only
         && !query.installed_only
-        && !query.updates_only
-        && query.origin.is_none()
-        && query.genre.is_none();
+        && !in_panel(&query);
 
     let pills_row = div()
-        .w_full()
         .flex()
         .flex_wrap()
         .items_center()
         .gap(px(10.))
-        .child(filter_pill(
+        .child(pill(
             SEARCH_PILL_ID,
-            t("Search", "Rechercher").into(),
-            Some("magnifying-glass"),
+            Face::Icon("magnifying-glass", t("Search", "Rechercher").into()),
             search_open || !query.search.is_empty(),
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up.clone())
@@ -812,11 +849,10 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                 notify_bp(cx);
             }),
         ))
-        .child(filter_pill(
+        .child(pill(
             FILTER_PILL_ID,
-            t("Sort & filter", "Trier et filtrer").into(),
-            Some("funnel"),
-            drawer_open || query.origin.is_some() || query.genre.is_some(),
+            Face::Icon("funnel", t("Sort & filter", "Trier et filtrer").into()),
+            drawer_open || in_panel(&query),
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up.clone())
                 .with(
@@ -828,22 +864,11 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                     FocusOverrideTarget::item(ALL_PILL_ID),
                 )
                 .with(FocusDirection::Down, pill_down.clone()),
-            Handler::new(|window, cx| {
-                let opened = STATE.with(|s| {
-                    let mut s = s.borrow_mut();
-                    s.drawer_open = !s.drawer_open;
-                    s.drawer_open
-                });
-                if opened {
-                    nav::set_focus(DRAWER_SORT_ID, window);
-                }
-                notify_bp(cx);
-            }),
+            Handler::new(|_, cx| open_drawer(cx)),
         ))
-        .child(filter_pill(
+        .child(pill(
             ALL_PILL_ID,
-            t("All", "Tout").into(),
-            None,
+            Face::Words(t("All", "Tout").into()),
             all_active,
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up.clone())
@@ -856,25 +881,12 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                     FocusOverrideTarget::item(EASY_PILL_ID),
                 )
                 .with(FocusDirection::Down, pill_down.clone()),
-            Handler::new(|_, cx| {
-                STATE.with(|s| {
-                    let mut s = s.borrow_mut();
-                    s.easy_only = false;
-                    s.query.origin = None;
-                    s.query.genre = None;
-                    s.query.multiplayer_only = false;
-                    s.query.handheld_only = false;
-                    s.query.installed_only = false;
-                    s.query.updates_only = false;
-                });
-                notify_bp(cx);
-            }),
+            Handler::new(|_, cx| clear_filters(cx)),
         ))
-        .child(filter_pill(
+        .child(pill(
             EASY_PILL_ID,
-            t("Easy setup", "Configuration facile").into(),
-            Some("sparkle"),
-            easy_only,
+            Face::Words(t("Easy setup", "Configuration facile").into()),
+            query.easy_only,
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up.clone())
                 .with(FocusDirection::Left, FocusOverrideTarget::item(ALL_PILL_ID))
@@ -883,15 +895,14 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
             Handler::new(|_, cx| {
                 STATE.with(|s| {
                     let mut s = s.borrow_mut();
-                    s.easy_only = !s.easy_only;
+                    s.query.easy_only = !s.query.easy_only;
                 });
                 notify_bp(cx);
             }),
         ))
-        .child(filter_pill(
+        .child(pill(
             MP_PILL_ID,
-            t("Multiplayer", "Multijoueur").into(),
-            Some("users-bold"),
+            Face::Words(t("Multiplayer", "Multijoueur").into()),
             query.multiplayer_only,
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up.clone())
@@ -912,10 +923,9 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                 notify_bp(cx);
             }),
         ))
-        .child(filter_pill(
+        .child(pill(
             HANDHELD_PILL_ID,
-            t("Great on Handheld", "Super sur console portable").into(),
-            Some("game-controller"),
+            Face::Words(t("Handheld", "Console portable").into()),
             query.handheld_only,
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up.clone())
@@ -933,10 +943,9 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                 notify_bp(cx);
             }),
         ))
-        .child(filter_pill(
+        .child(pill(
             INSTALLED_PILL_ID,
-            format!("{} ({})", t("Installed", "Installés"), installed.len()).into(),
-            Some("check-circle"),
+            Face::Words(t("Installed", "Installés").into()),
             query.installed_only,
             FocusOverrides::new()
                 .with(FocusDirection::Up, header_up)
@@ -990,10 +999,9 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                         t("Catalog unavailable", "Catalogue indisponible")
                     )),
             )
-            .child(filter_pill(
+            .child(pill(
                 "recomp-retry-btn",
-                t("Retry", "Réessayer").into(),
-                Some("arrows-clockwise"),
+                Face::Words(t("Retry", "Réessayer").into()),
                 true,
                 FocusOverrides::new(),
                 Handler::new(|_, _| retry_load()),
@@ -1031,26 +1039,12 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                         "Aucune recompilation correspondante",
                     )),
             )
-            .child(filter_pill(
+            .child(pill(
                 "recomp-empty-reset",
-                t("Reset filters", "Réinitialiser les filtres").into(),
-                None,
+                Face::Words(t("Reset filters", "Réinitialiser les filtres").into()),
                 true,
                 FocusOverrides::new(),
-                Handler::new(|_, cx| {
-                    STATE.with(|s| {
-                        let mut s = s.borrow_mut();
-                        s.easy_only = false;
-                        s.query.search.clear();
-                        s.query.origin = None;
-                        s.query.genre = None;
-                        s.query.multiplayer_only = false;
-                        s.query.handheld_only = false;
-                        s.query.installed_only = false;
-                        s.query.updates_only = false;
-                    });
-                    notify_bp(cx);
-                }),
+                Handler::new(|_, cx| clear_filters(cx)),
             ))
             .into_any_element()
     } else {
@@ -1089,281 +1083,81 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                     FocusOverrideTarget::item(&format!("recomp-card:{right_slug}")),
                 );
             }
-            cards.push(cover_card(row, card_w, cover_h, device_w, overrides, cx));
+            cards.push(cover_card(row, (card_w, cover_h), device_w, overrides));
         }
 
         div()
             .w_full()
             .flex()
             .flex_wrap()
-            .gap(px(gap))
+            .gap_x(px(catalogue_tile::GAP))
+            .gap_y(px(22.))
             .children(cards)
             .into_any_element()
     };
 
-    // Slide-over right "Trier et filtrer" drawer (matching Image 5)
-    let drawer = drawer_open.then(|| {
-        let current_origin = query
-            .origin
-            .clone()
-            .unwrap_or_else(|| t("All", "Tous").into());
-        let current_genre = query
-            .genre
-            .clone()
-            .unwrap_or_else(|| t("All", "Tous").into());
+    let mut actions = nav::ScreenActionSet::default();
+    if drawer_open {
+        actions.press.b = Some(ScreenActionDefinition::Handler(Handler::new(
+            move |_, cx| match picker {
+                Some(_) => show_picker(None, cx),
+                None => close_drawer(cx),
+            },
+        )));
+        actions.press.x = Some(ScreenActionDefinition::Handler(Handler::new(|_, cx| {
+            clear_filters(cx)
+        })));
+    } else {
+        actions.press.y = Some(ScreenActionDefinition::Handler(Handler::new(|_, cx| {
+            open_drawer(cx)
+        })));
+    }
+    nav::screen_actions("recomp-catalog-actions", actions);
 
-        let origins_list = origins.clone();
-        let genres_list = genres.clone();
-
-        div()
-            .id("recomp-filter-drawer-backdrop")
-            .absolute()
-            .inset_0()
-            .bg(rgba8(5, 9, 14, 0.56))
-            .flex()
-            .justify_end()
-            .on_click(|_, _, cx| {
-                STATE.with(|s| s.borrow_mut().drawer_open = false);
-                notify_bp(cx);
-            })
-            .child(
-                div()
-                    .id("recomp-filter-drawer")
-                    .w(px(380.))
-                    .h_full()
-                    .bg(rgba8(11, 17, 25, 0.96))
-                    .border_l_1()
-                    .border_color(white(0.10))
-                    .px(px(22.))
-                    .py(px(28.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(10.))
-                    .overflow_y_scroll()
-                    .on_click(|_, _, cx| cx.stop_propagation())
-                    .child(
-                        div()
-                            .pb(px(8.))
-                            .text_size(px(20.))
-                            .font_family(crate::marelle::title_font())
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(theme::text())
-                            .child(t("Sort & filter", "Trier et filtrer")),
-                    )
-                    .child(drawer_row(
-                        DRAWER_SORT_ID,
-                        "sort-ascending",
-                        t("Sort by", "Trier"),
-                        sort_label(query.sort_by).into(),
-                        query.sort_by != SortBy::Popular,
-                        Handler::new(|_, cx| {
-                            STATE.with(|s| {
-                                let mut s = s.borrow_mut();
-                                s.query.sort_by = cycle_sort(s.query.sort_by);
-                            });
-                            notify_bp(cx);
-                        }),
-                    ))
-                    .child(drawer_row(
-                        DRAWER_ORIGIN_ID,
-                        "game-controller",
-                        t("Console", "Console"),
-                        current_origin.into(),
-                        query.origin.is_some(),
-                        Handler::new(move |_, cx| {
-                            STATE.with(|s| {
-                                let mut s = s.borrow_mut();
-                                if origins_list.is_empty() {
-                                    s.query.origin = None;
-                                    return;
-                                }
-                                let next = match s.query.origin.as_deref() {
-                                    None => Some(origins_list[0].id.clone()),
-                                    Some(cur) => origins_list
-                                        .iter()
-                                        .position(|o| o.id == cur)
-                                        .and_then(|idx| origins_list.get(idx + 1))
-                                        .map(|o| o.id.clone()),
-                                };
-                                s.query.origin = next;
-                            });
-                            notify_bp(cx);
-                        }),
-                    ))
-                    .child(drawer_row(
-                        DRAWER_GENRE_ID,
-                        "bookmark-simple",
-                        t("Genre", "Genre"),
-                        current_genre.into(),
-                        query.genre.is_some(),
-                        Handler::new(move |_, cx| {
-                            STATE.with(|s| {
-                                let mut s = s.borrow_mut();
-                                if genres_list.is_empty() {
-                                    s.query.genre = None;
-                                    return;
-                                }
-                                let next = match s.query.genre.as_deref() {
-                                    None => Some(genres_list[0].id.clone()),
-                                    Some(cur) => genres_list
-                                        .iter()
-                                        .position(|g| g.id == cur)
-                                        .and_then(|idx| genres_list.get(idx + 1))
-                                        .map(|g| g.id.clone()),
-                                };
-                                s.query.genre = next;
-                            });
-                            notify_bp(cx);
-                        }),
-                    ))
-                    .child(drawer_row(
-                        DRAWER_HANDHELD_ID,
-                        "check",
-                        t("Great on Handheld", "Tourne super bien"),
-                        if query.handheld_only {
-                            t("Enabled", "Activé").into()
-                        } else {
-                            t("Disabled", "Désactivé").into()
-                        },
-                        query.handheld_only,
-                        Handler::new(|_, cx| {
-                            STATE.with(|s| {
-                                let mut s = s.borrow_mut();
-                                s.query.handheld_only = !s.query.handheld_only;
-                            });
-                            notify_bp(cx);
-                        }),
-                    ))
-                    .child(drawer_row(
-                        DRAWER_INSTALLED_ID,
-                        "check-circle",
-                        t("Installed only", "Installés uniquement"),
-                        if query.installed_only {
-                            t("Enabled", "Activé").into()
-                        } else {
-                            t("Disabled", "Désactivé").into()
-                        },
-                        query.installed_only,
-                        Handler::new(|_, cx| {
-                            STATE.with(|s| {
-                                let mut s = s.borrow_mut();
-                                s.query.installed_only = !s.query.installed_only;
-                            });
-                            notify_bp(cx);
-                        }),
-                    ))
-                    .child(drawer_row(
-                        DRAWER_UPDATES_ID,
-                        "arrows-clockwise",
-                        t("Updates available", "Mises à jour disponibles"),
-                        if query.updates_only {
-                            t("Enabled", "Activé").into()
-                        } else {
-                            t("Disabled", "Désactivé").into()
-                        },
-                        query.updates_only,
-                        Handler::new(|_, cx| {
-                            STATE.with(|s| {
-                                let mut s = s.borrow_mut();
-                                s.query.updates_only = !s.query.updates_only;
-                            });
-                            notify_bp(cx);
-                        }),
-                    ))
-                    .child(drawer_row(
-                        DRAWER_RESET_ID,
-                        "trash",
-                        t("Clear all filters", "Tout effacer"),
-                        t("Reset to default", "Réinitialiser").into(),
-                        false,
-                        Handler::new(|_, cx| {
-                            STATE.with(|s| {
-                                let mut s = s.borrow_mut();
-                                s.easy_only = false;
-                                s.query.search.clear();
-                                s.query.origin = None;
-                                s.query.genre = None;
-                                s.query.multiplayer_only = false;
-                                s.query.handheld_only = false;
-                                s.query.installed_only = false;
-                                s.query.updates_only = false;
-                                s.query.sort_by = SortBy::Popular;
-                            });
-                            notify_bp(cx);
-                        }),
-                    ))
-                    .child(div().pt(px(8.)).child(filter_pill(
-                        DRAWER_CLOSE_ID,
-                        t("Close", "Fermer").into(),
-                        None,
-                        true,
-                        FocusOverrides::new(),
-                        Handler::new(|window, cx| {
-                            STATE.with(|s| s.borrow_mut().drawer_open = false);
-                            nav::set_focus(FILTER_PILL_ID, window);
-                            notify_bp(cx);
-                        }),
-                    ))),
-            )
-    });
-
-    Group::vertical(RECOMP_CATALOG_REGION_ID)
-        .scope(|| {
+    let page = div()
+        .relative()
+        .size_full()
+        .child(nav::elements::region_probe(RECOMP_CATALOG_REGION_ID))
+        .child(nav::elements::scroll_probe(SCROLL_ID, &scroll))
+        .child(
             div()
-                .relative()
+                .id("recomp-catalog-page")
                 .size_full()
+                .overflow_y_scroll()
+                .track_scroll(&scroll)
+                .px(px(side_pad))
+                .pt(px(16.))
+                .pb(px(44.))
+                .flex()
+                .flex_col()
+                .gap(px(18.))
                 .child(
                     div()
-                        .id("recomp-catalog-scroll-area")
-                        .relative()
-                        .size_full()
-                        .child(nav::elements::scroll_probe(SCROLL_ID, &scroll))
-                        .child(
-                            div()
-                                .id("recomp-catalog-page")
-                                .size_full()
-                                .overflow_y_scroll()
-                                .track_scroll(&scroll)
-                                .px(px(side_pad))
-                                .pt(px(16.))
-                                .pb(px(44.))
-                                .flex()
-                                .flex_col()
-                                .gap(px(18.))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .gap(px(4.))
-                                        .child(
-                                            div()
-                                                .text_size(px(30.))
-                                                .font_family(crate::marelle::title_font())
-                                                .font_weight(FontWeight::BOLD)
-                                                .text_color(theme::text())
-                                                .child(t("Recompilations", "Recompilations")),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_size(px(14.))
-                                                .text_color(theme::text_secondary())
-                                                .child(format!(
-                                                    "{total_count} {} · {}",
-                                                    t("recompilations", "recompilations"),
-                                                    t(
-                                                        "Bring your own legally dumped copy of each game.",
-                                                        "Vous apportez votre propre copie de chaque jeu."
-                                                    )
-                                                )),
-                                        ),
-                                )
-                                .child(pills_row)
-                                .children(search_bar)
-                                .child(body),
-                        ),
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(14.))
+                        .child(marelle::title(t("Recompilations", "Recompilations"), 36.))
+                        .child(pills_row),
                 )
-                .children(drawer)
-                .into_any_element()
-        })
-        .into_any_element()
+                .children(search_bar)
+                .child(body)
+                .children(capped.then(|| {
+                    div()
+                        .text_size(px(15.))
+                        .text_color(theme::text_secondary())
+                        .child(t(
+                            "Search or filter to see the others.",
+                            "Cherchez ou filtrez pour voir les autres.",
+                        ))
+                })),
+        )
+        .into_any_element();
+    let panel = drawer_open.then_some(Panel {
+        query,
+        picker,
+        result: result_opt,
+    });
+    (page, panel)
 }

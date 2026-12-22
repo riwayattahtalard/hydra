@@ -55,7 +55,17 @@ fn hints(route: &Route) -> Vec<(&'static str, &'static str)> {
     let back = ("B", t("Back", "Retour"));
     let on_path = crate::big_picture::nav::current_focus_id()
         .is_some_and(|id| crate::big_picture::pages::home::court::is_cell(&id));
+    // a panel or a dialog is open over the page
+    let covered = !crate::big_picture::nav::page_layer_active();
     match route {
+        Route::RecompCatalog if covered => vec![
+            ("A", t("Choose", "Choisir")),
+            ("X", t("Clear all", "Tout effacer")),
+            ("B", t("Close", "Fermer")),
+        ],
+        Route::Catalogue | Route::EmulationGames | Route::Recompilation { .. } if covered => {
+            vec![("A", t("Choose", "Choisir")), ("B", t("Close", "Fermer"))]
+        }
         Route::Home if on_path => vec![
             ("A", t("Play", "Jouer")),
             ("X", t("Game page", "Page du jeu")),
@@ -70,6 +80,7 @@ fn hints(route: &Route) -> Vec<(&'static str, &'static str)> {
         Route::RecompCatalog => vec![
             ("A", t("Open", "Ouvrir")),
             ("X", t("Install or play", "Installer ou jouer")),
+            ("Y", t("Sort and filter", "Trier et filtrer")),
         ],
         Route::Emulators => vec![("A", t("Open", "Ouvrir"))],
         Route::Downloads => vec![("A", t("Select", "Sélectionner")), options],
@@ -77,6 +88,7 @@ fn hints(route: &Route) -> Vec<(&'static str, &'static str)> {
             ("A", t("Select", "Sélectionner")),
             ("X", t("Options", "Options")),
             back,
+            ("↓", t("About the game", "À propos du jeu")),
         ],
         Route::Settings => vec![("A", t("Edit", "Modifier")), back],
         _ => vec![("A", t("Select", "Sélectionner")), back],
@@ -109,23 +121,27 @@ pub fn render(route: &Route) -> AnyElement {
                 .into_iter()
                 .map(|(button, label)| hint(button, label)),
         )
-        .when(is_top_level, |d| {
-            d.child(div().flex_1()).child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(7.))
-                    .child(bumper_badge::bumper_badge("LB", false))
-                    .child(bumper_badge::bumper_badge("RB", false))
-                    .child(
-                        words(if matches!(route, Route::Settings) {
-                            t("Tabs", "Onglets")
-                        } else {
-                            t("Sections", "Sections")
-                        })
-                        .ml(px(2.)),
-                    ),
-            )
-        })
+        // behind a panel LB and RB do nothing
+        .when(
+            is_top_level && crate::big_picture::nav::page_layer_active(),
+            |d| {
+                d.child(div().flex_1()).child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(7.))
+                        .child(bumper_badge::bumper_badge("LB", false))
+                        .child(bumper_badge::bumper_badge("RB", false))
+                        .child(
+                            words(if matches!(route, Route::Settings) {
+                                t("Tabs", "Onglets")
+                            } else {
+                                t("Sections", "Sections")
+                            })
+                            .ml(px(2.)),
+                        ),
+                )
+            },
+        )
         .into_any_element()
 }

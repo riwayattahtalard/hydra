@@ -16,5 +16,6 @@ pub mod home_recomp;
 pub mod home_resume;
 pub mod recomp_adopt;
 pub mod recomp_catalog;
+pub mod recomp_words;
 pub mod settings;
 pub mod shop;

@@ -1,9 +1,9 @@
 //! Dev-OS fork: Big Picture RecompLauncher game details page (`/recompilation/:objectId/:slug`).
 //!
-//! Styled after the RecompLauncher Big Picture screenshots with a full-bleed
-//! hero backdrop, left actions/features/"À propos du jeu" column, and a properly
-//! constrained right-hand frosted glass metadata card (never clipped at the right
-//! viewport edge).
+//! Marelle's look: the port's picture fills the first screen, its title and
+//! buttons at the bottom left, the catalog's facts at the bottom right; the
+//! pack's games, what the player needs and the rest of the facts are below.
+//! X opens the options, a layer of its own like the dialogs.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::pages::recomp_adopt::add_catalog_item_to_library;
 use gpui::{
     AnyElement, App, FontWeight, ImageSource, InteractiveElement, IntoElement, ObjectFit,
     ParentElement, RenderImage, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
@@ -21,25 +22,33 @@ use hydra_bp_nav::layout::RECOMP_DETAIL_REGION_ID;
 use hydra_bp_nav::screen_actions::ScreenActionDefinition;
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use hydra_emulators::recompilation as recomp;
-use hydra_recomp::filters::has_update;
-use hydra_recomp::model::CatalogItem;
+use hydra_recomp::filters::{RecompStatus, has_update};
+use hydra_recomp::model::{CatalogItem, RecompOs};
 
-use crate::big_picture::components::icon;
+use crate::big_picture::components::{filter_panel, icon};
 use crate::big_picture::nav::{
     self, Handler,
-    elements::{FocusItem, Group},
+    elements::{FocusItem, Group, Layer},
 };
 use crate::big_picture::theme;
-use crate::theme::{hex, rgba8, white};
+use crate::marelle;
+use crate::pages::recomp_words as words;
+use crate::theme::{hex, white};
 
-const BACKDROP_FADE: f32 = 1.;
+const SIDE: f32 = theme::spacing(16.);
 const PRIMARY_BTN_ID: &str = "recomp-detail-primary";
 const LOCATE_BTN_ID: &str = "recomp-detail-locate";
 const FOLDER_BTN_ID: &str = "recomp-detail-folder";
-const LIBRARY_BTN_ID: &str = "recomp-detail-library";
+const PROJECT_BTN_ID: &str = "recomp-detail-project";
 const OPTIONS_BTN_ID: &str = "recomp-detail-options";
 const RETRY_BTN_ID: &str = "recomp-detail-retry";
 const SCROLL_ID: &str = "recomp-detail-scroll";
+const ACTIONS_REGION_ID: &str = "recomp-detail-actions-region";
+const FILES_REGION_ID: &str = "recomp-detail-files-region";
+const DIALOG_REGION_ID: &str = "recomp-detail-dialog-region";
+const DIALOG_SCROLL_ID: &str = "recomp-detail-dialog-scroll";
+const OPTIONS_FIRST_ID: &str = "recomp-detail-opt-project";
+const CANCEL_BTN_ID: &str = "recomp-detail-cancel";
 
 fn fr() -> bool {
     crate::app::i18n().language().starts_with("fr")
@@ -49,121 +58,12 @@ fn t(en: &'static str, fr_text: &'static str) -> &'static str {
     if fr() { fr_text } else { en }
 }
 
-fn format_count(n: u64) -> String {
-    if n >= 1_000_000 {
-        format!("{:.1}M", n as f64 / 1_000_000.0)
-    } else if n >= 1_000 {
-        let k = n as f64 / 1_000.0;
-        if k >= 10.0 {
-            format!("{}K", k.round() as u64)
-        } else {
-            format!("{k:.1}K")
-        }
-    } else {
-        n.to_string()
-    }
-}
-
-fn format_release_date(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return "—".into();
-    }
-    let date_part = trimmed.split('T').next().unwrap_or(trimmed);
-    if let Ok(date) = chrono::NaiveDate::parse_from_str(date_part, "%Y-%m-%d") {
-        let month = match date.month0() {
-            0 => {
-                if fr() {
-                    "janv."
-                } else {
-                    "Jan"
-                }
-            }
-            1 => {
-                if fr() {
-                    "févr."
-                } else {
-                    "Feb"
-                }
-            }
-            2 => {
-                if fr() {
-                    "mars"
-                } else {
-                    "Mar"
-                }
-            }
-            3 => {
-                if fr() {
-                    "avr."
-                } else {
-                    "Apr"
-                }
-            }
-            4 => {
-                if fr() {
-                    "mai"
-                } else {
-                    "May"
-                }
-            }
-            5 => {
-                if fr() {
-                    "juin"
-                } else {
-                    "Jun"
-                }
-            }
-            6 => {
-                if fr() {
-                    "juil."
-                } else {
-                    "Jul"
-                }
-            }
-            7 => {
-                if fr() {
-                    "août"
-                } else {
-                    "Aug"
-                }
-            }
-            8 => {
-                if fr() {
-                    "sept."
-                } else {
-                    "Sep"
-                }
-            }
-            9 => {
-                if fr() {
-                    "oct."
-                } else {
-                    "Oct"
-                }
-            }
-            10 => {
-                if fr() {
-                    "nov."
-                } else {
-                    "Nov"
-                }
-            }
-            _ => {
-                if fr() {
-                    "déc."
-                } else {
-                    "Dec"
-                }
-            }
-        };
-        use chrono::Datelike;
-        if fr() {
-            return format!("{} {} {}", date.day(), month, date.year());
-        }
-        return format!("{} {}, {}", month, date.day(), date.year());
-    }
-    trimmed.to_string()
+/// What is open over the page.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dialog {
+    Options,
+    Uninstall,
+    Delete,
 }
 
 struct State {
@@ -177,9 +77,8 @@ struct State {
     running: bool,
     in_library: bool,
     busy: bool,
-    options_open: bool,
-    delete_confirm_open: bool,
-    packs_expanded: bool,
+    dialog: Option<Dialog>,
+    dialog_scroll: ScrollHandle,
     last_poll: Instant,
     error: Option<String>,
     images: HashMap<String, Option<Arc<RenderImage>>>,
@@ -200,9 +99,8 @@ impl Default for State {
             running: false,
             in_library: false,
             busy: false,
-            options_open: false,
-            delete_confirm_open: false,
-            packs_expanded: false,
+            dialog: None,
+            dialog_scroll: ScrollHandle::new(),
             last_poll: Instant::now(),
             error: None,
             images: HashMap::new(),
@@ -413,40 +311,6 @@ fn ensure_image(url: &str, max_width: u32) -> Option<Arc<RenderImage>> {
     None
 }
 
-fn add_catalog_item_to_library(
-    db: &hydra_db::Db,
-    api: &hydra_core::api::HydraApi,
-    item: &CatalogItem,
-) {
-    let key = hydra_db::keys::game("launchbox", &item.object_id);
-    let _ = hydra_core::library_actions::add_to_library(
-        db,
-        api,
-        "launchbox",
-        &item.object_id,
-        &item.name,
-        item.origin_name.as_deref(),
-    );
-    let _ = hydra_core::library_actions::update_game_record(db, &key, |game| {
-        game.insert("title".into(), serde_json::json!(item.name));
-        game.insert(
-            "platform".into(),
-            serde_json::json!(item.origin_name.as_deref().unwrap_or("Recomp")),
-        );
-        if let Some(url) = &item.icon_url {
-            game.insert("iconUrl".into(), serde_json::json!(url));
-        }
-        if let Some(url) = item.cover_url.as_ref().or(item.hero_url.as_ref()) {
-            game.insert("coverImageUrl".into(), serde_json::json!(url));
-            game.insert("libraryImageUrl".into(), serde_json::json!(url));
-        }
-        if let Some(url) = item.hero_url.as_ref().or(item.cover_url.as_ref()) {
-            game.insert("libraryHeroImageUrl".into(), serde_json::json!(url));
-        }
-        game.insert("recompCatalogSlug".into(), serde_json::json!(item.slug));
-    });
-}
-
 fn action_install(item: CatalogItem, cx: &mut App) {
     let Some(r) = recomp::Ref::parse(&item.object_id, &item.slug) else {
         return;
@@ -527,8 +391,8 @@ fn action_play(item: CatalogItem, pack_game: Option<String>, cx: &mut App) {
                         t("Game is already running.", "Le jeu est déjà lancé.")
                     }
                     "rom_required" | "rom_not_found" => t(
-                        "Game files or ROM required — click Locate installation.",
-                        "ROM ou dossier de jeu requis — cliquez sur Localiser l'installation.",
+                        "Your copy of the game is missing: choose the ROM.",
+                        "Il manque votre copie du jeu : choisissez la ROM.",
                     ),
                     _ => t("Failed to launch game.", "Impossible de lancer le jeu."),
                 };
@@ -608,70 +472,45 @@ fn action_locate(
             return;
         }
 
-        // Otherwise link an existing local port folder cleanly
-        if path.is_dir() {
-            let exe = recomp::find_executable(&path, &item.name, None);
-            let marker = recomp::Marker {
-                slug: item.slug.clone(),
-                object_id: item.object_id.clone(),
-                version: item.version.clone(),
-                asset_name: "local".into(),
-                executable_path: exe.as_ref().map(|p| p.to_string_lossy().into_owned()),
-                installed_at: hydra_core::library_actions::now_iso(),
-                name: Some(item.name.clone()),
-                icon_url: Some(item.icon_url.clone()),
-            };
-            let _ = recomp::write_marker(&path, &marker);
-            let _ = h.db.put_in(
-                hydra_db::keys::RECOMPILATION_INSTALLS,
-                &item.slug,
-                &path_str,
-            );
-            add_catalog_item_to_library(&h.db, &h.api, &item);
-            recomp::add_disc(&h.db, &r, &path, &item.name, item.icon_url.as_deref());
-            crate::ui_thread::invoke(move |cx| {
+        // Otherwise link an existing local port folder
+        let linked = crate::pages::recomp_adopt::link_folder(&h, &item, &path);
+        crate::ui_thread::invoke(move |cx| {
+            if linked {
                 crate::big_picture::library::reload(cx);
                 crate::shell::reload_library(cx);
                 toast_msg(
                     ToastType::Success,
                     item.name,
+                    t("Your game is linked", "Votre jeu est relié"),
+                    cx,
+                );
+            } else {
+                toast_msg(
+                    ToastType::Error,
+                    item.name,
                     t(
-                        "Installation folder linked!",
-                        "Dossier d'installation lié !",
+                        "No game was found in this folder",
+                        "Aucun jeu trouvé dans ce dossier",
                     ),
                     cx,
                 );
-                refresh_live_state();
-            });
-        }
+            }
+            refresh_live_state();
+        });
     });
 }
 
-fn action_toggle_library(item: CatalogItem, in_library: bool, _cx: &mut App) {
+fn action_add_to_library(item: CatalogItem) {
     let h = crate::pages::recompilation::handles();
-    let item_clone = item.clone();
     std::thread::spawn(move || {
-        if in_library {
-            let _ = hydra_core::library_actions::remove_from_library(
-                &h.db,
-                &h.api,
-                "launchbox",
-                &item_clone.object_id,
-            );
-        } else {
-            add_catalog_item_to_library(&h.db, &h.api, &item_clone);
-        }
+        add_catalog_item_to_library(&h.db, &h.api, &item);
         crate::ui_thread::invoke(move |cx| {
             crate::big_picture::library::reload(cx);
             crate::shell::reload_library(cx);
             toast_msg(
                 ToastType::Success,
-                item_clone.name,
-                if in_library {
-                    t("Removed from library", "Retiré de la bibliothèque")
-                } else {
-                    t("Added to library", "Ajouté à la bibliothèque")
-                },
+                item.name,
+                t("Added to library", "Ajouté à la bibliothèque"),
                 cx,
             );
             refresh_live_state();
@@ -685,8 +524,7 @@ fn action_uninstall(item: CatalogItem, cx: &mut App) {
     };
     STATE.with(|s| {
         let mut s = s.borrow_mut();
-        s.options_open = false;
-        s.delete_confirm_open = false;
+        s.dialog = None;
         s.busy = true;
     });
     notify_bp(cx);
@@ -724,8 +562,7 @@ fn action_delete_game(item: CatalogItem, installed: bool, cx: &mut App) {
     };
     STATE.with(|s| {
         let mut s = s.borrow_mut();
-        s.options_open = false;
-        s.delete_confirm_open = false;
+        s.dialog = None;
         s.busy = true;
     });
     notify_bp(cx);
@@ -756,120 +593,68 @@ fn action_delete_game(item: CatalogItem, installed: bool, cx: &mut App) {
     });
 }
 
-fn keycap(label: &'static str, bg: gpui::Rgba, fg: gpui::Rgba) -> gpui::Div {
-    div()
-        .min_w(px(22.))
-        .h(px(22.))
-        .px(px(6.))
-        .rounded_full()
-        .bg(bg)
-        .text_color(fg)
-        .text_size(px(12.))
-        .font_weight(FontWeight::BOLD)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(label)
-}
-
-fn focus_pill_button(
-    id: impl Into<String>,
-    label: impl Into<SharedString>,
-    leading: Option<AnyElement>,
-    bg: gpui::Rgba,
-    fg: gpui::Rgba,
-    border: gpui::Rgba,
-    overrides: FocusOverrides,
-    handler: Handler,
-) -> AnyElement {
-    let focus_id = id.into();
-    let focused = nav::is_focus_visible(&focus_id);
-    let pointer = nav::pointer_events();
-    let label: SharedString = label.into();
-
-    FocusItem::new(focus_id.clone())
-        .label(label.to_string())
-        .on_click(handler.clone())
-        .accept_mouse_in_gamepad_mode()
-        .navigation_overrides(overrides)
-        .wrap(
-            div()
-                .id(SharedString::from(focus_id))
-                .relative()
-                .h(px(48.))
-                .px(px(20.))
-                .rounded(px(14.))
-                .bg(bg)
-                .border(px(if focused { 3. } else { 1. }))
-                .border_color(if focused { theme::ring() } else { border })
-                .text_color(fg)
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .whitespace_nowrap()
-                .when(pointer, |d| d.cursor_pointer().hover(|s| s.opacity(0.92)))
-                .children(leading)
-                .child(
-                    div()
-                        .text_size(px(15.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(label),
-                ),
-        )
-        .into_any_element()
-}
-
-fn meta_row(label: &'static str, value: impl Into<SharedString>, last: bool) -> gpui::Div {
+/// A line of facts: its name on the left, its value on the right.
+fn fact(label: &'static str, value: impl Into<SharedString>) -> gpui::Div {
     div()
         .w_full()
-        .px(px(20.))
-        .py(px(13.))
-        .when(!last, |d| d.border_b_1().border_color(white(0.08)))
+        .py(px(11.))
+        .border_b_1()
+        .border_color(white(0.08))
         .flex()
         .items_center()
         .justify_between()
-        .gap(px(12.))
+        .gap(px(16.))
+        .text_size(px(15.5))
+        .line_height(px(21.))
         .child(
             div()
-                .text_size(px(13.))
+                .flex_none()
                 .text_color(theme::text_secondary())
-                .whitespace_nowrap()
                 .child(label),
         )
         .child(
             div()
                 .min_w_0()
-                .text_size(px(13.))
+                .truncate()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme::text())
-                .overflow_hidden()
-                .text_ellipsis()
-                .whitespace_nowrap()
                 .child(value.into()),
         )
 }
 
-fn about_field(label: &'static str, value: impl Into<SharedString>) -> gpui::Div {
+fn panel() -> gpui::Div {
     div()
+        .p(px(24.))
+        .rounded(px(18.))
+        .bg(hex(marelle::PANEL))
         .flex()
         .flex_col()
-        .gap(px(4.))
-        .min_w_0()
-        .child(
-            div()
-                .text_size(px(12.))
-                .text_color(theme::text_secondary())
-                .child(label),
-        )
-        .child(
-            div()
-                .text_size(px(14.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme::text())
-                .overflow_hidden()
-                .text_ellipsis()
-                .child(value.into()),
-        )
+}
+
+fn set_dialog(dialog: Option<Dialog>, cx: &mut App) {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.dialog = dialog;
+        s.dialog_scroll.set_offset(gpui::point(px(0.), px(0.)));
+    });
+    notify_bp(cx);
+}
+
+fn quiet_button(
+    id: &str,
+    label: impl Into<SharedString>,
+    icon_name: &str,
+    handler: Handler,
+) -> AnyElement {
+    filter_panel::button(
+        id,
+        label,
+        Some(icon_name),
+        filter_panel::Tone::Quiet,
+        false,
+        FocusOverrides::new(),
+        handler,
+    )
 }
 
 pub fn render(object_id: &str, slug: &str, window: &mut Window, _cx: &mut App) -> AnyElement {
@@ -885,9 +670,8 @@ pub fn render(object_id: &str, slug: &str, window: &mut Window, _cx: &mut App) -
             s.object_id = eff_obj.clone();
             s.slug = eff_slug.clone();
             s.item = None;
-            s.options_open = false;
-            s.delete_confirm_open = false;
-            s.packs_expanded = false;
+            s.dialog = None;
+            s.scroll.set_offset(gpui::point(px(0.), px(0.)));
             s.busy = false;
             s.error = None;
             s.needs_entry_focus = true;
@@ -917,9 +701,8 @@ pub fn render(object_id: &str, slug: &str, window: &mut Window, _cx: &mut App) -
             s.running,
             s.in_library,
             s.busy,
-            s.options_open,
-            s.delete_confirm_open,
-            s.packs_expanded,
+            s.dialog,
+            s.dialog_scroll.clone(),
             s.error.clone(),
             s.scroll.clone(),
         )
@@ -932,9 +715,8 @@ pub fn render(object_id: &str, slug: &str, window: &mut Window, _cx: &mut App) -
         running,
         in_library,
         busy,
-        options_open,
-        delete_confirm_open,
-        packs_expanded,
+        dialog,
+        dialog_scroll,
         error,
         scroll,
     ) = snap;
@@ -944,12 +726,12 @@ pub fn render(object_id: &str, slug: &str, window: &mut Window, _cx: &mut App) -
         window.request_animation_frame();
     }
 
-    if needs_entry_focus && item.is_some() && !options_open && !delete_confirm_open {
+    if needs_entry_focus && item.is_some() && dialog.is_none() {
         STATE.with(|s| s.borrow_mut().needs_entry_focus = false);
         let focused_here =
             nav::current_focus_id().is_some_and(|id| id.starts_with("recomp-detail-"));
         if !focused_here {
-            nav::set_focus(PRIMARY_BTN_ID, window);
+            nav::request_focus_when_available(PRIMARY_BTN_ID, window);
         }
     }
 
@@ -957,12 +739,17 @@ pub fn render(object_id: &str, slug: &str, window: &mut Window, _cx: &mut App) -
     let vw = f32::from(viewport.width).max(1.);
     let vh = f32::from(viewport.height).max(1.);
 
-    // X button opens Options drawer
+    // X opens the options, B closes what is open
     let mut screen_actions = nav::ScreenActionSet::default();
-    screen_actions.press.x = Some(ScreenActionDefinition::Handler(Handler::new(|_, cx| {
-        STATE.with(|s| s.borrow_mut().options_open = !s.borrow().options_open);
-        notify_bp(cx);
-    })));
+    if dialog.is_some() {
+        screen_actions.press.b = Some(ScreenActionDefinition::Handler(Handler::new(|_, cx| {
+            set_dialog(None, cx)
+        })));
+    } else if item.is_some() {
+        screen_actions.press.x = Some(ScreenActionDefinition::Handler(Handler::new(|_, cx| {
+            set_dialog(Some(Dialog::Options), cx)
+        })));
+    }
     nav::screen_actions("recomp-detail-actions", screen_actions);
 
     if loading && item.is_none() {
@@ -1004,13 +791,12 @@ pub fn render(object_id: &str, slug: &str, window: &mut Window, _cx: &mut App) -
                                 t("Port not found", "Recompilation introuvable").into()
                             })),
                     )
-                    .child(focus_pill_button(
+                    .child(filter_panel::button(
                         RETRY_BTN_ID,
                         t("Retry", "Réessayer"),
-                        None,
-                        theme::primary(),
-                        theme::background(),
-                        theme::primary(),
+                        Some("arrows-clockwise"),
+                        filter_panel::Tone::Main,
+                        false,
                         FocusOverrides::new(),
                         Handler::new(move |_, _| {
                             load_details(retry_obj.clone(), retry_slug.clone(), true);
@@ -1021,1040 +807,913 @@ pub fn render(object_id: &str, slug: &str, window: &mut Window, _cx: &mut App) -
             .into_any_element();
     };
 
-    // Preload hero, cover, icon, logo artwork
-    let hero_src = item
-        .hero_url
-        .as_deref()
-        .or(item.cover_url.as_deref())
-        .unwrap_or("");
-    let hero_img = ensure_image(
-        hero_src,
-        ((vw * window.scale_factor()).round() as u32).max(1280),
-    );
-    let logo_img = item.logo_url.as_deref().and_then(|u| ensure_image(u, 640));
-    let icon_img = item.icon_url.as_deref().and_then(|u| ensure_image(u, 128));
-
-    let hero_h = (vh * 0.85).max(520.);
-    let backdrop = div()
-        .absolute()
-        .top_0()
-        .left_0()
-        .w_full()
-        .h(px(hero_h))
-        .overflow_hidden()
-        .opacity(BACKDROP_FADE)
-        .children(hero_img.map(|image| {
-            img(ImageSource::Render(image))
-                .absolute()
-                .inset_0()
-                .size_full()
-                .object_fit(ObjectFit::Cover)
-        }))
-        // Horizontal scrim so left headline & right glass card both pop cleanly
-        .child(div().absolute().inset_0().bg(linear_gradient(
-            90.,
-            linear_color_stop(theme::with_alpha(theme::background(), 0.94), 0.),
-            linear_color_stop(theme::with_alpha(theme::background(), 0.42), 1.),
-        )))
-        // Vertical fade to deep slate ground
-        .child(div().absolute().inset_0().bg(linear_gradient(
-            180.,
-            linear_color_stop(theme::with_alpha(theme::background(), 0.35), 0.),
-            linear_color_stop(theme::background(), 1.),
-        )));
-
-    let update_available =
-        install.installed && has_update(install.version.as_deref(), &item.version);
-    let current_os = hydra_recomp::release::current_os();
-    let supports_this_os = item.systems.is_empty() || item.systems.contains(&current_os);
-    let is_soon = matches!(item.status, Some(hydra_recomp::filters::RecompStatus::Soon));
-
-    let (primary_label, primary_bg, primary_fg): (String, gpui::Rgba, gpui::Rgba) = if running {
-        (
-            t("Close game", "Fermer le jeu").into(),
-            hex(0xef4444),
-            theme::text(),
-        )
-    } else if install.is_installing {
-        (
-            t("Installing...", "Installation...").into(),
-            theme::accent_teal(),
-            theme::background(),
-        )
-    } else if install.is_preparing {
-        (
-            t("Preparing...", "Préparation...").into(),
-            theme::accent_teal(),
-            theme::background(),
-        )
-    } else if update_available {
-        (
-            format!("{} · v{}", t("Update", "Mettre à jour"), item.version),
-            theme::accent_teal(),
-            theme::background(),
-        )
-    } else if install.installed {
-        (
-            t("Play", "Jouer").into(),
-            theme::accent_coral(),
-            theme::background(),
-        )
-    } else if is_soon || !supports_this_os {
-        (
-            t("Coming soon", "Bientôt disponible").into(),
-            theme::glass_strong(),
-            theme::text_secondary(),
-        )
-    } else {
-        (
-            format!(
-                "{} · {}",
-                t("Install", "Installer"),
-                format_count(item.downloads)
-            ),
-            theme::accent_coral(),
-            theme::background(),
-        )
+    let view = View {
+        vw,
+        page_h: (vh - theme::BOTTOM_BAR_HEIGHT).max(520.),
+        item,
+        install,
+        rom,
+        running,
+        in_library,
+        busy,
     };
-
-    let primary_handler = {
-        let item = item.clone();
-        Handler::new(move |_, cx| {
-            if running {
-                action_close(item.clone(), cx);
-            } else if install.is_installing || install.is_preparing || busy {
-                // active job
-            } else if update_available || !install.installed {
-                if !is_soon && supports_this_os {
-                    action_install(item.clone(), cx);
-                }
-            } else {
-                action_play(item.clone(), None, cx);
-            }
-        })
-    };
-
-    let locate_label = if install.installed && rom.handles_rom {
-        if rom.is_folder {
-            t("Locate game dump", "Dossier du jeu")
-        } else {
-            t("Choose ROM", "Choisir la ROM")
-        }
-    } else {
-        t("Locate installation", "Localiser l'installation")
-    };
-    let locate_handler = {
-        let item = item.clone();
-        let rom = rom.clone();
-        let install = install.clone();
-        Handler::new(move |_, cx| {
-            action_locate(item.clone(), rom.clone(), install.clone(), cx);
-        })
-    };
-
-    let folder_handler = {
-        let install_path = install.install_path.clone();
-        Handler::new(move |_, _| {
-            if let Some(p) = &install_path {
-                crate::game::reveal(std::path::Path::new(p));
-            }
-        })
-    };
-
-    let library_label = if in_library {
-        t("In library", "Dans la bibliothèque")
-    } else {
-        t("Add to library", "Ajouter à la bibliothèque")
-    };
-    let library_handler = {
-        let item = item.clone();
-        Handler::new(move |_, cx| {
-            action_toggle_library(item.clone(), in_library, cx);
-        })
-    };
-
-    let options_handler = Handler::new(|_, cx| {
-        STATE.with(|s| {
-            let mut s = s.borrow_mut();
-            s.options_open = !s.options_open;
-        });
-        notify_bp(cx);
-    });
-
-    // Focus graph along the action bar
-    let has_folder_btn = install.installed && install.install_path.is_some();
-    let header_up =
-        FocusOverrideTarget::item(crate::big_picture::layout::header::HEADER_BACK_BUTTON_ID);
-    let primary_btn = focus_pill_button(
-        PRIMARY_BTN_ID,
-        primary_label,
-        Some(keycap("A", theme::background(), theme::text()).into_any_element()),
-        primary_bg,
-        primary_fg,
-        primary_bg,
-        FocusOverrides::new()
-            .with(FocusDirection::Up, header_up.clone())
-            .with(
-                FocusDirection::Right,
-                FocusOverrideTarget::item(LOCATE_BTN_ID),
-            ),
-        primary_handler,
-    );
-
-    let locate_next = if has_folder_btn {
-        FOLDER_BTN_ID
-    } else {
-        LIBRARY_BTN_ID
-    };
-    let locate_btn = focus_pill_button(
-        LOCATE_BTN_ID,
-        locate_label,
-        Some(icon("folder", 18., theme::text()).into_any_element()),
-        theme::glass_strong(),
-        theme::text(),
-        theme::secondary_border(),
-        FocusOverrides::new()
-            .with(FocusDirection::Up, header_up.clone())
-            .with(
-                FocusDirection::Left,
-                FocusOverrideTarget::item(PRIMARY_BTN_ID),
-            )
-            .with(
-                FocusDirection::Right,
-                FocusOverrideTarget::item(locate_next),
-            ),
-        locate_handler,
-    );
-
-    let folder_btn = has_folder_btn.then(|| {
-        focus_pill_button(
-            FOLDER_BTN_ID,
-            t("Open folder", "Ouvrir le dossier"),
-            Some(icon("folder", 18., theme::text()).into_any_element()),
-            theme::glass_strong(),
-            theme::text(),
-            theme::secondary_border(),
-            FocusOverrides::new()
-                .with(FocusDirection::Up, header_up.clone())
-                .with(
-                    FocusDirection::Left,
-                    FocusOverrideTarget::item(LOCATE_BTN_ID),
-                )
-                .with(
-                    FocusDirection::Right,
-                    FocusOverrideTarget::item(LIBRARY_BTN_ID),
-                ),
-            folder_handler,
-        )
-    });
-
-    let lib_prev = if has_folder_btn {
-        FOLDER_BTN_ID
-    } else {
-        LOCATE_BTN_ID
-    };
-    let library_btn = focus_pill_button(
-        LIBRARY_BTN_ID,
-        library_label,
-        Some(
-            icon(
-                if in_library { "check" } else { "plus" },
-                18.,
-                if in_library {
-                    theme::accent_teal()
-                } else {
-                    theme::text()
-                },
-            )
-            .into_any_element(),
-        ),
-        theme::glass_strong(),
-        theme::text(),
-        if in_library {
-            theme::with_alpha(theme::accent_teal(), 0.45)
-        } else {
-            theme::secondary_border()
-        },
-        FocusOverrides::new()
-            .with(FocusDirection::Up, header_up.clone())
-            .with(FocusDirection::Left, FocusOverrideTarget::item(lib_prev))
-            .with(
-                FocusDirection::Right,
-                FocusOverrideTarget::item(OPTIONS_BTN_ID),
-            ),
-        library_handler,
-    );
-
-    let options_btn = focus_pill_button(
-        OPTIONS_BTN_ID,
-        t("Options", "Options"),
-        Some(keycap("X", theme::text(), theme::background()).into_any_element()),
-        theme::glass_strong(),
-        theme::text(),
-        theme::secondary_border(),
-        FocusOverrides::new()
-            .with(FocusDirection::Up, header_up.clone())
-            .with(
-                FocusDirection::Left,
-                FocusOverrideTarget::item(LIBRARY_BTN_ID),
-            ),
-        options_handler,
-    );
-
-    let delete_btn = (install.installed || in_library).then(|| {
-        focus_pill_button(
-            "recomp-detail-delete",
-            t("Delete", "Supprimer"),
-            Some(icon("trash", 18., hex(0xf87171)).into_any_element()),
-            theme::with_alpha(hex(0xef4444), 0.16),
-            hex(0xfca5a5),
-            theme::with_alpha(hex(0xef4444), 0.35),
-            FocusOverrides::new()
-                .with(FocusDirection::Up, header_up)
-                .with(
-                    FocusDirection::Left,
-                    FocusOverrideTarget::item(OPTIONS_BTN_ID),
-                ),
-            Handler::new(|window, cx| {
-                STATE.with(|s| {
-                    let mut s = s.borrow_mut();
-                    s.options_open = false;
-                    s.delete_confirm_open = true;
-                });
-                nav::set_focus("recomp-detail-del-confirm", window);
-                notify_bp(cx);
-            }),
-        )
-    });
-
-    let pack_toggle_btn = (!item.games.is_empty()).then(|| {
-        let count = item.games.len();
-        focus_pill_button(
-            "recomp-detail-packs",
-            format!(
-                "{count} {}",
-                if count == 1 { "version" } else { "versions" }
-            ),
-            Some(icon("stack", 18., theme::text()).into_any_element()),
-            theme::glass_strong(),
-            theme::text(),
-            theme::secondary_border(),
-            FocusOverrides::new(),
-            Handler::new(|_, cx| {
-                STATE.with(|s| {
-                    let mut s = s.borrow_mut();
-                    s.packs_expanded = !s.packs_expanded;
-                });
-                notify_bp(cx);
-            }),
-        )
-    });
-
-    // Feature pills
-    let mut feature_pills: Vec<AnyElement> = Vec::new();
-    for feat in item.features.iter().take(6) {
-        feature_pills.push(
-            div()
-                .px(px(12.))
-                .py(px(6.))
-                .rounded(px(8.))
-                .bg(theme::glass())
-                .border_1()
-                .border_color(white(0.10))
-                .text_size(px(12.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme::text())
-                .whitespace_nowrap()
-                .child(feat.clone())
-                .into_any_element(),
-        );
-    }
-    if feature_pills.is_empty() && item.handheld.as_ref().is_some_and(|h| h.ok) {
-        feature_pills.push(
-            div()
-                .px(px(12.))
-                .py(px(6.))
-                .rounded(px(8.))
-                .bg(theme::glass())
-                .border_1()
-                .border_color(theme::with_alpha(theme::accent_teal(), 0.35))
-                .text_size(px(12.))
-                .text_color(theme::accent_teal())
-                .child(t("Handheld Friendly", "Console portable"))
-                .into_any_element(),
-        );
-    }
-
-    let origin_label = item
-        .origin_name
-        .clone()
-        .or_else(|| item.origin.clone())
-        .unwrap_or_else(|| "PC Recomp".into());
-    let eyebrow = match &item.genre {
-        Some(g) => format!("{} · {}", origin_label.to_uppercase(), g.to_uppercase()),
-        None => origin_label.to_uppercase(),
-    };
-    let status_dot_color = if install.installed {
-        theme::accent_teal()
-    } else if is_soon {
-        hex(0xf59e0b)
-    } else {
-        hex(0x22c55e)
-    };
-
-    let hero_title: AnyElement = if let Some(logo) = logo_img {
-        img(ImageSource::Render(logo))
-            .max_w(px(360.))
-            .h(px(110.))
-            .object_fit(ObjectFit::Contain)
-            .into_any_element()
-    } else {
-        div()
-            .text_size(px(42.))
-            .font_family(crate::marelle::title_font())
-            .line_height(px(46.))
-            .font_weight(FontWeight::BOLD)
-            .text_color(theme::text())
-            .child(item.name.clone())
-            .into_any_element()
-    };
-
-    let description_text = item
-        .blurb
-        .clone()
-        .or_else(|| item.status_note.clone())
-        .unwrap_or_else(|| {
-            t(
-                "Native PC recompilation port managed by Marelle. Bring your own legally dumped game files.",
-                "Portage PC natif géré par Marelle. Fournissez vos propres fichiers de jeu.",
-            )
-            .to_string()
-        });
-
-    let about_card = div()
-        .w_full()
-        .p(px(22.))
-        .rounded(px(16.))
-        .bg(theme::glass())
-        .border_1()
-        .border_color(white(0.08))
-        .flex()
-        .flex_col()
-        .gap(px(18.))
-        .child(
-            div()
-                .text_size(px(15.))
-                .line_height(px(24.))
-                .text_color(theme::text())
-                .child(description_text),
-        )
-        .child(
-            div()
-                .pt(px(14.))
-                .border_t_1()
-                .border_color(white(0.08))
-                .grid()
-                .grid_cols(2)
-                .gap_x(px(24.))
-                .gap_y(px(14.))
-                .child(about_field(
-                    t("Original game", "Jeu d'origine"),
-                    item.game_title.clone(),
-                ))
-                .child(about_field(t("Platform", "Console"), origin_label.clone()))
-                .child(about_field(t("Author", "Développeur"), item.author.clone()))
-                .child(about_field(
-                    t("Genre", "Genre"),
-                    item.genre.clone().unwrap_or_else(|| "—".into()),
-                ))
-                .child(about_field(
-                    t("Repository", "Dépôt GitHub"),
-                    item.repo.clone(),
-                ))
-                .child(about_field(
-                    t("Required", "Fichiers requis"),
-                    item.needs
-                        .clone()
-                        .unwrap_or_else(|| t("Own copy of game", "Copie légale du jeu").into()),
-                )),
-        );
-
-    let left_column = div()
-        .flex_1()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .gap(px(16.))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(
-                    div()
-                        .size(px(8.))
-                        .rounded_full()
-                        .bg(status_dot_color),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(theme::text_secondary())
-                        .child(eyebrow),
-                ),
-        )
-        .child(hero_title)
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .text_size(px(14.))
-                        .text_color(theme::text_secondary())
-                        .child("◎")
-                        .child(t("Based on", "Basée sur"))
-                        .child(
-                            div()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(theme::text())
-                                .child(item.game_title.clone()),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .text_size(px(14.))
-                        .text_color(theme::text_secondary())
-                        .children(icon_img.map(|img_src| {
-                            img(ImageSource::Render(img_src))
-                                .size(px(18.))
-                                .rounded_full()
-                                .object_fit(ObjectFit::Cover)
-                        }))
-                        .child(t("By", "Par"))
-                        .child(
-                            div()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(theme::text())
-                                .child(item.author.clone()),
-                        ),
-                ),
-        )
-        // Primary & Secondary buttons row
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(px(10.))
-                .pt(px(4.))
-                .child(primary_btn)
-                .child(locate_btn)
-                .children(folder_btn)
-                .child(library_btn)
-                .children(pack_toggle_btn)
-                .child(options_btn)
-                .children(delete_btn),
-        )
-        // Expandable pack games strip when present
-        .when(packs_expanded && !item.games.is_empty(), |d| {
-            let buttons: Vec<AnyElement> = item
-                .games
-                .iter()
-                .enumerate()
-                .map(|(idx, pg)| {
-                    let item_c = item.clone();
-                    let pg_id = pg.id.clone();
-                    focus_pill_button(
-                        format!("recomp-detail-pack-{idx}"),
-                        pg.name.clone(),
-                        Some(icon("play", 16., theme::accent_teal()).into_any_element()),
-                        theme::glass(),
-                        theme::text(),
-                        white(0.12),
-                        FocusOverrides::new(),
-                        Handler::new(move |_, cx| {
-                            action_play(item_c.clone(), Some(pg_id.clone()), cx);
+    let page = Group::vertical(RECOMP_DETAIL_REGION_ID)
+        .scope(|| nav::elements::in_scroll(SCROLL_ID, || view.page(window)));
+    let open = dialog.map(|dialog| {
+        Layer::new("recomp-detail-dialog-layer")
+            .root_region(DIALOG_REGION_ID)
+            .initial_focus(match dialog {
+                Dialog::Options => OPTIONS_FIRST_ID,
+                Dialog::Uninstall | Dialog::Delete => CANCEL_BTN_ID,
+            })
+            .scope(|| {
+                nav::elements::without_region(|| {
+                    Group::vertical(DIALOG_REGION_ID).scope(|| match dialog {
+                        Dialog::Options => nav::elements::in_scroll(DIALOG_SCROLL_ID, || {
+                            filter_panel::panel(
+                                "recomp-detail-options-veil",
+                                DIALOG_REGION_ID,
+                                DIALOG_SCROLL_ID,
+                                &dialog_scroll,
+                                Handler::new(|_, cx| set_dialog(None, cx)),
+                                view.options(),
+                                window,
+                            )
                         }),
-                    )
+                        _ => view.confirm(dialog == Dialog::Delete),
+                    })
                 })
-                .collect();
-            d.child(
+            })
+    });
+
+    div()
+        .relative()
+        .size_full()
+        .child(
+            div()
+                .absolute()
+                .top(px(-theme::HEADER_HEIGHT))
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .child(nav::elements::region_probe(RECOMP_DETAIL_REGION_ID))
+                .child(nav::elements::scroll_probe(SCROLL_ID, &scroll))
+                .child(
+                    div()
+                        .id("recomp-detail-page")
+                        .relative()
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(&scroll)
+                        .child(page),
+                ),
+        )
+        .children(open)
+        .into_any_element()
+}
+
+/// The port as it is drawn this frame.
+struct View {
+    vw: f32,
+    /// The height the picture fills: the window without the bottom bar.
+    page_h: f32,
+    item: CatalogItem,
+    install: recomp::InstallState,
+    rom: recomp::RomState,
+    running: bool,
+    in_library: bool,
+    busy: bool,
+}
+
+impl View {
+    fn update_available(&self) -> bool {
+        self.install.installed && has_update(self.install.version.as_deref(), &self.item.version)
+    }
+
+    fn working(&self) -> bool {
+        self.install.is_installing || self.install.is_preparing
+    }
+
+    /// There is something to download for this system.
+    fn installable(&self) -> bool {
+        let os = hydra_recomp::release::current_os();
+        let soon = matches!(self.item.status, Some(RecompStatus::Soon));
+        !soon && (self.item.systems.is_empty() || self.item.systems.contains(&os))
+    }
+
+    /// What going down from the buttons reaches.
+    fn first_below(&self) -> String {
+        if !self.item.games.is_empty() {
+            pack_id(0)
+        } else {
+            self.first_file_button().into()
+        }
+    }
+
+    fn first_file_button(&self) -> &'static str {
+        if self.install.install_path.is_some() {
+            FOLDER_BTN_ID
+        } else {
+            PROJECT_BTN_ID
+        }
+    }
+
+    /// The catalog's size, when it gives one.
+    fn size(&self) -> Option<String> {
+        let label = self.item.size_label.as_deref()?.trim();
+        (!label.is_empty()).then(|| words::size(label))
+    }
+
+    fn wants_rom(&self) -> bool {
+        self.install.installed && self.rom.handles_rom
+    }
+
+    fn page(&self, window: &mut Window) -> AnyElement {
+        let hero_src = self
+            .item
+            .hero_url
+            .as_deref()
+            .or(self.item.cover_url.as_deref())
+            .unwrap_or("");
+        let hero_w = ((self.vw * window.scale_factor()).round() as u32).max(1280);
+        let ground = theme::background();
+        let clear = |a| theme::with_alpha(ground, a);
+        let backdrop =
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .w_full()
+                .h(px(self.page_h))
+                .overflow_hidden()
+                .children(ensure_image(hero_src, hero_w).map(|image| {
+                    img(ImageSource::Render(image))
+                        .absolute()
+                        .inset_0()
+                        .size_full()
+                        .object_fit(ObjectFit::Cover)
+                }))
+                .child(div().absolute().inset_0().bg(linear_gradient(
+                    90.,
+                    linear_color_stop(clear(0.92), 0.),
+                    linear_color_stop(clear(0.), 0.85),
+                )))
+                .child(div().absolute().inset_0().bg(linear_gradient(
+                    180.,
+                    linear_color_stop(clear(0.), 0.35),
+                    linear_color_stop(ground, 1.),
+                )))
+                // the header stays readable on a light picture
+                .child(div().absolute().top_0().left_0().right_0().h(px(130.)).bg(
+                    linear_gradient(
+                        180.,
+                        linear_color_stop(clear(0.75), 0.),
+                        linear_color_stop(clear(0.), 1.),
+                    ),
+                ));
+        let wide = self.vw >= 980.;
+        let first = div()
+            .relative()
+            .w_full()
+            .min_h(px(self.page_h))
+            .px(px(SIDE))
+            .pt(px(theme::HEADER_HEIGHT + 20.))
+            .pb(px(38.))
+            .flex()
+            .gap(px(40.))
+            .map(|d| {
+                if wide {
+                    d.items_end().justify_between()
+                } else {
+                    d.flex_col().justify_end()
+                }
+            })
+            // the buttons' region is the whole first screen: going back up to
+            // them shows all of it
+            .child(nav::elements::region_probe(ACTIONS_REGION_ID))
+            .child(self.headline())
+            .child(self.numbers(wide));
+        div()
+            .relative()
+            .w_full()
+            .flex()
+            .flex_col()
+            .child(backdrop)
+            .child(first)
+            .child(self.below(wide))
+            .into_any_element()
+    }
+
+    fn headline(&self) -> gpui::Div {
+        let item = &self.item;
+        let quiet = theme::with_alpha(hex(marelle::SINK), 0.86);
+        let mut tags = vec![marelle::tag(
+            "Recomp",
+            hex(marelle::LILAC),
+            hex(marelle::ON_ACCENT),
+            14.,
+        )];
+        let mut add = |text: String| tags.push(marelle::tag(text, quiet, theme::text(), 14.));
+        if let Some(console) = &item.origin_name {
+            add(console.clone());
+        }
+        if self.install.installed {
+            add(t("Installed", "Installé").into());
+        } else if hydra_recomp::query::is_easy_setup(item) {
+            add(t("Easy setup", "Configuration facile").into());
+        }
+        if !self.install.installed
+            && let Some((label, _)) = words::badge(item, false, false)
+        {
+            add(label.into());
+        }
+        let size = match item.name.chars().count() {
+            0..=14 => 84.,
+            15..=24 => 62.,
+            _ => 48.,
+        };
+        let text = item
+            .blurb
+            .clone()
+            .or_else(|| item.status_note.clone())
+            .unwrap_or_else(|| {
+                t(
+                    "A native PC port. You bring your own copy of the game.",
+                    "Un portage natif pour PC. Vous apportez votre propre copie du jeu.",
+                )
+                .into()
+            });
+        let missing_rom = self.wants_rom() && !self.rom.is_ready && self.rom.rom_path.is_none();
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(div().flex().flex_wrap().gap(px(8.)).children(tags))
+            .child(marelle::title(item.name.clone(), size).pt(px(14.)))
+            .child(
                 div()
-                    .w_full()
-                    .p(px(14.))
-                    .rounded(px(14.))
-                    .bg(theme::glass())
-                    .border_1()
-                    .border_color(white(0.08))
-                    .flex()
-                    .flex_wrap()
-                    .gap(px(8.))
-                    .children(buttons),
+                    .pt(px(12.))
+                    .max_w(px(640.))
+                    .text_size(px(18.))
+                    .line_height(px(25.))
+                    .text_color(theme::text())
+                    .line_clamp(3)
+                    .child(text),
             )
-        })
-        // Features row
-        .when(!feature_pills.is_empty(), |d| {
-            d.child(
+            .when(missing_rom, |d| {
+                d.child(
+                    div()
+                        .pt(px(10.))
+                        .text_size(px(16.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(hex(marelle::PEACH))
+                        .child(t(
+                            "Your copy of the game is missing: choose the ROM to play.",
+                            "Il manque votre copie du jeu : choisissez la ROM pour jouer.",
+                        )),
+                )
+            })
+            .child(self.actions())
+    }
+
+    fn actions(&self) -> AnyElement {
+        let up = FocusOverrides::new()
+            .with(
+                FocusDirection::Up,
+                FocusOverrideTarget::item(
+                    crate::big_picture::layout::header::HEADER_BACK_BUTTON_ID,
+                ),
+            )
+            .with(
+                FocusDirection::Down,
+                FocusOverrideTarget::item(self.first_below()),
+            );
+        Group::horizontal(ACTIONS_REGION_ID)
+            .navigation_overrides(up)
+            .scope(|| {
+                filter_panel::start_order();
+                let mut buttons = vec![self.main_button()];
+                if !self.install.installed || self.wants_rom() {
+                    let (item, rom, install) =
+                        (self.item.clone(), self.rom.clone(), self.install.clone());
+                    buttons.push(quiet_button(
+                        LOCATE_BTN_ID,
+                        self.locate_label(),
+                        "folder-open",
+                        Handler::new(move |_, cx| {
+                            action_locate(item.clone(), rom.clone(), install.clone(), cx)
+                        }),
+                    ));
+                }
+                if !self.item.games.is_empty() {
+                    let count = self.item.games.len();
+                    buttons.push(quiet_button(
+                        "recomp-detail-packs",
+                        if count == 1 {
+                            t("1 game", "1 jeu").to_string()
+                        } else {
+                            format!("{count} {}", t("games", "jeux"))
+                        },
+                        "squares-four",
+                        Handler::new(|window, _| {
+                            nav::set_focus(&pack_id(0), window);
+                        }),
+                    ));
+                }
+                buttons.push(quiet_button(
+                    OPTIONS_BTN_ID,
+                    "Options",
+                    "dots-three-vertical-bold",
+                    Handler::new(|_, cx| set_dialog(Some(Dialog::Options), cx)),
+                ));
                 div()
+                    .relative()
+                    .pt(px(26.))
                     .flex()
                     .flex_wrap()
                     .items_center()
-                    .gap(px(8.))
-                    .children(feature_pills),
-            )
-        })
-        // ROM notice banner if ROM required & missing
-        .when(install.installed && rom.handles_rom && !rom.is_ready && rom.rom_path.is_none(), |d| {
-            d.child(
-                div()
-                    .px(px(14.))
-                    .py(px(10.))
-                    .rounded(px(12.))
-                    .bg(theme::with_alpha(hex(0xf59e0b), 0.14))
-                    .border_1()
-                    .border_color(theme::with_alpha(hex(0xf59e0b), 0.35))
-                    .text_size(px(13.))
-                    .text_color(hex(0xfde68a))
-                    .child(t(
-                        "Game files or ROM needed before launch — use Locate installation.",
-                        "Fichiers du jeu / ROM requis avant le lancement — utilisez Localiser l'installation.",
-                    )),
-            )
-        })
-        // À propos du jeu
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(12.))
-                .pt(px(8.))
-                .child(
-                    div()
-                        .text_size(px(19.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(theme::text())
-                        .child(t("About the game", "À propos du jeu")),
-                )
-                .child(about_card),
-        );
-
-    // Right frosted metadata card (strictly 360px wide inside padded container so it never clips)
-    let systems_text = if item.systems.is_empty() {
-        "Windows / Linux".to_string()
-    } else {
-        item.systems
-            .iter()
-            .map(|os| match os {
-                hydra_recomp::model::RecompOs::Windows => "Windows",
-                hydra_recomp::model::RecompOs::Linux => "Linux",
-                hydra_recomp::model::RecompOs::Macos => "macOS",
+                    .gap(px(13.))
+                    .children(buttons)
+                    .into_any_element()
             })
-            .collect::<Vec<_>>()
-            .join(" · ")
-    };
+    }
 
-    let status_text = if running {
-        t("Running", "En cours d'exécution").to_string()
-    } else if install.is_installing {
-        t("Installing...", "Installation...").to_string()
-    } else if update_available {
-        format!(
-            "{} (v{})",
-            t("Update available", "Mise à jour dispo"),
-            item.version
-        )
-    } else if install.installed {
-        format!(
-            "{}{}",
-            t("Installed", "Installé"),
-            install
-                .version
-                .as_deref()
-                .map(|v| format!(" · v{v}"))
-                .unwrap_or_default()
-        )
-    } else {
-        t("Not installed", "Non installé").to_string()
-    };
+    fn locate_label(&self) -> &'static str {
+        if !self.wants_rom() {
+            t("I already have it", "J'ai déjà le jeu")
+        } else if self.rom.is_folder {
+            t("Choose the game folder", "Choisir le dossier du jeu")
+        } else if self.rom.rom_path.is_some() {
+            t("Change the ROM", "Changer la ROM")
+        } else {
+            t("Choose the ROM", "Choisir la ROM")
+        }
+    }
 
-    let card_width = if vw >= 980. {
-        360.
-    } else {
-        (vw - 96.).max(280.)
-    };
-    let metadata_card = div()
-        .w(px(card_width))
-        .flex_none()
-        .rounded(px(18.))
-        .bg(rgba8(14, 21, 31, 0.88))
-        .border_1()
-        .border_color(white(0.12))
-        .overflow_hidden()
-        .flex()
-        .flex_col()
-        // Compatibility header + green bar (matching Image 6)
-        .child(
-            div()
-                .w_full()
-                .p(px(18.))
-                .border_b_1()
-                .border_color(white(0.08))
-                .flex()
-                .flex_col()
-                .gap(px(10.))
+    fn main_button(&self) -> AnyElement {
+        use filter_panel::Tone;
+        let (label, glyph, tone): (String, &str, Tone) = if self.running {
+            (
+                t("Close the game", "Fermer le jeu").into(),
+                "x",
+                Tone::Danger,
+            )
+        } else if self.install.is_installing {
+            (
+                t("Installing…", "Installation…").into(),
+                "download-simple",
+                Tone::Quiet,
+            )
+        } else if self.install.is_preparing {
+            (
+                t("Preparing…", "Préparation…").into(),
+                "download-simple",
+                Tone::Quiet,
+            )
+        } else if self.update_available() {
+            (
+                format!(
+                    "{} {}",
+                    t("Update to", "Mettre à jour en"),
+                    self.item.version
+                ),
+                "arrows-clockwise",
+                Tone::Main,
+            )
+        } else if self.install.installed {
+            (t("Play", "Jouer").into(), "play", Tone::Main)
+        } else if !self.installable() {
+            let soon = matches!(self.item.status, Some(RecompStatus::Soon));
+            (
+                if soon {
+                    t("Coming soon", "Bientôt disponible").into()
+                } else {
+                    t("Not for this system", "Pas pour ce système").into()
+                },
+                "clock",
+                Tone::Quiet,
+            )
+        } else {
+            let size = self.size();
+            (
+                match size {
+                    Some(size) => format!("{}, {size}", t("Install", "Installer")),
+                    None => t("Install", "Installer").into(),
+                },
+                "download-simple",
+                Tone::Main,
+            )
+        };
+        let item = self.item.clone();
+        let idle = !self.working() && !self.busy;
+        let download = self.update_available() || !self.install.installed;
+        let (running, installable) = (self.running, self.installable());
+        filter_panel::button(
+            PRIMARY_BTN_ID,
+            label,
+            Some(glyph),
+            tone,
+            false,
+            FocusOverrides::new(),
+            Handler::new(move |_, cx| {
+                if running {
+                    action_close(item.clone(), cx);
+                } else if idle && download && installable {
+                    action_install(item.clone(), cx);
+                } else if idle && !download {
+                    action_play(item.clone(), None, cx);
+                }
+            }),
+        )
+    }
+
+    /// The catalog's numbers, at the right of the first screen.
+    fn numbers(&self, wide: bool) -> gpui::Div {
+        let item = &self.item;
+        let mut rows = vec![fact(
+            "Version",
+            item.version.trim_start_matches('v').to_string(),
+        )];
+        if let Some(date) = words::date(&item.released_at) {
+            rows.push(fact(t("Released", "Publiée le"), date));
+        }
+        if item.stars > 0 {
+            rows.push(fact(
+                t("GitHub stars", "Étoiles GitHub"),
+                words::count(item.stars),
+            ));
+        }
+        if let Some(size) = self.size() {
+            rows.push(fact(t("Size", "Taille"), size));
+        }
+        panel()
+            .flex_none()
+            .map(|d| if wide { d.w(px(347.)) } else { d.w_full() })
+            .pb(px(14.))
+            .when(item.downloads > 0, |d| {
+                d.child(
+                    marelle::title(words::count(item.downloads), 38.)
+                        .text_color(theme::accent_teal()),
+                )
                 .child(
                     div()
+                        .pb(px(12.))
+                        .text_size(px(16.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::text())
+                        .child(t("downloads", "téléchargements")),
+                )
+            })
+            .children(rows)
+    }
+
+    /// Under the first screen: the pack's games, the facts, the files.
+    fn below(&self, wide: bool) -> gpui::Div {
+        let item = &self.item;
+        let left = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(28.))
+            .when(!item.games.is_empty(), |d| d.child(self.pack_games()))
+            .child(self.about());
+        div()
+            .relative()
+            .w_full()
+            .px(px(SIDE))
+            .pt(px(22.))
+            .pb(px(48.))
+            .flex()
+            .gap(px(32.))
+            .map(|d| if wide { d.items_start() } else { d.flex_col() })
+            .child(left)
+            .child(self.files(wide))
+    }
+
+    fn pack_games(&self) -> gpui::Div {
+        let playable = self.install.installed && !self.running && !self.working();
+        let rows = self.item.games.iter().enumerate().map(|(i, game)| {
+            let id = pack_id(i);
+            let focused = nav::is_focus_visible(&id);
+            let pointer = nav::pointer_events();
+            let item = self.item.clone();
+            let game_id = game.id.clone();
+            let mut overrides = FocusOverrides::new().with(
+                FocusDirection::Right,
+                FocusOverrideTarget::item(self.first_file_button()),
+            );
+            if i == 0 {
+                overrides = overrides.with(
+                    FocusDirection::Up,
+                    FocusOverrideTarget::item(PRIMARY_BTN_ID),
+                );
+            }
+            FocusItem::new(id.clone())
+                .label(game.name.clone())
+                .navigation_overrides(overrides)
+                .on_click(Handler::new(move |_, cx| {
+                    if playable {
+                        action_play(item.clone(), Some(game_id.clone()), cx);
+                    } else {
+                        toast_msg(
+                            ToastType::Error,
+                            item.name.clone(),
+                            t(
+                                "Install the pack first to play its games.",
+                                "Installez d'abord le pack pour jouer à ses jeux.",
+                            ),
+                            cx,
+                        );
+                    }
+                }))
+                .accept_mouse_in_gamepad_mode()
+                .wrap(
+                    div()
+                        .id(SharedString::from(id))
+                        .relative()
+                        .w_full()
+                        .h(px(66.))
+                        .px(px(20.))
+                        .rounded(px(16.))
+                        .bg(hex(marelle::PANEL))
                         .flex()
                         .items_center()
                         .justify_between()
-                        .gap(px(8.))
+                        .gap(px(16.))
+                        .when(pointer, |d| {
+                            d.cursor_pointer().hover(|s| s.bg(hex(marelle::RAISED)))
+                        })
                         .child(
                             div()
-                                .text_size(px(14.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(if supports_this_os {
-                                    hex(0x2dd4bf)
-                                } else {
-                                    hex(0xf59e0b)
-                                })
-                                .child(if item.handheld.as_ref().is_some_and(|h| h.ok) {
-                                    t("Runs great on Handheld & PC", "Compatible PC & Portable")
-                                } else if supports_this_os {
-                                    t("Compatible on this PC", "Compatible sur ce PC")
-                                } else {
-                                    t("Other OS only", "Autre OS uniquement")
-                                }),
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(17.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme::text())
+                                .child(game.name.clone()),
                         )
-                        .child(
-                            div()
-                                .text_size(px(11.))
-                                .text_color(theme::text_secondary())
-                                .child(systems_text),
-                        ),
+                        .children(
+                            self.install
+                                .installed
+                                .then(|| icon("play", 20., theme::accent_teal())),
+                        )
+                        .when(focused, |d| d.child(filter_panel::ring(16.))),
+                )
+                .into_any_element()
+        });
+        let rows: Vec<AnyElement> = rows.collect();
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(13.))
+            .child(
+                marelle::title(t("The games in this pack", "Les jeux de ce pack"), 28.).pb(px(4.)),
+            )
+            .children(rows)
+    }
+
+    fn about(&self) -> gpui::Div {
+        let item = &self.item;
+        let mut rows = vec![fact(
+            t("Original game", "Jeu d'origine"),
+            item.game_title.clone(),
+        )];
+        if let Some(console) = &item.origin_name {
+            rows.push(fact("Console", console.clone()));
+        }
+        if !item.author.is_empty() {
+            rows.push(fact(t("Made by", "Réalisé par"), item.author.clone()));
+        }
+        if let Some(genre) = &item.genre {
+            rows.push(fact("Genre", words::genre(genre)));
+        }
+        if !item.systems.is_empty() {
+            let systems = item.systems.iter().map(|os| match os {
+                RecompOs::Windows => "Windows",
+                RecompOs::Linux => "Linux",
+                RecompOs::Macos => "macOS",
+            });
+            rows.push(fact(
+                t("Runs on", "Fonctionne sur"),
+                systems.collect::<Vec<_>>().join(", "),
+            ));
+        }
+        if item.handheld.as_ref().is_some_and(|h| h.ok) {
+            rows.push(fact(
+                t("Handhelds", "Console portable"),
+                t("Runs very well", "Tourne très bien"),
+            ));
+        }
+        let features = item.feature_ids.iter().map(|id| {
+            marelle::tag(
+                crate::pages::recomp_catalog::feature_name(*id),
+                hex(marelle::PANEL),
+                theme::text(),
+                15.,
+            )
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(14.))
+            .child(marelle::title(t("About the game", "À propos du jeu"), 28.))
+            .when(!item.feature_ids.is_empty(), |d| {
+                d.child(div().flex().flex_wrap().gap(px(9.)).children(features))
+            })
+            .child(panel().py(px(12.)).children(rows))
+    }
+
+    /// What the player brings, and where the port is.
+    fn files(&self, wide: bool) -> gpui::Div {
+        let needs = self.item.needs.as_deref().map_or_else(
+            || t("Nothing else is needed.", "Rien d'autre n'est nécessaire.").to_string(),
+            words::needs,
+        );
+        let line = |head: &'static str, text: String| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .text_size(px(14.5))
+                        .text_color(theme::text_secondary())
+                        .child(head),
                 )
                 .child(
                     div()
-                        .w_full()
-                        .h(px(6.))
-                        .rounded_full()
-                        .bg(white(0.10))
-                        .overflow_hidden()
-                        .flex()
-                        .child(
-                            div()
-                                .h_full()
-                                .w(gpui::relative(if supports_this_os { 0.85 } else { 0.35 }))
-                                .bg(if supports_this_os {
-                                    hex(0x10b981)
-                                } else {
-                                    hex(0xf59e0b)
-                                }),
-                        ),
-                ),
-        )
-        .child(meta_row(
-            t("Version", "Version"),
-            format!("v{}", item.version),
-            false,
-        ))
-        .child(meta_row(
-            t("Latest release", "Dernière version"),
-            format_release_date(&item.released_at),
-            false,
-        ))
-        .child(meta_row(
-            t("Downloads", "Téléchargements"),
-            format_count(item.downloads),
-            false,
-        ))
-        .child(meta_row(
-            t("GitHub stars", "Étoiles sur GitHub"),
-            format_count(item.stars),
-            false,
-        ))
-        .child(meta_row(
-            t("Size", "Taille"),
-            item.size_label.clone().unwrap_or_else(|| "—".into()),
-            false,
-        ))
-        .child(meta_row(t("Status", "Statut"), status_text, true));
-
-    let side_by_side = vw >= 980.;
-    let body_row = div()
-        .relative()
-        .w_full()
-        .px(px(48.))
-        .pt(px(90.))
-        .pb(px(56.))
-        .flex()
-        .map(|d| {
-            if side_by_side {
-                d.flex_row().items_start().justify_between().gap(px(36.))
-            } else {
-                d.flex_col().gap(px(28.))
-            }
-        })
-        .child(left_column)
-        .child(metadata_card);
-
-    // Optional Options overlay sheet (opened with Options button or X gamepad button)
-    let options_modal = options_open.then(|| {
-        let github_url = format!("https://github.com/{}", item.repo);
-        let close_modal = Handler::new(|_, cx| {
-            STATE.with(|s| s.borrow_mut().options_open = false);
-            notify_bp(cx);
-        });
-        let open_gh = Handler::new(move |_, _| {
-            crate::services::checkout::open_external(&github_url);
-            STATE.with(|s| s.borrow_mut().options_open = false);
-        });
-        let uninstall_item = item.clone();
-        let refresh_obj = eff_obj.clone();
-        let refresh_slug = eff_slug.clone();
-
-        div()
-            .id("recomp-detail-options-backdrop")
-            .absolute()
-            .inset_0()
-            .bg(rgba8(5, 9, 14, 0.72))
-            .flex()
-            .items_center()
-            .justify_center()
-            .on_click(|_, _, cx| {
-                STATE.with(|s| s.borrow_mut().options_open = false);
-                notify_bp(cx);
-            })
-            .child(
+                        .text_size(px(16.5))
+                        .line_height(px(23.))
+                        .text_color(theme::text())
+                        .child(text),
+                )
+        };
+        let mut around = FocusOverrides::new().with(
+            FocusDirection::Up,
+            FocusOverrideTarget::item(PRIMARY_BTN_ID),
+        );
+        if !self.item.games.is_empty() {
+            around = around.with(FocusDirection::Left, FocusOverrideTarget::item(pack_id(0)));
+        }
+        let buttons = Group::horizontal(FILES_REGION_ID)
+            .navigation_overrides(around)
+            .scope(|| {
+                filter_panel::start_order();
+                let mut buttons = Vec::new();
+                if let Some(path) = self.install.install_path.clone() {
+                    buttons.push(quiet_button(
+                        FOLDER_BTN_ID,
+                        t("Open the folder", "Ouvrir le dossier"),
+                        "folder-open",
+                        Handler::new(move |_, _| crate::game::reveal(std::path::Path::new(&path))),
+                    ));
+                }
+                let page = format!("https://github.com/{}", self.item.repo);
+                if !self.item.repo.is_empty() {
+                    buttons.push(quiet_button(
+                        PROJECT_BTN_ID,
+                        t("Project page", "Page du projet"),
+                        "arrow-square-out",
+                        Handler::new(move |_, _| crate::services::checkout::open_external(&page)),
+                    ));
+                }
                 div()
-                    .id("recomp-detail-options-card")
-                    .w(px(420.))
-                    .max_w(px((vw - 64.).max(260.)))
-                    .p(px(24.))
-                    .rounded(px(20.))
-                    .bg(rgba8(16, 23, 34, 0.96))
-                    .border_1()
-                    .border_color(white(0.14))
+                    .relative()
+                    .pt(px(4.))
                     .flex()
-                    .flex_col()
-                    .gap(px(10.))
-                    .on_click(|_, _, cx| cx.stop_propagation())
-                    .child(
-                        div()
-                            .pb(px(8.))
-                            .text_size(px(18.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(theme::text())
-                            .child(format!("{} — {}", item.name, t("Options", "Options"))),
-                    )
-                    .child(focus_pill_button(
-                        "recomp-detail-opt-github",
-                        t("Open on GitHub", "Ouvrir sur GitHub"),
-                        Some(icon("arrow-square-out", 18., theme::text()).into_any_element()),
-                        theme::glass_strong(),
-                        theme::text(),
-                        white(0.10),
-                        FocusOverrides::new(),
-                        open_gh,
-                    ))
-                    .child(focus_pill_button(
-                        "recomp-detail-opt-refresh",
-                        t("Refresh catalog data", "Rafraîchir les infos"),
-                        Some(icon("arrows-clockwise", 18., theme::text()).into_any_element()),
-                        theme::glass_strong(),
-                        theme::text(),
-                        white(0.10),
-                        FocusOverrides::new(),
-                        Handler::new(move |_, cx| {
-                            STATE.with(|s| s.borrow_mut().options_open = false);
-                            load_details(refresh_obj.clone(), refresh_slug.clone(), true);
-                            notify_bp(cx);
-                        }),
-                    ))
-                    .when(install.installed, |d| {
-                        d.child(focus_pill_button(
-                            "recomp-detail-opt-uninstall",
-                            t("Uninstall port", "Désinstaller les fichiers"),
-                            Some(icon("trash", 18., hex(0xf87171)).into_any_element()),
-                            theme::with_alpha(hex(0xef4444), 0.16),
-                            hex(0xfca5a5),
-                            theme::with_alpha(hex(0xef4444), 0.35),
-                            FocusOverrides::new(),
-                            Handler::new(move |_, cx| {
-                                action_uninstall(uninstall_item.clone(), cx);
-                            }),
-                        ))
-                    })
-                    .when(install.installed || in_library, |d| {
-                        let del_item = item.clone();
-                        let was_installed = install.installed;
-                        d.child(focus_pill_button(
-                            "recomp-detail-opt-delete-all",
-                            t("Delete game completely", "Supprimer complètement"),
-                            Some(icon("trash", 18., hex(0xf87171)).into_any_element()),
-                            theme::with_alpha(hex(0xef4444), 0.24),
-                            hex(0xfecaca),
-                            theme::with_alpha(hex(0xef4444), 0.45),
-                            FocusOverrides::new(),
-                            Handler::new(move |_, cx| {
-                                action_delete_game(del_item.clone(), was_installed, cx);
-                            }),
-                        ))
-                    })
-                    .child(focus_pill_button(
-                        "recomp-detail-opt-close",
-                        t("Close", "Fermer"),
-                        None,
-                        theme::primary(),
-                        theme::background(),
-                        theme::primary(),
-                        FocusOverrides::new(),
-                        close_modal,
-                    )),
-            )
-    });
-
-    let delete_confirm_modal = delete_confirm_open.then(|| {
-        let del_item_all = item.clone();
-        let del_item_files = item.clone();
-        let was_installed = install.installed;
-
-        div()
-            .id("recomp-detail-del-backdrop")
-            .absolute()
-            .inset_0()
-            .bg(rgba8(5, 9, 14, 0.76))
-            .flex()
-            .items_center()
-            .justify_center()
-            .on_click(|_, _, cx| {
-                STATE.with(|s| s.borrow_mut().delete_confirm_open = false);
-                notify_bp(cx);
-            })
-            .child(
-                div()
-                    .id("recomp-detail-del-card")
-                    .w(px(440.))
-                    .max_w(px((vw - 64.).max(260.)))
-                    .p(px(24.))
-                    .rounded(px(20.))
-                    .bg(rgba8(16, 23, 34, 0.96))
-                    .border_1()
-                    .border_color(white(0.14))
-                    .flex()
-                    .flex_col()
+                    .flex_wrap()
                     .gap(px(12.))
-                    .on_click(|_, _, cx| cx.stop_propagation())
-                    .child(
-                        div()
-                            .text_size(px(19.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(theme::text())
-                            .child(format!("{} {}", t("Delete", "Supprimer"), item.name)),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(14.))
-                            .text_color(theme::text_secondary())
-                            .child(if was_installed {
-                                t(
-                                    "Choose to uninstall the port files only or completely delete the game from your library too.",
-                                    "Choisissez de désinstaller uniquement les fichiers du port ou de supprimer complètement le jeu de votre bibliothèque.",
-                                )
-                            } else {
-                                t(
-                                    "Remove this recompilation from your library?",
-                                    "Retirer cette recompilation de votre bibliothèque ?",
-                                )
-                            }),
-                    )
-                    .when(was_installed, |d| {
-                        d.child(focus_pill_button(
-                            "recomp-detail-del-files",
-                            t("Uninstall files only", "Désinstaller les fichiers"),
-                            Some(icon("trash", 18., hex(0xf87171)).into_any_element()),
-                            theme::with_alpha(hex(0xef4444), 0.16),
-                            hex(0xfca5a5),
-                            theme::with_alpha(hex(0xef4444), 0.35),
-                            FocusOverrides::new(),
-                            Handler::new(move |_, cx| {
-                                action_uninstall(del_item_files.clone(), cx);
-                            }),
-                        ))
-                    })
-                    .child(focus_pill_button(
-                        "recomp-detail-del-confirm",
-                        if was_installed {
-                            t("Delete files & remove from library", "Supprimer (fichiers + bibliothèque)")
-                        } else {
-                            t("Remove from library", "Retirer de la bibliothèque")
-                        },
-                        Some(icon("trash", 18., theme::text()).into_any_element()),
-                        hex(0xdc2626),
-                        theme::text(),
-                        hex(0xef4444),
-                        FocusOverrides::new(),
-                        Handler::new(move |_, cx| {
-                            action_delete_game(del_item_all.clone(), was_installed, cx);
-                        }),
-                    ))
-                    .child(focus_pill_button(
-                        "recomp-detail-del-cancel",
-                        t("Cancel", "Annuler"),
-                        None,
-                        theme::glass_strong(),
-                        theme::text(),
-                        white(0.12),
-                        FocusOverrides::new(),
-                        Handler::new(|_, cx| {
-                            STATE.with(|s| s.borrow_mut().delete_confirm_open = false);
-                            notify_bp(cx);
-                        }),
-                    )),
+                    .child(nav::elements::region_probe(FILES_REGION_ID))
+                    .children(buttons)
+                    .into_any_element()
+            });
+        panel()
+            .flex_none()
+            .map(|d| if wide { d.w(px(430.)) } else { d.w_full() })
+            .gap(px(16.))
+            .child(marelle::title(
+                t("What you need", "Ce qu'il vous faut"),
+                24.,
+            ))
+            .child(line(t("Your files", "Vos fichiers"), needs))
+            .children(
+                self.rom
+                    .rom_path
+                    .as_deref()
+                    .filter(|_| self.wants_rom())
+                    .map(|path| {
+                        let name = std::path::Path::new(path)
+                            .file_name()
+                            .map_or_else(|| path.into(), |n| n.to_string_lossy().into_owned());
+                        line(t("Chosen ROM", "ROM choisie"), name)
+                    }),
             )
-    });
+            .children(
+                self.install
+                    .install_path
+                    .clone()
+                    .map(|path| line(t("Installed in", "Installé dans"), path)),
+            )
+            .child(buttons)
+    }
 
-    Group::vertical(RECOMP_DETAIL_REGION_ID)
-        .scope(|| {
+    fn options(&self) -> Vec<AnyElement> {
+        let row = |id: &str, glyph: &str, title: &'static str, value: String, handler: Handler| {
+            filter_panel::row(
+                id,
+                glyph,
+                title,
+                value,
+                false,
+                false,
+                FocusOverrides::new(),
+                handler,
+            )
+        };
+        let page = format!("https://github.com/{}", self.item.repo);
+        let (object_id, slug) = (self.item.object_id.clone(), self.item.slug.clone());
+        let mut rows = vec![
+            filter_panel::title("Options").into_any_element(),
+            row(
+                OPTIONS_FIRST_ID,
+                "arrow-square-out",
+                t("Project page", "Page du projet"),
+                self.item.repo.clone(),
+                Handler::new(move |_, cx| {
+                    crate::services::checkout::open_external(&page);
+                    set_dialog(None, cx);
+                }),
+            ),
+            row(
+                "recomp-detail-opt-refresh",
+                "arrows-clockwise",
+                t("Refresh the details", "Actualiser les infos"),
+                String::new(),
+                Handler::new(move |_, cx| {
+                    load_details(object_id.clone(), slug.clone(), true);
+                    set_dialog(None, cx);
+                }),
+            ),
+        ];
+        let still = !self.running && !self.working();
+        if !self.in_library {
+            let item = self.item.clone();
+            rows.push(row(
+                "recomp-detail-opt-library",
+                "plus",
+                t("Add to the library", "Ajouter à la bibliothèque"),
+                String::new(),
+                Handler::new(move |_, cx| {
+                    action_add_to_library(item.clone());
+                    set_dialog(None, cx);
+                }),
+            ));
+        }
+        if self.install.installed && still {
+            rows.push(row(
+                "recomp-detail-opt-uninstall",
+                "trash",
+                if self.install.linked {
+                    t("Unlink the folder", "Ne plus relier le dossier")
+                } else {
+                    t("Uninstall", "Désinstaller")
+                },
+                String::new(),
+                Handler::new(|_, cx| set_dialog(Some(Dialog::Uninstall), cx)),
+            ));
+        }
+        if self.in_library && still {
+            rows.push(row(
+                "recomp-detail-opt-delete",
+                "trash",
+                t("Remove from the library", "Retirer de la bibliothèque"),
+                if self.install.installed && !self.install.linked {
+                    t("Uninstalls it too", "Le désinstalle aussi").into()
+                } else {
+                    String::new()
+                },
+                Handler::new(|_, cx| set_dialog(Some(Dialog::Delete), cx)),
+            ));
+        }
+        rows.push(
+            div()
+                .pt(px(8.))
+                .child(filter_panel::button(
+                    "recomp-detail-opt-close",
+                    t("Close", "Fermer"),
+                    None,
+                    filter_panel::Tone::Main,
+                    true,
+                    FocusOverrides::new(),
+                    Handler::new(|_, cx| set_dialog(None, cx)),
+                ))
+                .into_any_element(),
+        );
+        rows
+    }
+
+    /// The question before anything is taken away.
+    fn confirm(&self, from_library: bool) -> AnyElement {
+        let name = &self.item.name;
+        let head = if from_library {
+            if crate::marelle::french() {
+                format!("Retirer {name} de la bibliothèque ?")
+            } else {
+                format!("Remove {name} from the library?")
+            }
+        } else {
+            format!("{} {name} ?", t("Uninstall", "Désinstaller"))
+        };
+        let text: String = match &self.install.install_path {
+            Some(_) if self.install.linked => t(
+                "The app forgets this folder. Its files stay where they are.",
+                "L'application oublie ce dossier. Ses fichiers restent en place.",
+            )
+            .into(),
+            Some(path) => format!(
+                "{} {path}",
+                t(
+                    "This folder is deleted, with the saves and mods inside it:",
+                    "Ce dossier sera supprimé, avec les sauvegardes et les mods qu'il contient :",
+                )
+            ),
+            None => t(
+                "You can add it again from the catalog.",
+                "Vous pourrez l'ajouter de nouveau depuis le catalogue.",
+            )
+            .into(),
+        };
+        let item = self.item.clone();
+        let installed = self.install.installed;
+        let go = if from_library {
+            t("Remove", "Retirer")
+        } else if self.install.linked {
+            t("Unlink", "Ne plus relier")
+        } else {
+            t("Uninstall", "Désinstaller")
+        };
+        let buttons = Group::horizontal("recomp-detail-confirm-region").scope(|| {
+            filter_panel::start_order();
             div()
                 .relative()
-                .size_full()
+                .pt(px(10.))
+                .flex()
+                .gap(px(13.))
+                .child(nav::elements::region_probe("recomp-detail-confirm-region"))
+                .child(quiet_button(
+                    CANCEL_BTN_ID,
+                    t("Cancel", "Annuler"),
+                    "x",
+                    Handler::new(|_, cx| set_dialog(None, cx)),
+                ))
+                .child(filter_panel::button(
+                    "recomp-detail-confirm",
+                    go,
+                    Some("trash"),
+                    filter_panel::Tone::Danger,
+                    false,
+                    FocusOverrides::new(),
+                    Handler::new(move |_, cx| {
+                        if from_library {
+                            action_delete_game(item.clone(), installed, cx);
+                        } else {
+                            action_uninstall(item.clone(), cx);
+                        }
+                    }),
+                ))
+                .into_any_element()
+        });
+        filter_panel::veil(
+            "recomp-detail-confirm-veil",
+            Handler::new(|_, cx| set_dialog(None, cx)),
+            div()
+                .id("recomp-detail-confirm-box")
+                .m_auto()
+                .relative()
+                .w(px(540.))
+                .p(px(30.))
+                .rounded(px(20.))
+                .bg(hex(marelle::PANEL))
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(nav::elements::region_probe(DIALOG_REGION_ID))
+                .child(marelle::title(head, 26.))
                 .child(
                     div()
-                        .absolute()
-                        .top(px(-theme::HEADER_HEIGHT))
-                        .left_0()
-                        .right_0()
-                        .bottom_0()
-                        .child(
-                            div()
-                                .id("recomp-detail-scroll-wrap")
-                                .relative()
-                                .size_full()
-                                .child(nav::elements::scroll_probe(SCROLL_ID, &scroll))
-                                .child(
-                                    div()
-                                        .id("recomp-detail-page")
-                                        .relative()
-                                        .size_full()
-                                        .overflow_y_scroll()
-                                        .track_scroll(&scroll)
-                                        .child(backdrop)
-                                        .child(body_row),
-                                ),
-                        ),
+                        .text_size(px(16.5))
+                        .line_height(px(24.))
+                        .text_color(theme::text_secondary())
+                        .child(text),
                 )
-                .children(options_modal)
-                .children(delete_confirm_modal)
-                .into_any_element()
-        })
-        .into_any_element()
+                .child(buttons),
+        )
+    }
+}
+
+fn pack_id(index: usize) -> String {
+    format!("recomp-detail-pack-{index}")
 }

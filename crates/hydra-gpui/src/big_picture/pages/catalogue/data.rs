@@ -372,8 +372,15 @@ impl Metadata {
                 .iter()
                 .map(|(key, name)| (main_data::platform_label(name).to_string(), key.clone()))
                 .collect(),
-            FilterType::Genres if classics => pairs(&self.launchbox_genres),
-            FilterType::Genres => pairs(&self.steam_genres),
+            // Dev-OS fork: the genres in the interface's language
+            FilterType::Genres => {
+                let genres = if classics {
+                    &self.launchbox_genres
+                } else {
+                    &self.steam_genres
+                };
+                genres.iter().map(|g| (genre_name(g), g.clone())).collect()
+            }
             FilterType::Tags => self
                 .steam_tags
                 .iter()
@@ -574,4 +581,31 @@ pub fn fetch_page(key: &SearchKey, skip: usize) -> Result<(Vec<Edge>, usize), St
     let (edges, count) = main_data::search(&crate::app::api(), &body)?;
     let edges = edges.iter().filter_map(Edge::from_value).collect();
     Ok((edges, count as usize))
+}
+
+/// Dev-OS fork: a genre, which the catalogue gives in English, in the
+/// interface's language.
+pub fn genre_name(genre: &str) -> String {
+    if !crate::marelle::french() {
+        return genre.to_string();
+    }
+    match genre {
+        "Adventure" => "Aventure",
+        "Casual" => "Occasionnel",
+        "Fighting" => "Combat",
+        "Free To Play" | "Free to Play" => "Gratuit",
+        "Horror" => "Horreur",
+        "Indie" => "Indé",
+        "Massively Multiplayer" => "Massivement multijoueur",
+        "Music" => "Musique",
+        "Platform" | "Platformer" => "Plateforme",
+        "Puzzle" => "Réflexion",
+        "Racing" => "Course",
+        "Role-Playing" => "RPG",
+        "Shooter" => "Tir",
+        "Sports" => "Sport",
+        "Strategy" => "Stratégie",
+        other => other,
+    }
+    .to_string()
 }

@@ -338,6 +338,20 @@ pub struct Marker {
     pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_url: Option<Option<String>>,
+    /// Dev-OS fork: the player's own folder, linked and not downloaded here:
+    /// uninstalling forgets it and leaves its files.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub linked: bool,
+}
+
+/// Dev-OS fork: the name an install linked by hand has for its asset.
+pub const LINKED_ASSET: &str = "local";
+
+impl Marker {
+    /// Dev-OS fork: see `linked` (older links only have the asset's name).
+    pub fn is_linked(&self) -> bool {
+        self.linked || self.asset_name == LINKED_ASSET
+    }
 }
 
 pub fn read_marker(dir: &Path) -> Option<Marker> {
@@ -638,6 +652,8 @@ pub struct InstallState {
     pub install_parent_path: String,
     pub executable_path: Option<String>,
     pub has_cloud_saves: bool,
+    /// Dev-OS fork: the player's own folder (see [`Marker::linked`]).
+    pub linked: bool,
 }
 
 pub fn install_state(db: &Db, r: &Ref, downloads: &Path) -> InstallState {
@@ -649,6 +665,7 @@ pub fn install_state(db: &Db, r: &Ref, downloads: &Path) -> InstallState {
         is_installing: set_has(&INSTALLING, &r.slug),
         is_preparing: set_has(&PREPARING, &r.slug),
         version: marker.as_ref().map(|m| m.version.clone()),
+        linked: marker.as_ref().is_some_and(Marker::is_linked),
         install_path: installed.then(|| dir.to_string_lossy().into_owned()),
         install_parent_path: dir
             .parent()
@@ -1197,9 +1214,12 @@ pub fn install(ctx: &Ctx, r: &Ref, parent: Option<&str>) -> ActionResult {
                 .get("iconUrl")
                 .and_then(Value::as_str)
                 .map(str::to_string);
+            // Dev-OS fork: an update keeps a linked folder the player's
+            let linked = read_marker(&dir).is_some_and(|m| m.is_linked());
             write_marker(
                 &dir,
                 &Marker {
+                    linked,
                     slug: r.slug.clone(),
                     object_id: r.object_id.clone(),
                     version: release.version.clone(),
@@ -1271,6 +1291,16 @@ pub fn install(ctx: &Ctx, r: &Ref, parent: Option<&str>) -> ActionResult {
     result
 }
 
+/// Dev-OS fork: the folder of an install made here goes; the player's own
+/// folder only loses the marker.
+fn remove_install(dir: &Path, marker: &Marker) -> std::io::Result<()> {
+    if marker.is_linked() {
+        fs::remove_file(dir.join(INSTALL_MARKER_FILE))
+    } else {
+        fs::remove_dir_all(dir)
+    }
+}
+
 pub fn uninstall(db: &Db, r: &Ref, downloads: &Path) -> ActionResult {
     let dir = install_directory(db, &r.slug, downloads);
     let Some(marker) = read_marker(&dir).filter(|m| m.slug == r.slug) else {
@@ -1283,7 +1313,8 @@ pub fn uninstall(db: &Db, r: &Ref, downloads: &Path) -> ActionResult {
     if is_port_running(r, marker.executable_path.as_deref()) {
         return ActionResult::fail("running");
     }
-    if let Err(e) = fs::remove_dir_all(&dir) {
+    // Dev-OS fork: a linked folder keeps its files
+    if let Err(e) = remove_install(&dir, &marker) {
         log::error!("Failed to uninstall {}: {e}", r.slug);
         return ActionResult::fail("uninstall_failed");
     }
@@ -3330,5 +3361,45 @@ pub fn save_playtime_on_quit(db: &Db) {
                 json!(pending + delta),
             );
         });
+    }
+}
+
+#[cfg(test)]
+mod linked_install_tests {
+    use super::*;
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("hydra-link-{name}-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("save.dat"), "save").unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_linked_folder_keeps_its_files() {
+        let dir = folder("kept");
+        let marker = Marker {
+            slug: "port".into(),
+            asset_name: LINKED_ASSET.into(),
+            ..Marker::default()
+        };
+        write_marker(&dir, &marker).unwrap();
+        remove_install(&dir, &read_marker(&dir).unwrap()).unwrap();
+        assert!(dir.join("save.dat").exists());
+        assert!(read_marker(&dir).is_none());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_downloaded_port_is_removed() {
+        let dir = folder("gone");
+        let marker = Marker {
+            slug: "port".into(),
+            asset_name: "port-windows.zip".into(),
+            ..Marker::default()
+        };
+        write_marker(&dir, &marker).unwrap();
+        remove_install(&dir, &read_marker(&dir).unwrap()).unwrap();
+        assert!(!dir.exists());
     }
 }

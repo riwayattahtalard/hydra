@@ -65,6 +65,7 @@ fn adopt_one(db: &hydra_db::Db, catalog: &Catalog, install: &KnownInstall) -> Re
                 .clone()
                 .unwrap_or_else(|| item.version.clone()),
             asset_name: "recomplauncher".into(),
+            linked: false,
             executable_path: Some(executable.to_string_lossy().into_owned()),
             installed_at: hydra_core::library_actions::now_iso(),
             name: Some(name.clone()),
@@ -333,6 +334,83 @@ pub fn refresh_library_entries() {
             ensure_library_entries(&crate::app::db(), &catalog);
         }
     });
+}
+
+/// The port's game in the library, with the catalog's artwork. Worker
+/// thread.
+pub(crate) fn add_catalog_item_to_library(
+    db: &hydra_db::Db,
+    api: &hydra_core::api::HydraApi,
+    item: &hydra_recomp::model::CatalogItem,
+) {
+    let key = hydra_db::keys::game("launchbox", &item.object_id);
+    let _ = hydra_core::library_actions::add_to_library(
+        db,
+        api,
+        "launchbox",
+        &item.object_id,
+        &item.name,
+        item.origin_name.as_deref(),
+    );
+    let _ = hydra_core::library_actions::update_game_record(db, &key, |game| {
+        game.insert("title".into(), serde_json::json!(item.name));
+        game.insert(
+            "platform".into(),
+            serde_json::json!(item.origin_name.as_deref().unwrap_or("Recomp")),
+        );
+        if let Some(url) = &item.icon_url {
+            game.insert("iconUrl".into(), serde_json::json!(url));
+        }
+        if let Some(url) = item.cover_url.as_ref().or(item.hero_url.as_ref()) {
+            game.insert("coverImageUrl".into(), serde_json::json!(url));
+            game.insert("libraryImageUrl".into(), serde_json::json!(url));
+        }
+        if let Some(url) = item.hero_url.as_ref().or(item.cover_url.as_ref()) {
+            game.insert("libraryHeroImageUrl".into(), serde_json::json!(url));
+        }
+        game.insert("recompCatalogSlug".into(), serde_json::json!(item.slug));
+    });
+}
+
+/// "I already have it": the port installed in `path` becomes this app's.
+/// False when no program is found there. Worker thread.
+pub(crate) fn link_folder(
+    h: &super::recompilation::Handles,
+    item: &hydra_recomp::model::CatalogItem,
+    path: &Path,
+) -> bool {
+    let Some(r) = recomp::Ref::parse(&item.object_id, &item.slug) else {
+        return false;
+    };
+    if !path.is_dir() {
+        return false;
+    }
+    let Some(program) = recomp::find_executable(path, &item.name, None) else {
+        return false;
+    };
+    let marker = recomp::Marker {
+        slug: item.slug.clone(),
+        object_id: item.object_id.clone(),
+        version: item.version.clone(),
+        asset_name: recomp::LINKED_ASSET.into(),
+        linked: true,
+        executable_path: Some(program.to_string_lossy().into_owned()),
+        installed_at: hydra_core::library_actions::now_iso(),
+        name: Some(item.name.clone()),
+        icon_url: Some(item.icon_url.clone()),
+    };
+    if let Err(error) = recomp::write_marker(path, &marker) {
+        log::warn!("[recomp-scan] link {}: {error}", item.slug);
+        return false;
+    }
+    let _ = h.db.put_in(
+        keys::RECOMPILATION_INSTALLS,
+        &item.slug,
+        &path.to_string_lossy().into_owned(),
+    );
+    add_catalog_item_to_library(&h.db, &h.api, item);
+    recomp::add_disc(&h.db, &r, path, &item.name, item.icon_url.as_deref());
+    true
 }
 
 /// Resolves `/recompilation/{object_id}/{slug}` for any library entry or `/game/...`

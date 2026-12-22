@@ -34,7 +34,10 @@ fn parse_base(base: &str) -> Option<(&str, &str)> {
     Some((object_id, slug))
 }
 
-fn find_catalog_item(object_id: &str, slug: &str) -> Option<hydra_recomp::model::CatalogItem> {
+pub(super) fn find_catalog_item(
+    object_id: &str,
+    slug: &str,
+) -> Option<hydra_recomp::model::CatalogItem> {
     let dir = hydra_recomp::default_cache_dir();
     let catalog = hydra_recomp::fetch::shared_or_disk(&dir)
         .map(|(c, _)| c)
@@ -79,15 +82,13 @@ fn synthesize_details(item: &hydra_recomp::model::CatalogItem) -> Value {
         .collect();
     let hero = item.hero_url.as_ref().or(item.cover_url.as_ref());
     let icon = item.icon_url.as_ref().or(item.cover_url.as_ref());
-    let level = if item.handheld.as_ref().is_some_and(|h| h.ok) {
-        "platinum"
-    } else {
-        "gold"
-    };
     serde_json::json!({
         "name": item.name,
         "slug": item.slug,
+        "version": item.version,
         "iconUrl": icon,
+        // what the page of a catalog port shows (marelle_page.rs)
+        "catalog": item,
         "downloadCount": item.downloads,
         "license": item.license,
         "systems": systems,
@@ -103,17 +104,37 @@ fn synthesize_details(item: &hydra_recomp::model::CatalogItem) -> Value {
             "libraryImageUrl": item.cover_url,
             "libraryHeroImageUrl": hero,
             "iconUrl": icon
-        },
-        "tested": {
-            "level": level,
-            "features": [
-                { "key": "launch", "status": "works" },
-                { "key": "playtime", "status": "works" },
-                { "key": "cloudSaves", "status": "works" },
-                { "key": "controllerBigPicture", "status": if item.handheld.as_ref().is_some_and(|h| h.ok) { "works" } else { "untested" } }
-            ]
         }
     })
+}
+
+/// The systems the port has a file for, as the page's install button reads
+/// them (the install itself asks GitHub for the file).
+fn synthesize_assets(item: &hydra_recomp::model::CatalogItem) -> Vec<Value> {
+    use hydra_recomp::model::RecompOs;
+    if item.status == Some(hydra_recomp::filters::RecompStatus::Soon) {
+        return Vec::new();
+    }
+    let size = item
+        .size_label
+        .as_deref()
+        .and_then(crate::pages::recomp_words::size_bytes);
+    [
+        ("windows", RecompOs::Windows),
+        ("linux", RecompOs::Linux),
+        ("macos", RecompOs::Macos),
+    ]
+    .into_iter()
+    .filter(|(_, os)| item.systems.is_empty() || item.systems.contains(os))
+    .map(|(os, _)| {
+        serde_json::json!({
+            "os": os,
+            "name": item.assets.get(os),
+            "size": size,
+            "isInstallTarget": true
+        })
+    })
+    .collect()
 }
 
 fn synthesize_releases(item: &hydra_recomp::model::CatalogItem) -> Value {
@@ -131,7 +152,8 @@ fn synthesize_releases(item: &hydra_recomp::model::CatalogItem) -> Value {
             "publishedAt": item.released_at,
             "isLatest": true,
             "url": repo_url,
-            "notesMarkdown": notes
+            "notesMarkdown": notes,
+            "assets": synthesize_assets(item)
         }]
     })
 }

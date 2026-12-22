@@ -20,9 +20,9 @@ mod side_panel; // Dev-OS fork
 use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, Context, FontWeight, ImageSource, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, WeakEntity,
-    Window, div, img, point, prelude::*, px,
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div, point, prelude::*,
+    px,
 };
 use hydra_bp_nav::screen_actions::ScreenActionDefinition;
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
@@ -30,13 +30,12 @@ use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use self::data::{Edge, FilterType, Metadata, Mode, SearchKey, Update, Values};
 use self::header::{HeaderEvent, HeaderState};
 use crate::big_picture::app::BigPicture;
-use crate::big_picture::components::icon;
+use crate::big_picture::components::catalogue_tile;
 use crate::big_picture::components::input::{Input, InputState};
 use crate::big_picture::components::vertical_game_card::cover_art;
 use crate::big_picture::nav::{self, Handler, elements::FocusItem, elements::Group, layout as ids};
 use crate::big_picture::pages::library::art::Art;
 use crate::big_picture::theme;
-use crate::theme::{rgba8, white};
 
 /// The page's scroll box (the test script's `scroll page`).
 const SCROLL_ID: &str = "page";
@@ -49,7 +48,7 @@ const SENTINEL_KEY: &str = "catalogue-load-more-sentinel";
 const POINTER_SUPPRESSION_MS: u64 = 500;
 /// The grid's row gap, then its column gap.
 const ROW_GAP: f32 = 20.;
-const COLUMN_GAP: f32 = 16.;
+const COLUMN_GAP: f32 = catalogue_tile::GAP;
 
 /// The focus id of a game's card.
 fn card_focus_id(id: &str) -> String {
@@ -586,22 +585,10 @@ impl CataloguePage {
 
         // Full-width responsive portrait grid matching Big Picture Recompilations
         let page_w = vw.max(1.);
-        let side_pad = 40.;
+        let side_pad = theme::spacing(16.);
         let inner_w = (page_w - 2. * side_pad).max(1.);
-        let columns: usize = if vw >= 1440. {
-            7
-        } else if vw >= 1160. {
-            6
-        } else if vw >= 920. {
-            5
-        } else if vw >= 680. {
-            4
-        } else {
-            3
-        };
-        let column_w = ((inner_w - COLUMN_GAP * (columns as f32 - 1.)) / columns as f32)
-            .floor()
-            .max(120.);
+        let columns = catalogue_tile::columns(vw);
+        let (column_w, _) = catalogue_tile::cover_size(inner_w, columns, window.scale_factor());
 
         let grid_ids: Vec<String> = self.grid_item_ids();
         let mut overrides = HashMap::new();
@@ -792,20 +779,18 @@ impl CataloguePage {
     ) -> AnyElement {
         let s = &self.search;
         let has_items = !s.edges.is_empty();
-        let mode = self.values.mode;
         let suppressed = self.pointer_suppressed;
         let mut cells: Vec<AnyElement> = Vec::new();
         if s.loading && !has_items {
             for _ in 0..self.page_size {
-                cells.push(card::skeleton_card(mode, column_w, window));
+                cells.push(card::skeleton_card(column_w, window));
             }
         }
         let scale = window.scale_factor();
-        let cover_h = (column_w * 1.42).round();
+        let cover_h = (column_w * 4. / 3.).round();
         let fr = crate::app::i18n().language().starts_with("fr");
         for edge in &s.edges {
             let item_id = card_focus_id(&edge.id);
-            let focused = nav::is_focus_visible(&item_id);
             let open = {
                 let path = hydra_bp_data::helpers::game::game_details_path(
                     &edge.shop,
@@ -817,12 +802,15 @@ impl CataloguePage {
                 })
             };
 
-            let cover_img = edge.library_image_url.as_deref().and_then(|url| {
-                match cover_art(url, column_w, cover_h, scale) {
-                    Art::Ready { image, .. } => Some(image),
-                    _ => None,
-                }
-            });
+            let picture = |url: &str| cover_art(url, column_w, cover_h, scale);
+            // Dev-OS fork: Steam's own portrait first, the catalogue's
+            // (often wide) picture when the game has none
+            let portrait = crate::marelle::steam_cover(&edge.shop, &edge.object_id);
+            let art = match portrait.as_deref().map(picture) {
+                Some(Art::Failed) | None => edge.library_image_url.as_deref().map(picture),
+                found => found,
+            };
+            let cover_img = art.and_then(|art| art.image());
             let classics = edge.shop == "launchbox";
             let mut unique_sources = Vec::new();
             for src in &edge.download_sources {
@@ -832,144 +820,30 @@ impl CataloguePage {
             }
             let sources_count = unique_sources.len();
 
-            let has_cover = cover_img.is_some();
-
-            let card = div()
-                .id(SharedString::from(item_id.clone()))
-                .w(px(column_w))
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .cursor_pointer()
-                .child(
-                    div()
-                        .relative()
-                        .w(px(column_w))
-                        .h(px(cover_h))
-                        .rounded(px(16.))
-                        .overflow_hidden()
-                        .bg(theme::glass())
-                        .border(px(if focused { 3. } else { 1. }))
-                        .border_color(if focused { theme::ring() } else { white(0.08) })
-                        .children(cover_img.map(|img_src| {
-                            img(ImageSource::Render(img_src))
-                                .absolute()
-                                .inset_0()
-                                .size_full()
-                                .object_fit(ObjectFit::Cover)
-                        }))
-                        .when(!has_cover, |d| {
-                            d.child(
-                                div()
-                                    .absolute()
-                                    .inset_0()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(icon("game-controller", 30., theme::text_secondary())),
-                            )
-                        })
-                        .child(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .right_0()
-                                .bottom_0()
-                                .h(px(48.))
-                                .bg(gpui::linear_gradient(
-                                    180.,
-                                    gpui::linear_color_stop(rgba8(11, 17, 25, 0.0), 0.),
-                                    gpui::linear_color_stop(rgba8(11, 17, 25, 0.85), 1.),
-                                )),
-                        )
-                        .child(
-                            div()
-                                .absolute()
-                                .left(px(8.))
-                                .right(px(8.))
-                                .bottom(px(8.))
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .gap(px(6.))
-                                .child(
-                                    div()
-                                        .w(px(22.))
-                                        .h(px(22.))
-                                        .rounded_full()
-                                        .bg(rgba8(15, 23, 34, 0.82))
-                                        .border_1()
-                                        .border_color(white(0.14))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .child(div().w(px(8.)).h(px(8.)).rounded_full().bg(
-                                            if classics {
-                                                theme::primary()
-                                            } else {
-                                                theme::accent_teal()
-                                            },
-                                        )),
-                                )
-                                .when(sources_count > 0, |d| {
-                                    d.child(
-                                        div()
-                                            .px(px(7.))
-                                            .py(px(3.))
-                                            .rounded(px(8.))
-                                            .bg(rgba8(15, 23, 34, 0.82))
-                                            .border_1()
-                                            .border_color(white(0.12))
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(4.))
-                                            .child(icon("squares-four", 11., theme::text()))
-                                            .child(
-                                                div()
-                                                    .text_size(px(11.))
-                                                    .font_weight(FontWeight::BOLD)
-                                                    .text_color(theme::text())
-                                                    .child(sources_count.to_string()),
-                                            ),
-                                    )
-                                }),
-                        ),
-                )
-                .child(
-                    div()
-                        .w_full()
-                        .px(px(2.))
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .child(
-                            div()
-                                .text_size(px(13.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(if focused {
-                                    theme::primary()
-                                } else {
-                                    theme::text()
-                                })
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .child(edge.title.clone()),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(11.))
-                                .text_color(theme::text_secondary())
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .child(if classics {
-                                    if fr { "Classique" } else { "Classic" }
-                                } else {
-                                    "PC"
-                                }),
-                        ),
-                );
+            // Dev-OS fork: the cover the three catalogues share
+            let mut line = edge.genres.first().map_or_else(
+                || {
+                    match (classics, fr) {
+                        (false, _) => "PC",
+                        (true, true) => "Classique",
+                        (true, false) => "Classic",
+                    }
+                    .to_string()
+                },
+                |genre| data::genre_name(genre),
+            );
+            if sources_count > 0 {
+                let s = if sources_count > 1 { "s" } else { "" };
+                line = format!("{line}, {sources_count} source{s}");
+            }
+            let card = catalogue_tile::cover(
+                &item_id,
+                (column_w, cover_h),
+                cover_img,
+                None,
+                edge.title.clone(),
+                line,
+            );
 
             let mut item = FocusItem::new(item_id.clone())
                 .label(edge.title.clone())
@@ -984,7 +858,7 @@ impl CataloguePage {
         }
         if s.loading_more {
             for _ in 0..self.page_size {
-                cells.push(card::skeleton_card(mode, column_w, window));
+                cells.push(card::skeleton_card(column_w, window));
             }
         }
         let status = |id: &'static str, text: SharedString, overrides: Option<FocusOverrides>| {

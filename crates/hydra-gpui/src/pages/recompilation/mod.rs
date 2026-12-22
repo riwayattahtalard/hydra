@@ -40,6 +40,8 @@ use crate::ui_thread;
 
 mod cloud;
 mod install;
+// Dev-OS fork: the page as Marelle draws it
+mod marelle_page;
 pub(crate) mod markdown;
 mod play_section;
 mod preload;
@@ -773,12 +775,21 @@ impl RecompilationPage {
             });
         }
         if !hero.is_empty() {
-            // __hero-backdrop: blur(2px)
+            // __hero-backdrop: blur(2px); Dev-OS fork: sharp in Marelle's hero
+            let sharp = crate::custom_theme::current().is_none();
             let sigma = app::scale();
             let weak = cx.entity().downgrade();
             crate::images::load_processed(
                 hero,
                 move |img| {
+                    if sharp {
+                        let img = if img.width() > 1920 {
+                            img.resize(1920, u32::MAX, image::imageops::FilterType::Triangle)
+                        } else {
+                            img
+                        };
+                        return img.to_rgba8();
+                    }
                     let small = img.resize(
                         img.width() / 2,
                         img.height() / 2,
@@ -1214,7 +1225,16 @@ impl RecompilationPage {
         modal::confirm(
             modal::Confirm::new(
                 tw("uninstall_title", &[("name", name.as_str().into())]),
-                t("uninstall_description"),
+                // Dev-OS fork: a linked folder is only forgotten
+                if self.state.linked {
+                    crate::marelle::say(
+                        "The app forgets this folder. Its files stay where they are.",
+                        "L’application oublie ce dossier. Ses fichiers restent en place.",
+                    )
+                    .into()
+                } else {
+                    t("uninstall_description")
+                },
                 t("uninstall"),
                 t("cancel"),
                 true,
@@ -1693,19 +1713,19 @@ impl RecompilationPage {
             .into_any_element()
     }
 
-    fn render_hero(
+    /// The hero's buttons (Dev-OS fork: their own function, for
+    /// marelle_page.rs).
+    fn hero_actions(
         &mut self,
         now: Instant,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let name = self.detail("/name");
-        let version = self.detail("/version");
+    ) -> Vec<AnyElement> {
         let downloading = self.progress.as_ref().is_some_and(|p| p.0 == "downloading");
         let extracting = self.progress.as_ref().is_some_and(|p| p.0 == "extracting")
             || (self.state.is_installing && !downloading);
         let installed = self.state.installed;
-        let has_update = installed && self.state.version.as_deref() != Some(version.as_str());
+        let has_update = self.update_ready();
         let needs_rom = self.needs_rom();
         let running = self.running;
         // the game's files are being written while a PS4 PKG extracts or
@@ -1880,14 +1900,29 @@ impl RecompilationPage {
                     .into_any_element(),
             );
         }
-        let playtime = self.playtime();
-        // the no-file note
-        let shows_no_file_note = self.releases_ok
+        actions
+    }
+
+    /// The note why this system has no build.
+    fn shows_no_file_note(&self) -> bool {
+        self.releases_ok
             && self.loaded
-            && !installed
-            && !downloading
-            && !extracting
-            && self.latest_asset().is_none();
+            && !self.state.installed
+            && !self.state.is_installing
+            && self.progress.is_none()
+            && self.latest_asset().is_none()
+    }
+
+    fn render_hero(
+        &mut self,
+        now: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let name = self.detail("/name");
+        let actions = self.hero_actions(now, window, cx);
+        let playtime = self.playtime();
+        let shows_no_file_note = self.shows_no_file_note();
         div()
             .relative()
             .overflow_hidden()
@@ -2338,7 +2373,22 @@ impl RecompilationPage {
             window.request_animation_frame();
         }
         let play = self.render_play_section(cx);
-        // Tested on Hydra
+        let tested = self.tested_body();
+        let about = self.about_body();
+        div()
+            .w(px(width))
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(self.side_section("play", t("play_section_title"), now, play, cx))
+            .child(self.side_section("tested", t("tested_title"), now, tested, cx))
+            .child(self.side_section("about", t("about_project"), now, about, cx))
+            .into_any_element()
+    }
+
+    /// Tested on Hydra
+    fn tested_body(&self) -> gpui::Div {
         let level = {
             let l = self.detail("/tested/level");
             if l.is_empty() {
@@ -2366,7 +2416,7 @@ impl RecompilationPage {
                 })
                 .collect();
         let working = features.iter().filter(|f| f.1).count();
-        let tested = div()
+        div()
             .p(px(16.))
             .flex()
             .flex_col()
@@ -2414,8 +2464,11 @@ impl RecompilationPage {
                                 .child(t(&format!("tested_feature_{key}"))),
                         )
                 }),
-            ));
-        // About the project
+            ))
+    }
+
+    /// About the project
+    fn about_body(&self) -> gpui::Div {
         let systems: Vec<String> = self
             .details
             .as_ref()
@@ -2452,7 +2505,7 @@ impl RecompilationPage {
             rows.push(("law-14", t("license"), license));
         }
         let repository = self.detail("/repository/url");
-        let about = div()
+        div()
             .p(px(16.))
             .flex()
             .flex_col()
@@ -2532,17 +2585,7 @@ impl RecompilationPage {
                             .size(px(14.))
                             .text_color(hex(theme::SUBTLE)),
                     ),
-            );
-        div()
-            .w(px(width))
-            .flex_none()
-            .flex()
-            .flex_col()
-            .gap(px(12.))
-            .child(self.side_section("play", t("play_section_title"), now, play, cx))
-            .child(self.side_section("tested", t("tested_title"), now, tested, cx))
-            .child(self.side_section("about", t("about_project"), now, about, cx))
-            .into_any_element()
+            )
     }
 }
 
@@ -2597,6 +2640,13 @@ impl Render for RecompilationPage {
         let sidebar = (container * 0.28).clamp(280.0, 380.0);
         let content = container - GUTTER - sidebar;
         let column = content.min(800.0);
+        // Dev-OS fork: Marelle's page, unless a custom theme styles
+        // upstream's
+        let marelle = crate::custom_theme::current().is_none();
+        if marelle {
+            let body = self.render_marelle(page, now, window, cx);
+            return self.finish(root, body, now, window, cx);
+        }
         let hero = self.render_hero(now, window, cx);
         let tabs = self.render_tabs(cx);
         let main = if self.tab == "about" {
@@ -2626,6 +2676,20 @@ impl Render for RecompilationPage {
                 .child(div().flex_1().min_w_0().flex().justify_center().child(main))
                 .child(side),
         );
+        self.finish(root, body, now, window, cx)
+    }
+}
+
+impl RecompilationPage {
+    /// The page's scroller and its modals over `body`.
+    fn finish(
+        &mut self,
+        root: gpui::Stateful<gpui::Div>,
+        body: gpui::Div,
+        now: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let scrolled = self.scroll.render(now, window, body);
         // the ROM's bar sweeps while it extracts
         if self.rom_download.phase == Some("extracting") {

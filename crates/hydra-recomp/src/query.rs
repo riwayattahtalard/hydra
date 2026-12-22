@@ -17,10 +17,28 @@ pub enum SortBy {
     Name,
 }
 
+/// The most rows one query gives.
+pub const MAX_LIMIT: usize = 600;
+
+/// Ports that ask for nothing, or are marked easy.
+pub fn is_easy_setup(item: &CatalogItem) -> bool {
+    item.needs
+        .as_deref()
+        .is_none_or(|n| n.trim().is_empty() || n.to_lowercase().contains("nothing"))
+        || item.tags.iter().any(|tag| tag.eq_ignore_ascii_case("easy"))
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Query {
     pub search: String,
     pub origin: Option<String>,
+    /// Any of these consoles, genres (nothing: all), and all of these
+    /// features, next to the single `origin`, `genre` and `feature`.
+    pub origins: Vec<String>,
+    pub genres: Vec<String>,
+    pub features: Vec<RecompFeatureId>,
+    pub easy_only: bool,
+    pub new_only: bool,
     pub os: Option<RecompOs>,
     pub genre: Option<String>,
     pub feature: Option<RecompFeatureId>,
@@ -32,7 +50,7 @@ pub struct Query {
     pub hide_upcoming: bool,
     pub sort_by: SortBy,
     pub offset: usize,
-    /// 1..=200, default 60.
+    /// 1..=[`MAX_LIMIT`], default 60.
     pub limit: Option<usize>,
 }
 
@@ -123,6 +141,20 @@ pub fn run(
             if genre.is_some_and(|g| item.genre.as_deref() != Some(g)) {
                 return false;
             }
+            if !query.genres.is_empty()
+                && !item
+                    .genre
+                    .as_ref()
+                    .is_some_and(|g| query.genres.contains(g))
+            {
+                return false;
+            }
+            if !query.features.iter().all(|f| item.feature_ids.contains(f)) {
+                return false;
+            }
+            if query.easy_only && !is_easy_setup(item) {
+                return false;
+            }
             if query
                 .feature
                 .is_some_and(|f| !item.feature_ids.contains(&f))
@@ -188,7 +220,7 @@ pub fn run(
             count: origin_counts.get(o.id.as_str()).copied().unwrap_or(0),
             ..o.clone()
         })
-        .filter(|o| o.count > 0 || Some(o.id.as_str()) == origin)
+        .filter(|o| o.count > 0 || Some(o.id.as_str()) == origin || query.origins.contains(&o.id))
         .collect();
     origins.sort_by(|a, b| {
         (a.id == "other")
@@ -205,6 +237,12 @@ pub fn run(
             .collect(),
         None => base.clone(),
     };
+    if !query.origins.is_empty() {
+        filtered.retain(|item| query.origins.iter().any(|o| o == origin_key(item)));
+    }
+    if query.new_only {
+        filtered.retain(|item| is_recently_added(&item.added_at, now));
+    }
     filtered.sort_by(|a, b| {
         if query.installed_only {
             let ord = installed
@@ -227,7 +265,7 @@ pub fn run(
     });
 
     let total = filtered.len();
-    let limit = query.limit.unwrap_or(60).clamp(1, 200);
+    let limit = query.limit.unwrap_or(60).clamp(1, MAX_LIMIT);
     let items = filtered
         .into_iter()
         .skip(query.offset)

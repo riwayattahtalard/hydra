@@ -1,30 +1,37 @@
 //! Dev-OS fork: the RecompLauncher PC-port catalog (`/recomp-catalog`).
 //!
-//! The 4.x fork's "Recompilations" page on Neo: the catalog from
-//! `hydra-recomp`, its filters, sort, badges, and Install / Play through the
-//! same `hydra-emulators::recompilation` calls as the official ports (their
-//! object id is `ext_<slug>`). Strings are in this file (French and English)
-//! so upstream locale files stay untouched.
+//! The catalog from `hydra-recomp` as Marelle draws it: the sorts beside the
+//! title, a panel of filters on the left, covers on the right. A cover opens
+//! the port's page, which installs and plays it. Strings are in this file
+//! (French and English) so upstream locale files stay untouched.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
+    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px, svg,
 };
 use hydra_emulators::recompilation as recomp;
-use hydra_recomp::filters::{RecompFeatureId, RecompStatus, is_recently_added};
-use hydra_recomp::model::{Catalog, CatalogItem};
-use hydra_recomp::query::{InstallInfo, Query, QueryResult, SortBy};
+use hydra_recomp::filters::RecompFeatureId;
+use hydra_recomp::model::Catalog;
+use hydra_recomp::query::{InstallInfo, MAX_LIMIT, Query, QueryResult, SortBy};
 
+use super::home::marelle_view::{chip, cover_tile};
+use super::recomp_words as words;
 use crate::app;
+use crate::components::checkbox::checkbox_colored;
 use crate::components::{ButtonTheme, ScrollArea, button};
+use crate::marelle;
 use crate::nav::NavEvent;
-use crate::theme::{self, hex};
+use crate::theme::hex;
 use crate::ui_thread;
 
+/// The page's sides, the covers' gap and the filter panel.
+const SIDE: f32 = 28.0;
+const GAP: f32 = 18.0;
+const PANEL_WIDTH: f32 = 236.0;
 const PAGE_SIZE: usize = 60;
 
 fn fr() -> bool {
@@ -32,7 +39,7 @@ fn fr() -> bool {
 }
 
 /// The page's strings: (English, French).
-pub(crate) fn t(key: &str) -> &'static str {
+fn t(key: &str) -> &'static str {
     let (en, fr_text) = match key {
         "title" => ("Recompilations", "Recompilations"),
         "subtitle" => (
@@ -46,49 +53,34 @@ pub(crate) fn t(key: &str) -> &'static str {
         ),
         "offline" => ("Offline: cached catalog", "Hors ligne : catalogue en cache"),
         "refresh" => ("Refresh", "Actualiser"),
-        "search" => (
-            "Search a port or a game…",
-            "Rechercher un portage ou un jeu…",
-        ),
+        "search" => ("Search…", "Rechercher…"),
         "more" => ("Show more", "Afficher plus"),
         "empty" => (
             "No port matches these filters",
             "Aucun portage ne correspond à ces filtres",
         ),
-        "install" => ("Install", "Installer"),
-        "installing" => ("Installing…", "Installation…"),
-        "update" => ("Update", "Mettre à jour"),
-        "play" => ("Play", "Jouer"),
-        "play_game" => ("Play {}", "Jouer à {}"),
-        "installed" => ("Installed", "Installé"),
-        "failed" => ("Failed", "Échec"),
+        "clear" => ("Clear the filters", "Effacer les filtres"),
         "sort_popular" => ("Popular", "Populaires"),
-        "sort_added" => ("Recently added", "Ajoutés récemment"),
-        "sort_recent" => ("Latest release", "Dernière version"),
+        "sort_added" => ("New", "Ajouts récents"),
+        "sort_recent" => ("Updated", "Mis à jour"),
         "sort_stars" => ("Stars", "Étoiles"),
-        "sort_name" => ("Name", "Nom"),
-        "os_all" => ("All systems", "Tous les systèmes"),
-        "consoles_all" => ("All consoles", "Toutes les consoles"),
+        "sort_name" => ("A to Z", "A à Z"),
+        "group_origin" => ("Original console", "Console d'origine"),
+        "group_comfort" => ("Comfort", "Confort"),
+        "group_state" => ("Show", "Afficher"),
+        "group_genre" => ("Genre", "Genre"),
+        "group_features" => ("Features", "Fonctions"),
         "consoles_more" => ("More consoles", "Plus de consoles"),
         "consoles_less" => ("Fewer consoles", "Moins de consoles"),
-        "this_pc" => ("This PC", "Ce PC"),
-        "genre_all" => ("All genres", "Tous les genres"),
-        "feature_all" => ("All features", "Toutes les fonctions"),
-        "new_only" => ("New", "Nouveautés"),
-        "handheld" => ("Handheld", "Portable"),
-        "installed_only" => ("Installed", "Installés"),
-        "updates" => ("Updates", "Mises à jour"),
-        "achievements" => ("Achievements", "Succès"),
+        "easy" => ("Easy setup", "Configuration facile"),
+        "handheld" => ("Great on handhelds", "Console portable"),
         "multiplayer" => ("Multiplayer", "Multijoueur"),
-        "hide_soon" => ("Hide upcoming", "Masquer à venir"),
-        "badge_new" => ("New", "Nouveau"),
-        "badge_update" => ("Update", "Mise à jour"),
-        "badge_pack" => ("Pack", "Pack"),
-        "status_soon" => ("Coming soon", "Bientôt"),
-        "status_archived" => ("Archived", "Archivé"),
-        "status_complete" => ("Complete", "Terminé"),
-        "status_ended" => ("Ended", "Arrêté"),
-        "status_paused" => ("Paused", "En pause"),
+        "achievements" => ("Achievements", "Succès"),
+        "installed_only" => ("Installed", "Installées"),
+        "updates" => ("Update ready", "Mise à jour prête"),
+        "new_only" => ("New", "Nouveautés"),
+        "hide_soon" => ("Hide upcoming", "Masquer celles à venir"),
+        "this_pc" => ("For this PC only", "Pour ce PC seulement"),
         "feature_widescreen" => ("Widescreen", "Écran large"),
         "feature_highResolution" => ("High resolution", "Haute résolution"),
         "feature_highFramerate" => ("High frame rate", "Haute fréquence"),
@@ -103,22 +95,17 @@ pub(crate) fn t(key: &str) -> &'static str {
     if fr() { fr_text } else { en }
 }
 
-pub(crate) fn feature_key(id: RecompFeatureId) -> String {
+/// A feature's name in the interface's language.
+pub(crate) fn feature_name(id: RecompFeatureId) -> &'static str {
+    t(&feature_key(id))
+}
+
+fn feature_key(id: RecompFeatureId) -> String {
     let name = serde_json::to_value(id)
         .ok()
         .and_then(|v| v.as_str().map(str::to_string))
         .unwrap_or_default();
     format!("feature_{name}")
-}
-
-fn status_key(status: RecompStatus) -> &'static str {
-    match status {
-        RecompStatus::Soon => "status_soon",
-        RecompStatus::Archived => "status_archived",
-        RecompStatus::Complete => "status_complete",
-        RecompStatus::Ended => "status_ended",
-        RecompStatus::Paused => "status_paused",
-    }
 }
 
 const SORTS: [(SortBy, &str); 5] = [
@@ -129,7 +116,7 @@ const SORTS: [(SortBy, &str); 5] = [
     (SortBy::Name, "sort_name"),
 ];
 
-pub(crate) const FEATURES: [RecompFeatureId; 9] = [
+const FEATURES: [RecompFeatureId; 9] = [
     RecompFeatureId::Widescreen,
     RecompFeatureId::HighResolution,
     RecompFeatureId::HighFramerate,
@@ -141,12 +128,6 @@ pub(crate) const FEATURES: [RecompFeatureId; 9] = [
     RecompFeatureId::Achievements,
 ];
 
-#[derive(Clone, PartialEq)]
-enum Action {
-    Installing,
-    Failed(String),
-}
-
 enum Load {
     Loading,
     Ready(Arc<Catalog>),
@@ -156,11 +137,9 @@ enum Load {
 pub struct RecompCatalogPage {
     load: Load,
     query: Query,
-    new_only: bool,
     this_pc_only: bool,
     all_origins: bool,
     installed: HashMap<String, InstallInfo>,
-    actions: HashMap<String, Action>,
     /// The last query's result and what it was computed for: the filters
     /// run over ~2900 ports, so not on every frame.
     cached: Option<(String, QueryResult)>,
@@ -169,9 +148,8 @@ pub struct RecompCatalogPage {
     scroll: ScrollArea,
     search: gpui::Entity<gpui_elements::editable_text::EditableTextState>,
     _search_sub: gpui::Subscription,
-    /// Dev-OS fork: the port shown in the side panel, and folded groups.
-    selected: Option<String>,
-    collapsed: std::collections::HashSet<String>,
+    /// The filter panel's groups that are folded.
+    collapsed: std::collections::HashSet<&'static str>,
 }
 
 impl gpui::EventEmitter<NavEvent> for RecompCatalogPage {}
@@ -232,18 +210,15 @@ impl RecompCatalogPage {
                 limit: Some(PAGE_SIZE),
                 ..Query::default()
             },
-            new_only: false,
             this_pc_only: true,
             all_origins: false,
             installed: HashMap::new(),
-            actions: HashMap::new(),
             cached: None,
             images: HashMap::new(),
             scroll: ScrollArea::new(),
             search,
             _search_sub: search_sub,
-            selected: None,
-            collapsed: Default::default(),
+            collapsed: ["genre", "features"].into_iter().collect(),
         };
         page.fetch(false, cx);
         page.take_pending_search(cx);
@@ -282,9 +257,8 @@ impl RecompCatalogPage {
 
     fn ensure_result(&mut self) {
         let key = format!(
-            "{:?}|{}|{}|{:?}",
+            "{:?}|{}|{:?}",
             self.query,
-            self.new_only,
             self.this_pc_only,
             self.installed
                 .iter()
@@ -310,7 +284,8 @@ impl RecompCatalogPage {
             self.images.insert(url.clone(), None);
             let page = cx.entity().downgrade();
             let key = url.clone();
-            let device_w = (64.0 * crate::app::scale()).ceil() as u32;
+            // a cover at its widest tile
+            let device_w = (230.0 * crate::app::scale()).ceil() as u32;
             crate::images::load_max_width(url, device_w, move |image, cx| {
                 let _ = page.update(cx, |page, cx| {
                     page.images.insert(key, Some(image));
@@ -385,21 +360,7 @@ impl RecompCatalogPage {
             query.os = Some(hydra_recomp::release::current_os());
         }
         let now = chrono::Utc::now();
-        let mut result = hydra_recomp::query::run(catalog, &self.installed, &query, now);
-        if self.new_only {
-            // the window is small: filter the page's rows, recount the total
-            let mut all = query.clone();
-            all.offset = 0;
-            all.limit = Some(200);
-            let rows = hydra_recomp::query::run(catalog, &self.installed, &all, now);
-            result.items = rows
-                .items
-                .into_iter()
-                .filter(|i| is_recently_added(&i.item.added_at, now))
-                .collect();
-            result.total = result.items.len();
-        }
-        result
+        hydra_recomp::query::run(catalog, &self.installed, &query, now)
     }
 
     fn set(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Self)) {
@@ -407,771 +368,461 @@ impl RecompCatalogPage {
         self.query.limit = Some(PAGE_SIZE);
         cx.notify();
     }
-
-    fn install(&mut self, item: &CatalogItem, cx: &mut Context<Self>) {
-        let Some(r) = recomp::Ref::parse(&item.object_id, &item.slug) else {
-            return;
-        };
-        self.actions.insert(item.slug.clone(), Action::Installing);
-        cx.notify();
-        let slug = item.slug.clone();
-        let page = cx.entity().downgrade();
-        let h = super::recompilation::handles();
-        ui_thread::spawn(
-            "recomp-catalog-install",
-            move || super::recompilation::with_ctx(&h, |ctx| recomp::install(ctx, &r, None)),
-            move |result, cx| {
-                let _ = page.update(cx, |page, cx| {
-                    if result.ok {
-                        page.actions.remove(&slug);
-                        super::recomp_adopt::refresh_library_entries();
-                    } else {
-                        let reason = result.reason.unwrap_or_else(|| "install_failed".into());
-                        log::error!("[recomp-catalog] install {slug}: {reason}");
-                        page.actions.insert(slug, Action::Failed(reason));
-                    }
-                    page.reload_installed(cx);
-                    cx.notify();
-                });
-            },
-        );
-    }
-
-    fn play(&mut self, item: &CatalogItem, cx: &mut Context<Self>) {
-        self.play_game(item, None, cx);
-    }
-
-    /// Dev-OS fork: one game of a multi-game pack, or the port itself.
-    fn play_game(&mut self, item: &CatalogItem, game: Option<String>, cx: &mut Context<Self>) {
-        let Some(r) = recomp::Ref::parse(&item.object_id, &item.slug) else {
-            return;
-        };
-        let slug = item.slug.clone();
-        let page = cx.entity().downgrade();
-        let h = super::recompilation::handles();
-        ui_thread::spawn(
-            "recomp-catalog-play",
-            move || {
-                super::recompilation::with_ctx(&h, |ctx| {
-                    recomp::play_pack_game(ctx, &r, game.as_deref())
-                })
-            },
-            move |result, cx| {
-                if !result.ok {
-                    let reason = result.reason.unwrap_or_else(|| "launch_failed".into());
-                    log::error!("[recomp-catalog] play {slug}: {reason}");
-                    let _ = page.update(cx, |page, cx| {
-                        page.actions.insert(slug, Action::Failed(reason));
-                        cx.notify();
-                    });
-                }
-            },
-        );
-    }
 }
 
-fn chip(
-    id: impl Into<SharedString>,
-    label: impl Into<SharedString>,
-    active: bool,
-) -> gpui::Stateful<gpui::Div> {
-    let id: SharedString = id.into();
-    div()
-        .id(gpui::ElementId::Name(id))
-        .px(px(12.))
-        .py(px(6.))
-        .rounded(px(10.))
-        // Dev-OS fork: Marelle's choices, white when on
-        .bg(if active {
-            hex(crate::marelle::INK)
-        } else {
-            hex(crate::marelle::PANEL)
-        })
-        .text_size(px(theme::SMALL_SIZE))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(if active {
-            hex(crate::marelle::GROUND)
-        } else {
-            hex(crate::marelle::INK)
-        })
-        .cursor_pointer()
-        .when(!active, |d| d.hover(|s| s.bg(hex(crate::marelle::RAISED))))
-        .child(label.into())
+/// One group of the filter panel: its boxes, by key and label.
+struct FilterGroup {
+    key: &'static str,
+    title: &'static str,
+    boxes: Vec<(String, String, bool)>,
+    /// "More" / "fewer" under the boxes.
+    more: Option<String>,
 }
 
-fn badge(label: &str, color: u32) -> AnyElement {
-    div()
-        .px(px(6.))
-        .py(px(1.))
-        .rounded(px(4.))
-        .bg(hex(color))
-        .text_size(px(theme::TINY_SIZE))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(hex(0xffffff))
-        .child(label.to_string())
-        .into_any_element()
-}
-
-/// The next value in a cycle, `None` being "all".
-pub(crate) fn cycle<T: Clone + PartialEq>(current: &Option<T>, values: &[T]) -> Option<T> {
-    match current {
-        None => values.first().cloned(),
-        Some(value) => {
-            let index = values.iter().position(|v| v == value).map_or(0, |i| i + 1);
-            values.get(index).cloned()
+fn flip<T: PartialEq>(list: &mut Vec<T>, value: T) {
+    match list.iter().position(|v| *v == value) {
+        Some(at) => {
+            list.remove(at);
         }
+        None => list.push(value),
     }
 }
 
-impl Render for RecompCatalogPage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let header = div()
+impl RecompCatalogPage {
+    /// The title and its line, then the sorts.
+    fn header(&self, cx: &mut Context<Self>) -> Div {
+        let line = match &self.cached {
+            Some((_, result)) => {
+                let total = app::i18n().format_number(result.total as f64);
+                let text = if fr() {
+                    format!(
+                        "{total} portages natifs. Vous apportez votre propre copie de chaque jeu."
+                    )
+                } else {
+                    format!("{total} native ports. Bring your own copy of each game.")
+                };
+                if result.offline {
+                    format!("{text} {}.", t("offline"))
+                } else {
+                    text
+                }
+            }
+            None => t("subtitle").to_string(),
+        };
+        div()
             .flex()
-            .items_center()
+            .flex_wrap()
+            .items_end()
             .justify_between()
+            .gap(px(16.))
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(2.))
+                    .gap(px(6.))
+                    .child(marelle::title(t("title"), 36.))
                     .child(
                         div()
-                            .text_size(px(24.))
-                            .font_family(crate::marelle::title_font())
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(hex(theme::MUTED))
-                            .child(t("title")),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(theme::HINT_SIZE))
-                            .text_color(hex(theme::SUBTLE))
-                            .child(t("subtitle")),
+                            .text_size(px(15.))
+                            .text_color(hex(marelle::MUTE))
+                            .child(line),
                     ),
             )
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap(px(8.))
-                    .child(
-                        div()
-                            .w(px(320.))
-                            .child(crate::components::text_field::text_field(
-                                "recomp-search",
-                                &self.search,
-                                t("search"),
-                                crate::components::text_field::FieldTheme::Dark,
-                            )),
-                    )
-                    .child(
+                    .children(SORTS.iter().map(|&(sort, key)| {
+                        chip(key, t(key).into(), self.query.sort_by == sort).on_click(cx.listener(
+                            move |page, _, _, cx| page.set(cx, |p| p.query.sort_by = sort),
+                        ))
+                    }))
+                    .child(crate::components::tooltip::attach(
                         button("recomp-refresh", ButtonTheme::Outline)
-                            .small(true)
-                            .label(t("refresh"))
-                            .on_click(cx.listener(|page, _, _, cx| page.fetch(true, cx))),
-                    ),
-            );
-
-        let status = match &self.load {
-            Load::Loading => Some(div().child(t("loading")).into_any_element()),
-            Load::Failed(error) => Some(
-                div()
-                    .text_color(hex(theme::ERROR))
-                    .child(format!("{} ({error})", t("error")))
-                    .into_any_element(),
-            ),
-            Load::Ready(_) => None,
-        };
-        if let Some(status) = status {
-            return self.page_shell(window, cx, header, status);
-        }
-        self.ensure_result();
-        let Some((_, result)) = self.cached.clone() else {
-            return self.page_shell(window, cx, header, div().into_any_element());
-        };
-        let urls: Vec<String> = result
-            .items
-            .iter()
-            .filter_map(|row| {
-                row.item
-                    .cover_url
-                    .clone()
-                    .or_else(|| row.item.icon_url.clone())
-            })
-            .collect();
-        self.request_images(urls, cx);
-
-        let sort_label = SORTS
-            .iter()
-            .find(|(s, _)| *s == self.query.sort_by)
-            .map_or("", |(_, k)| t(k));
-        let genres: Vec<String> = result.genres.iter().map(|c| c.id.clone()).collect();
-        let genre_label = self
-            .query
-            .genre
-            .clone()
-            .unwrap_or_else(|| t("genre_all").to_string());
-        let feature_label = self.query.feature.map_or_else(
-            || t("feature_all").to_string(),
-            |f| t(&feature_key(f)).to_string(),
-        );
-
-        let toggles: [(&str, &str, bool); 6] = [
-            ("handheld", "handheld", self.query.handheld_only),
-            ("installed", "installed_only", self.query.installed_only),
-            ("updates", "updates", self.query.updates_only),
-            ("achievements", "achievements", self.query.achievements_only),
-            ("multiplayer", "multiplayer", self.query.multiplayer_only),
-            ("hide-soon", "hide_soon", self.query.hide_upcoming),
-        ];
-
-        let filters = div()
-            .flex()
-            .flex_wrap()
-            .gap(px(8.))
-            .child(
-                chip("recomp-sort", sort_label, true).on_click(cx.listener(|page, _, _, cx| {
-                    page.set(cx, |p| {
-                        let i = SORTS
-                            .iter()
-                            .position(|(s, _)| *s == p.query.sort_by)
-                            .unwrap_or(0);
-                        p.query.sort_by = SORTS[(i + 1) % SORTS.len()].0;
-                    })
-                })),
+                            .glyph("sync-16", 16.)
+                            .on_click(cx.listener(|page, _, _, cx| page.fetch(true, cx)))
+                            .min_h(px(36.))
+                            .size(px(36.))
+                            .p_0()
+                            .relative(),
+                        "recomp-refresh",
+                        t("refresh"),
+                        crate::components::tooltip::Place::Bottom,
+                    )),
             )
-            .child(
-                chip(
-                    "recomp-os",
-                    if self.this_pc_only {
-                        t("this_pc")
-                    } else {
-                        t("os_all")
-                    },
-                    self.this_pc_only,
-                )
-                .on_click(
-                    cx.listener(|page, _, _, cx| {
-                        page.set(cx, |p| p.this_pc_only = !p.this_pc_only)
-                    }),
-                ),
-            )
-            .child(
-                chip("recomp-genre", genre_label, self.query.genre.is_some()).on_click(
-                    cx.listener(move |page, _, _, cx| {
-                        let next = cycle(&page.query.genre, &genres);
-                        page.set(cx, |p| p.query.genre = next)
-                    }),
-                ),
-            )
-            .child(
-                chip(
-                    "recomp-feature",
-                    feature_label,
-                    self.query.feature.is_some(),
-                )
-                .on_click(cx.listener(|page, _, _, cx| {
-                    let next = cycle(&page.query.feature, &FEATURES);
-                    page.set(cx, |p| p.query.feature = next)
-                })),
-            )
-            .child(
-                chip(
-                    "recomp-new",
-                    format!("{} ({})", t("new_only"), result.new_count),
-                    self.new_only,
-                )
-                .on_click(cx.listener(|page, _, _, cx| page.set(cx, |p| p.new_only = !p.new_only))),
-            )
-            .children(toggles.into_iter().map(|(id, key, active)| {
-                chip(format!("recomp-{id}"), t(key), active).on_click(cx.listener(
-                    move |page, _, _, cx| {
-                        page.set(cx, |p| {
-                            let q = &mut p.query;
-                            match id {
-                                "handheld" => q.handheld_only = !q.handheld_only,
-                                "installed" => q.installed_only = !q.installed_only,
-                                "updates" => q.updates_only = !q.updates_only,
-                                "achievements" => q.achievements_only = !q.achievements_only,
-                                "multiplayer" => q.multiplayer_only = !q.multiplayer_only,
-                                _ => q.hide_upcoming = !q.hide_upcoming,
-                            }
-                        })
-                    },
-                ))
-            }));
+    }
 
-        const TOP_ORIGINS: usize = 10;
+    fn filter_groups(&self, result: &QueryResult) -> Vec<FilterGroup> {
+        const TOP_ORIGINS: usize = 6;
+        let q = &self.query;
         let shown = if self.all_origins {
             result.origins.len()
         } else {
             TOP_ORIGINS
         };
-        let mut consoles = div().flex().flex_wrap().gap(px(8.)).child(
-            chip(
-                "recomp-origin-all",
-                t("consoles_all"),
-                self.query.origin.is_none(),
-            )
-            .on_click(cx.listener(|page, _, _, cx| page.set(cx, |p| p.query.origin = None))),
-        );
-        for origin in result.origins.iter().take(shown) {
-            let id = origin.id.clone();
-            let active = self.query.origin.as_deref() == Some(id.as_str());
-            consoles = consoles.child(
-                chip(
-                    format!("recomp-origin-{id}"),
-                    format!("{} ({})", origin.name, origin.count),
-                    active,
-                )
-                .on_click(cx.listener(move |page, _, _, cx| {
-                    let id = id.clone();
-                    page.set(cx, |p| {
-                        p.query.origin = if active { None } else { Some(id) }
-                    })
-                })),
-            );
-        }
-        if result.origins.len() > TOP_ORIGINS {
-            let label = if self.all_origins {
-                t("consoles_less").to_string()
-            } else {
-                format!(
-                    "{} (+{})",
-                    t("consoles_more"),
-                    result.origins.len() - TOP_ORIGINS
-                )
-            };
-            consoles = consoles.child(chip("recomp-origin-more", label, false).on_click(
-                cx.listener(|page, _, _, cx| {
-                    page.all_origins = !page.all_origins;
-                    cx.notify();
+        let one = |key: &str, on: bool| (key.to_string(), t(key).to_string(), on);
+        vec![
+            FilterGroup {
+                key: "origin",
+                title: t("group_origin"),
+                boxes: result
+                    .origins
+                    .iter()
+                    .enumerate()
+                    .filter(|(at, o)| *at < shown || q.origins.contains(&o.id))
+                    .map(|(_, o)| (o.id.clone(), o.name.clone(), q.origins.contains(&o.id)))
+                    .collect(),
+                more: (result.origins.len() > TOP_ORIGINS).then(|| {
+                    if self.all_origins {
+                        t("consoles_less").to_string()
+                    } else {
+                        format!(
+                            "{} ({})",
+                            t("consoles_more"),
+                            result.origins.len() - TOP_ORIGINS
+                        )
+                    }
                 }),
-            ));
-        }
-
-        // Full-width portrait cover grid (matching Big Picture Recompilations)
-        let tiles: Vec<AnyElement> = result.items.iter().map(|row| self.tile(row, cx)).collect();
-
-        let mut body = div()
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .child(consoles)
-            .child(filters)
-            .child(
-                div()
-                    .text_size(px(theme::HINT_SIZE))
-                    .text_color(hex(theme::SUBTLE))
-                    .child(format!(
-                        "{} / {}{}",
-                        result.total,
-                        result.all_count,
-                        if result.offline {
-                            format!(" · {}", t("offline"))
-                        } else {
-                            String::new()
-                        }
-                    )),
-            );
-        if tiles.is_empty() {
-            body = body.child(div().text_color(hex(theme::SUBTLE)).child(t("empty")));
-        } else {
-            body = body.child(div().flex().flex_wrap().gap(px(16.)).children(tiles));
-        }
-        if result.items.len() < result.total && !self.new_only {
-            body = body.child(
-                button("recomp-more", ButtonTheme::Outline)
-                    .label(t("more"))
-                    .on_click(cx.listener(|page, _, _, cx| {
-                        let limit = page.query.limit.unwrap_or(PAGE_SIZE) + PAGE_SIZE;
-                        page.query.limit = Some(limit.min(200));
-                        cx.notify();
-                    })),
-            );
-        }
-        self.page_shell(window, cx, header, body.into_any_element())
-    }
-}
-
-impl RecompCatalogPage {
-    #[allow(dead_code)]
-    fn row(
-        &self,
-        row: &hydra_recomp::query::ResultItem,
-        now: chrono::DateTime<chrono::Utc>,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let item = &row.item;
-        let mut badges: Vec<AnyElement> = Vec::new();
-        if let Some(status) = item.status {
-            badges.push(badge(t(status_key(status)), 0x5b5f6b));
-        }
-        if is_recently_added(&item.added_at, now) {
-            badges.push(badge(t("badge_new"), theme::BRAND_TEAL));
-        }
-        if row.update_available {
-            badges.push(badge(t("badge_update"), theme::WARNING));
-        }
-        if !item.games.is_empty() {
-            badges.push(badge(
-                &format!("{} · {}", t("badge_pack"), item.games.len()),
-                theme::BRAND_BLUE,
-            ));
-        }
-        let runs_here =
-            item.systems.is_empty() || item.systems.contains(&hydra_recomp::release::current_os());
-        let action = self.actions.get(&item.slug).cloned();
-        let id = SharedString::from(format!("recomp-row-{}", item.slug));
-        let primary: AnyElement = match (&action, row.installed) {
-            (Some(Action::Installing), _) => button(
-                gpui::ElementId::Name(format!("{id}-busy").into()),
-                ButtonTheme::Dark,
-            )
-            .disabled(true)
-            .label(t("installing"))
-            .into_any_element(),
-            (_, true) if row.update_available => {
-                let it = item.clone();
-                button(
-                    gpui::ElementId::Name(format!("{id}-upd").into()),
-                    ButtonTheme::Primary,
-                )
-                .label(t("update"))
-                .on_click(cx.listener(move |page, _, _, cx| page.install(&it, cx)))
-                .into_any_element()
-            }
-            (_, true) => {
-                let it = item.clone();
-                button(
-                    gpui::ElementId::Name(format!("{id}-play").into()),
-                    ButtonTheme::Primary,
-                )
-                .label(t("play"))
-                .on_click(cx.listener(move |page, _, _, cx| page.play(&it, cx)))
-                .into_any_element()
-            }
-            (_, false) => {
-                let it = item.clone();
-                button(
-                    gpui::ElementId::Name(format!("{id}-inst").into()),
-                    ButtonTheme::Outline,
-                )
-                .disabled(!runs_here || item.status == Some(RecompStatus::Soon))
-                .label(t("install"))
-                .on_click(cx.listener(move |page, _, _, cx| page.install(&it, cx)))
-                .into_any_element()
-            }
-        };
-        let subtitle = [
-            item.origin_name.clone(),
-            Some(item.author.clone()),
-            Some(format!("v{}", item.version)),
-            item.genre.clone(),
-        ]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" · ");
-
-        div()
-            .id(id)
-            .flex_none()
-            .w(px(340.))
-            .flex()
-            .flex_col()
-            .gap(px(14.))
-            .p(px(18.))
-            .rounded(px(18.))
-            .bg(hex(theme::SURFACE_CARD))
-            .border_1()
-            .border_color(theme::white(0.06))
-            .child(
-                div()
-                    .flex_none()
-                    .w_full()
-                    .h(px(400.))
-                    .rounded(px(14.))
-                    .overflow_hidden()
-                    .bg(hex(theme::SURFACE_ELEVATED))
-                    .when_some(
-                        item.cover_url
-                            .as_ref()
-                            .or(item.icon_url.as_ref())
-                            .and_then(|url| self.images.get(url).cloned().flatten()),
-                        |d, image| d.child(crate::components::cover::cover_rounded(image, 14.)),
-                    ),
-            )
-            .child(
-                div()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(hex(theme::MUTED))
-                                    .truncate()
-                                    .child(item.name.clone()),
-                            )
-                            .children(badges),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(theme::SMALL_SIZE))
-                            .text_color(hex(theme::SUBTLE))
-                            .truncate()
-                            .child(subtitle),
-                    )
-                    .when_some(item.blurb.clone(), |d, blurb| {
-                        d.child(
-                            div()
-                                .text_size(px(theme::SMALL_SIZE))
-                                .text_color(hex(theme::BODY))
-                                .line_clamp(8)
-                                .child(blurb),
+            },
+            FilterGroup {
+                key: "comfort",
+                title: t("group_comfort"),
+                boxes: vec![
+                    one("easy", q.easy_only),
+                    one("handheld", q.handheld_only),
+                    one("multiplayer", q.multiplayer_only),
+                    one("achievements", q.achievements_only),
+                ],
+                more: None,
+            },
+            FilterGroup {
+                key: "state",
+                title: t("group_state"),
+                boxes: vec![
+                    one("installed_only", q.installed_only),
+                    one("updates", q.updates_only),
+                    one("new_only", q.new_only),
+                    one("hide_soon", q.hide_upcoming),
+                    one("this_pc", self.this_pc_only),
+                ],
+                more: None,
+            },
+            FilterGroup {
+                key: "genre",
+                title: t("group_genre"),
+                boxes: words::GENRES
+                    .iter()
+                    .map(|id| {
+                        (
+                            id.to_string(),
+                            words::genre(id),
+                            q.genres.iter().any(|g| g == id),
                         )
                     })
-                    .when(row.installed && item.games.len() > 1, |d| {
-                        d.child(div().flex().flex_wrap().gap(px(6.)).children(
-                            item.games.iter().map(|game| {
-                                let it = item.clone();
-                                let game_id = game.id.clone();
-                                button(
-                                    gpui::ElementId::Name(
-                                        format!("recomp-pack-{}-{}", item.slug, game.id).into(),
-                                    ),
-                                    ButtonTheme::Outline,
-                                )
-                                .label(t("play_game").replace("{}", &game.name))
-                                .on_click(cx.listener(
-                                    move |page, _, _, cx| {
-                                        page.play_game(&it, Some(game_id.clone()), cx)
-                                    },
-                                ))
-                            }),
-                        ))
-                    })
-                    .when_some(
-                        match &action {
-                            Some(Action::Failed(reason)) => Some(reason.clone()),
-                            _ => None,
-                        },
-                        |d, reason| {
-                            d.child(
-                                div()
-                                    .text_size(px(theme::SMALL_SIZE))
-                                    .text_color(hex(theme::ERROR))
-                                    .child(format!("{} : {reason}", t("failed"))),
-                            )
-                        },
-                    ),
-            )
-            .when(row.installed, |d| {
-                d.child(
-                    div()
-                        .text_size(px(theme::SMALL_SIZE))
-                        .text_color(hex(theme::SUCCESS))
-                        .child(t("installed")),
-                )
-            })
-            .child({
-                let detail_path = format!("/recompilation/{}/{}", item.object_id, item.slug);
-                let details_btn = button(
-                    gpui::ElementId::Name(format!("recomp-row-{}-details", item.slug).into()),
-                    ButtonTheme::Outline,
-                )
-                .label(if fr() { "Détails" } else { "Details" })
-                .on_click(cx.listener(move |_, _, _, cx| {
-                    cx.emit(NavEvent::Navigate(detail_path.clone()));
-                }));
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(div().flex_1().child(primary))
-                    .child(details_btn)
-            })
-            .into_any_element()
+                    .collect(),
+                more: None,
+            },
+            FilterGroup {
+                key: "features",
+                title: t("group_features"),
+                boxes: FEATURES
+                    .iter()
+                    .map(|&id| one(&feature_key(id), q.features.contains(&id)))
+                    .collect(),
+                more: None,
+            },
+        ]
     }
-}
 
-impl RecompCatalogPage {
-    fn tile(&self, row: &hydra_recomp::query::ResultItem, cx: &mut Context<Self>) -> AnyElement {
-        let item = &row.item;
-        let detail_path = format!("/recompilation/{}/{}", item.object_id, item.slug);
-        let easy = item
-            .needs
-            .as_deref()
-            .is_none_or(|n| n.trim().is_empty() || n.to_lowercase().contains("nothing"))
-            || item.tags.iter().any(|t| t.eq_ignore_ascii_case("easy"));
-        let pack_count = item.games.len();
-        let tile_w = crate::marelle::page_tile();
-        let subtitle = item.origin_name.clone().unwrap_or_else(|| "PC".to_string());
+    fn toggle_filter(&mut self, group: &str, key: &str, cx: &mut Context<Self>) {
+        self.set(cx, |page| {
+            let q = &mut page.query;
+            match (group, key) {
+                ("origin", id) => flip(&mut q.origins, id.to_string()),
+                ("genre", id) => flip(&mut q.genres, id.to_string()),
+                ("features", id) => {
+                    if let Some(feature) = FEATURES.into_iter().find(|f| feature_key(*f) == id) {
+                        flip(&mut q.features, feature);
+                    }
+                }
+                (_, "easy") => q.easy_only = !q.easy_only,
+                (_, "handheld") => q.handheld_only = !q.handheld_only,
+                (_, "multiplayer") => q.multiplayer_only = !q.multiplayer_only,
+                (_, "achievements") => q.achievements_only = !q.achievements_only,
+                (_, "installed_only") => q.installed_only = !q.installed_only,
+                (_, "updates") => q.updates_only = !q.updates_only,
+                (_, "new_only") => q.new_only = !q.new_only,
+                (_, "hide_soon") => q.hide_upcoming = !q.hide_upcoming,
+                (_, "this_pc") => page.this_pc_only = !page.this_pc_only,
+                _ => {}
+            }
+        });
+    }
 
+    fn filtered(&self) -> bool {
+        let q = &self.query;
+        !q.search.is_empty()
+            || !q.origins.is_empty()
+            || !q.genres.is_empty()
+            || !q.features.is_empty()
+            || q.easy_only
+            || q.handheld_only
+            || q.multiplayer_only
+            || q.achievements_only
+            || q.installed_only
+            || q.updates_only
+            || q.new_only
+            || q.hide_upcoming
+    }
+
+    fn clear_filters(&mut self, cx: &mut Context<Self>) {
+        self.search.update(cx, |state, cx| state.emplace("", cx));
+        self.set(cx, |page| {
+            page.query = Query {
+                sort_by: page.query.sort_by,
+                ..Query::default()
+            };
+            page.this_pc_only = true;
+        });
+    }
+
+    /// The panel on the left: the search, then the groups of boxes.
+    fn filter_panel(&self, result: &QueryResult, cx: &mut Context<Self>) -> Div {
         div()
-            .id(SharedString::from(format!("recomp-tile-{}", item.slug)))
-            .w(px(tile_w))
+            .w(px(PANEL_WIDTH))
+            .flex_none()
+            .p(px(18.))
+            .rounded(px(18.))
+            .bg(hex(marelle::PANEL))
             .flex()
             .flex_col()
-            .gap(px(8.))
-            .cursor_pointer()
-            .on_click(cx.listener(move |_, _, _, cx| {
-                cx.emit(NavEvent::Navigate(detail_path.clone()));
-            }))
-            .child(
+            .gap(px(20.))
+            .child(crate::components::text_field::text_field(
+                "recomp-search",
+                &self.search,
+                t("search"),
+                crate::components::text_field::FieldTheme::Dark,
+            ))
+            .children(self.filter_groups(result).into_iter().map(|group| {
+                let key = group.key;
+                let folded = self.collapsed.contains(key);
+                let marked = group.boxes.iter().filter(|b| b.2).count();
                 div()
-                    .relative()
-                    .w(px(tile_w))
-                    .h(px((tile_w * 1.4).round()))
-                    .rounded(px(14.))
-                    .overflow_hidden()
-                    .bg(hex(theme::SURFACE_CARD))
-                    .border_1()
-                    .border_color(theme::white(0.08))
-                    .hover(|s| s.border_color(hex(theme::BRAND_TEAL)))
-                    .when_some(
-                        item.cover_url
-                            .as_ref()
-                            .or(item.icon_url.as_ref())
-                            .and_then(|url| self.images.get(url).cloned().flatten()),
-                        |d, image| d.child(crate::components::cover::cover_rounded(image, 14.)),
-                    )
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
                     .child(
                         div()
-                            .absolute()
-                            .left_0()
-                            .right_0()
-                            .bottom_0()
-                            .h(px(52.))
-                            .bg(gpui::linear_gradient(
-                                180.,
-                                gpui::linear_color_stop(theme::rgba8(11, 17, 25, 0.0), 0.),
-                                gpui::linear_color_stop(theme::rgba8(11, 17, 25, 0.88), 1.),
-                            )),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(8.))
-                            .right(px(8.))
-                            .bottom(px(8.))
+                            .id(key)
                             .flex()
                             .items_center()
                             .justify_between()
-                            .gap(px(6.))
+                            .gap(px(8.))
+                            .cursor_pointer()
+                            .map(crate::components::focus::keyboard_button)
+                            .on_click(cx.listener(move |page, _, _, cx| {
+                                if !page.collapsed.remove(key) {
+                                    page.collapsed.insert(key);
+                                }
+                                cx.notify();
+                            }))
                             .child(
                                 div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(4.))
-                                    .child(
-                                        div()
-                                            .w(px(22.))
-                                            .h(px(22.))
-                                            .rounded_full()
-                                            .bg(theme::rgba8(15, 23, 34, 0.84))
-                                            .border_1()
-                                            .border_color(theme::white(0.14))
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .child(div().w(px(7.)).h(px(7.)).rounded_full().bg(
-                                                if row.installed {
-                                                    hex(theme::BRAND_TEAL)
-                                                } else {
-                                                    crate::marelle::Kind::Recomp.color()
-                                                },
-                                            )),
-                                    )
-                                    .when(easy, |d| {
-                                        d.child(
-                                            div()
-                                                .px(px(7.))
-                                                .py(px(3.))
-                                                .rounded(px(8.))
-                                                .bg(theme::rgba8(15, 23, 34, 0.84))
-                                                .border_1()
-                                                .border_color(theme::white(0.12))
-                                                .text_size(px(10.))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(theme::white(0.92))
-                                                .child(if fr() { "Facile" } else { "Easy" }),
-                                        )
+                                    .text_size(px(15.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(hex(marelle::INK))
+                                    .child(if folded && marked > 0 {
+                                        format!("{} ({marked})", group.title)
+                                    } else {
+                                        group.title.to_string()
                                     }),
                             )
-                            .when(pack_count > 1, |d| {
-                                d.child(
-                                    div()
-                                        .px(px(7.))
-                                        .py(px(3.))
-                                        .rounded(px(8.))
-                                        .bg(theme::rgba8(15, 23, 34, 0.84))
-                                        .border_1()
-                                        .border_color(theme::white(0.12))
-                                        .text_size(px(10.))
-                                        .font_weight(FontWeight::BOLD)
-                                        .text_color(theme::white(0.92))
-                                        .child(pack_count.to_string()),
-                                )
-                            }),
-                    ),
-            )
-            .child(
-                div()
-                    .w_full()
-                    .px(px(2.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(
-                        div()
-                            .text_size(px(theme::SMALL_SIZE))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(hex(if row.installed {
-                                theme::BRAND_TEAL
-                            } else {
-                                theme::MUTED
-                            }))
-                            .truncate()
-                            .child(item.name.clone()),
+                            .child(
+                                svg()
+                                    .path(crate::assets::icon(if folded {
+                                        "chevron-down"
+                                    } else {
+                                        "chevron-up"
+                                    }))
+                                    .size(px(14.))
+                                    .flex_none()
+                                    .text_color(hex(marelle::MUTE)),
+                            ),
                     )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(hex(theme::SUBTLE))
-                            .truncate()
-                            .child(subtitle),
-                    ),
-            )
-            .into_any_element()
+                    .when(!folded, |d| {
+                        d.children(group.boxes.into_iter().map(|(id, label, on)| {
+                            let element = SharedString::from(format!("recomp-{key}-{id}"));
+                            checkbox_colored(
+                                gpui::ElementId::Name(element),
+                                on,
+                                label,
+                                false,
+                                hex(marelle::INK),
+                            )
+                            .on_click(
+                                cx.listener(move |page, _, _, cx| page.toggle_filter(key, &id, cx)),
+                            )
+                        }))
+                        .children(group.more.map(|label| {
+                            div()
+                                .id("recomp-origin-more")
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(hex(marelle::CITRON))
+                                .cursor_pointer()
+                                .hover(|s| s.text_color(hex(marelle::CITRON_LIGHT)))
+                                .map(crate::components::focus::keyboard_button)
+                                .on_click(cx.listener(|page, _, _, cx| {
+                                    page.all_origins = !page.all_origins;
+                                    cx.notify();
+                                }))
+                                .child(label)
+                        }))
+                    })
+            }))
+            .when(self.filtered(), |d| {
+                d.child(
+                    button("recomp-clear", ButtonTheme::Outline)
+                        .label(t("clear"))
+                        .on_click(cx.listener(|page, _, _, cx| page.clear_filters(cx))),
+                )
+            })
     }
 
-    /// The page: header and body in the shared scroller (wheel, scrollbar).
-    fn page_shell(
-        &mut self,
-        window: &mut Window,
+    fn tile(
+        &self,
+        row: &hydra_recomp::query::ResultItem,
+        width: f32,
         cx: &mut Context<Self>,
-        header: impl IntoElement,
-        body: AnyElement,
     ) -> AnyElement {
+        let item = &row.item;
+        let path = format!("/recompilation/{}/{}", item.object_id, item.slug);
+        let image = item
+            .cover_url
+            .as_ref()
+            .or(item.icon_url.as_ref())
+            .and_then(|url| self.images.get(url).cloned().flatten());
+        let badge = words::badge(item, row.installed, row.update_available);
+        cover_tile(
+            gpui::ElementId::Name(format!("recomp-tile-{}", item.slug).into()),
+            width,
+            [image, None],
+            marelle::Kind::Recomp,
+            item.name.clone().into(),
+            words::under_cover(item).into(),
+        )
+        .relative()
+        .children(badge.map(|(label, color)| {
+            div()
+                .absolute()
+                .top(px(10.))
+                .left(px(10.))
+                .child(marelle::tag(label, color, words::badge_ink(color), 12.))
+        }))
+        .on_click(cx.listener(move |_, _, _, cx| {
+            cx.emit(NavEvent::Navigate(path.clone()));
+        }))
+        .into_any_element()
+    }
+
+    fn grid(&self, result: &QueryResult, width: f32, cx: &mut Context<Self>) -> Div {
+        if result.items.is_empty() {
+            return div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(16.))
+                .py(px(72.))
+                .child(marelle::mark(64., hex(marelle::RAISED)))
+                .child(marelle::title(t("empty"), 20.))
+                .child(
+                    button("recomp-empty-clear", ButtonTheme::Primary)
+                        .label(t("clear"))
+                        .on_click(cx.listener(|page, _, _, cx| page.clear_filters(cx))),
+                );
+        }
+        let (_, tile) = marelle::tiles(width, 144., GAP);
+        let limit = self.query.limit.unwrap_or(PAGE_SIZE);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(24.))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_x(px(GAP))
+                    .gap_y(px(22.))
+                    .children(result.items.iter().map(|row| self.tile(row, tile, cx))),
+            )
+            .when(
+                result.items.len() < result.total && limit < MAX_LIMIT,
+                |d| {
+                    d.child(
+                        div().flex().justify_center().child(
+                            button("recomp-more", ButtonTheme::Outline)
+                                .label(t("more"))
+                                .on_click(cx.listener(move |page, _, _, cx| {
+                                    page.query.limit = Some(limit + PAGE_SIZE);
+                                    cx.notify();
+                                })),
+                        ),
+                    )
+                },
+            )
+    }
+}
+
+impl Render for RecompCatalogPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.ensure_result();
+        let body = match (&self.load, self.cached.clone()) {
+            (Load::Ready(_), Some((_, result))) => {
+                let urls = result
+                    .items
+                    .iter()
+                    .filter_map(|row| row.item.cover_url.clone().or(row.item.icon_url.clone()))
+                    .collect();
+                self.request_images(urls, cx);
+                // the page's scrollbar gutter
+                let page = crate::shell::container_width() - 9. - 2. * SIDE;
+                let width = page - PANEL_WIDTH - 24.;
+                let panel = self.filter_panel(&result, cx);
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(24.))
+                    .child(panel)
+                    .child(div().w(px(width)).child(self.grid(&result, width, cx)))
+                    .into_any_element()
+            }
+            (Load::Failed(error), _) => div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(8.))
+                .child(marelle::title(t("error"), 20.))
+                .child(div().text_color(hex(marelle::MUTE)).child(error.clone()))
+                .into_any_element(),
+            _ => div()
+                .text_color(hex(marelle::MUTE))
+                .child(t("loading"))
+                .into_any_element(),
+        };
         let now = Instant::now();
         if self.scroll.animating(now) {
             window.request_animation_frame();
         }
         let column = div()
-            .p(px(24.))
+            .px(px(SIDE))
+            .pt(px(20.))
+            .pb(px(SIDE))
             .flex()
             .flex_col()
-            .gap(px(20.))
-            .child(header)
+            .gap(px(24.))
+            .child(self.header(cx))
             .child(body);
         let content = self.scroll.render(now, window, column);
         div()
@@ -1185,7 +836,6 @@ impl RecompCatalogPage {
                 }),
             )
             .child(content)
-            .into_any_element()
     }
 }
 

@@ -193,7 +193,7 @@ impl RecompilationPage {
         }
         if self.state.installed {
             let version = self.detail("/version");
-            let has_update = self.state.version.as_deref() != Some(version.as_str());
+            let has_update = self.update_ready();
             let mut body = vec![
                 // a `__sub` <p>: 20px lines
                 div()
@@ -234,12 +234,19 @@ impl RecompilationPage {
             return body;
         }
         let line: SharedString = match self.latest_asset() {
-            Some(asset) => format!(
+            // Dev-OS fork: the catalog doesn't know every file's size
+            Some(_) if self.catalog_text("/size_label").is_some() => format!(
                 "{} · {}",
                 t("not_installed"),
-                fmt(asset.get("size").and_then(Value::as_f64).unwrap_or(0.0))
+                crate::pages::recomp_words::size(
+                    &self.catalog_text("/size_label").unwrap_or_default()
+                )
             )
             .into(),
+            Some(asset) => match asset.get("size").and_then(Value::as_f64) {
+                Some(size) => format!("{} · {}", t("not_installed"), fmt(size)).into(),
+                None => t("not_installed"),
+            },
             None if !self.releases_loaded => t("not_installed"),
             None => t("no_file_for_this_pc"),
         };

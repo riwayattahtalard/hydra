@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
+    AnyElement, Context, FontWeight, IntoElement, ParentElement, ScrollHandle, SharedString,
+    Styled, Window, div, px,
 };
 use hydra_bp_nav::screen_actions::ScreenActionDefinition;
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
@@ -14,17 +14,17 @@ use super::CataloguePage;
 use super::data::{FilterType, Mode, SORT_OPTIONS, Update, js_number};
 use super::header::{FILTERS_BUTTON_ID, localized_sort_label};
 use crate::big_picture::app::BigPicture;
-use crate::big_picture::components::icon;
+use crate::big_picture::components::filter_panel;
 use crate::big_picture::components::input::{Input, InputState};
 use crate::big_picture::nav::{
     self, Handler,
-    elements::{FocusItem, Group, Layer},
+    elements::{Group, Layer},
 };
 use crate::big_picture::theme;
-use crate::theme::{rgba8, white};
 
 const DRAWER_LAYER_ID: &str = "catalogue-filter-drawer-layer";
 const DRAWER_REGION_ID: &str = "catalogue-filter-drawer-region";
+const DRAWER_SCROLL_ID: &str = "catalogue-filter-drawer-scroll";
 const DRAWER_SORT_ID: &str = "catalogue-drawer-sort";
 const DRAWER_RESET_ID: &str = "catalogue-drawer-reset";
 const DRAWER_CLOSE_ID: &str = "catalogue-drawer-close";
@@ -111,85 +111,17 @@ fn drawer_row(
     overrides: FocusOverrides,
     handler: Handler,
 ) -> AnyElement {
-    let id = id.into();
-    let title: SharedString = title.into();
-    let value: SharedString = value.into();
-    let focused = nav::is_focus_visible(&id);
-    let pointer = nav::pointer_events();
-
-    FocusItem::new(id.clone())
-        .label(title.to_string())
-        .primary(handler.clone())
-        .on_click(handler)
-        .accept_mouse_in_gamepad_mode()
-        .navigation_overrides(overrides)
-        .wrap(
-            div()
-                .id(SharedString::from(id))
-                .w_full()
-                .px(px(16.))
-                .py(px(13.))
-                .rounded(px(14.))
-                .bg(if focused {
-                    theme::glass_strong()
-                } else {
-                    theme::glass()
-                })
-                .border(px(if focused { 2. } else { 1. }))
-                .border_color(if focused {
-                    theme::ring()
-                } else if active_accent {
-                    theme::with_alpha(theme::accent_teal(), 0.45)
-                } else {
-                    white(0.08)
-                })
-                .flex()
-                .items_center()
-                .gap(px(14.))
-                .cursor_pointer()
-                .when(pointer, |d| d.hover(|s| s.bg(theme::glass_strong())))
-                .child(icon(
-                    icon_name,
-                    18.,
-                    if active_accent {
-                        theme::accent_teal()
-                    } else {
-                        theme::text_secondary()
-                    },
-                ))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .child(
-                            div()
-                                .text_size(px(14.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(theme::text())
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .child(title),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(12.))
-                                .text_color(if active_accent {
-                                    theme::accent_teal()
-                                } else {
-                                    theme::text_secondary()
-                                })
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .child(value),
-                        ),
-                ),
-        )
-        .into_any_element()
+    let opens = !matches!(icon_name, "circle" | "check-circle-fill" | "trash");
+    filter_panel::row(
+        &id.into(),
+        icon_name,
+        title,
+        value,
+        active_accent,
+        opens,
+        overrides,
+        handler,
+    )
 }
 
 fn drawer_pill(
@@ -200,56 +132,19 @@ fn drawer_pill(
     overrides: FocusOverrides,
     handler: Handler,
 ) -> AnyElement {
-    let focused = nav::is_focus_visible(id);
-    let pointer = nav::pointer_events();
-    let bg = if active {
-        theme::primary()
-    } else if focused {
-        theme::glass_strong()
-    } else {
-        theme::glass()
-    };
-    let fg = if active {
-        theme::background()
-    } else {
-        theme::text()
-    };
-
-    FocusItem::new(id)
-        .label(label.to_string())
-        .primary(handler.clone())
-        .on_click(handler)
-        .accept_mouse_in_gamepad_mode()
-        .navigation_overrides(overrides)
-        .wrap(
-            div()
-                .id(id)
-                .h(px(38.))
-                .px(px(16.))
-                .rounded(px(12.))
-                .bg(bg)
-                .border(px(if focused { 2. } else { 1. }))
-                .border_color(if focused || active {
-                    theme::ring()
-                } else {
-                    white(0.10)
-                })
-                .text_color(fg)
-                .flex()
-                .items_center()
-                .justify_center()
-                .gap(px(8.))
-                .cursor_pointer()
-                .when(pointer, |d| d.hover(|s| s.opacity(0.92)))
-                .children(leading_icon.map(|ic| icon(ic, 15., fg)))
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::BOLD)
-                        .child(label),
-                ),
-        )
-        .into_any_element()
+    filter_panel::button(
+        id,
+        label,
+        leading_icon,
+        if active {
+            filter_panel::Tone::Main
+        } else {
+            filter_panel::Tone::Quiet
+        },
+        active,
+        overrides,
+        handler,
+    )
 }
 
 fn chain_overrides(ids: &[String], index: usize) -> FocusOverrides {
@@ -366,9 +261,13 @@ impl CataloguePage {
             self,
             |page, window, cx| {
                 if page.filters.picker.is_some() {
-                    page.filters.picker = None;
                     page.clear_drawer_search(cx);
-                    nav::set_focus(DRAWER_SORT_ID, window);
+                    filter_panel::focus_when_drawn(match page.filters.picker.take() {
+                        Some(DrawerPicker::Filter(f)) => {
+                            format!("catalogue-drawer-filter-{}", f.key())
+                        }
+                        _ => DRAWER_SORT_ID.to_string(),
+                    });
                 } else {
                     page.hide_filters(window);
                 }
@@ -384,47 +283,34 @@ impl CataloguePage {
 
         let close_backdrop = page_handler(self, |page, window, _| page.hide_filters(window));
 
-        let body: Vec<AnyElement> = match picker {
-            None => self.render_drawer_main(window),
-            Some(DrawerPicker::Sort) => self.render_drawer_sort(),
-            Some(DrawerPicker::Filter(filter)) => {
-                self.render_drawer_filter(filter, &search_state, &search_query, window)
-            }
-        };
-
         let drawer = Layer::new(DRAWER_LAYER_ID)
             .root_region(DRAWER_REGION_ID)
             .initial_focus(initial_focus)
             .scope(|| {
-                Group::vertical(DRAWER_REGION_ID).scope(|| {
-                    div()
-                        .id("catalogue-filter-drawer-backdrop")
-                        .absolute()
-                        .inset_0()
-                        .bg(rgba8(5, 9, 14, 0.56))
-                        .flex()
-                        .justify_end()
-                        .on_click(move |_, window, cx| (close_backdrop.0)(window, cx))
-                        .child(
-                            div()
-                                .id("catalogue-filter-drawer")
-                                .w(px(380.))
-                                .h_full()
-                                .bg(rgba8(11, 17, 25, 0.96))
-                                .border_l_1()
-                                .border_color(white(0.10))
-                                .px(px(22.))
-                                .py(px(28.))
-                                .flex()
-                                .flex_col()
-                                .gap(px(10.))
-                                .overflow_y_scroll()
-                                .track_scroll(&self.filters.scroll)
-                                .on_click(|_, _, cx| cx.stop_propagation())
-                                .child(nav::elements::region_probe(DRAWER_REGION_ID))
-                                .children(body),
-                        )
-                        .into_any_element()
+                nav::elements::without_region(|| {
+                    Group::vertical(DRAWER_REGION_ID).scope(|| {
+                        nav::elements::in_scroll(DRAWER_SCROLL_ID, || {
+                            let body: Vec<AnyElement> = match picker {
+                                None => self.render_drawer_main(window),
+                                Some(DrawerPicker::Sort) => self.render_drawer_sort(),
+                                Some(DrawerPicker::Filter(filter)) => self.render_drawer_filter(
+                                    filter,
+                                    &search_state,
+                                    &search_query,
+                                    window,
+                                ),
+                            };
+                            filter_panel::panel(
+                                "catalogue-filter-drawer-backdrop",
+                                DRAWER_REGION_ID,
+                                DRAWER_SCROLL_ID,
+                                &self.filters.scroll,
+                                close_backdrop,
+                                body,
+                                window,
+                            )
+                        })
+                    })
                 })
             });
 
@@ -444,16 +330,7 @@ impl CataloguePage {
         let sort_active = self.values.sort != 0;
 
         let mut rows: Vec<AnyElement> = Vec::with_capacity(ids.len() + 1);
-        rows.push(
-            div()
-                .pb(px(8.))
-                .text_size(px(20.))
-                .font_family(crate::marelle::title_font())
-                .font_weight(FontWeight::BOLD)
-                .text_color(theme::text())
-                .child(t("Sort & filter", "Trier et filtrer"))
-                .into_any_element(),
-        );
+        rows.push(filter_panel::title(t("Sort and filter", "Trier et filtrer")).into_any_element());
 
         rows.push(drawer_row(
             DRAWER_SORT_ID,
@@ -462,11 +339,11 @@ impl CataloguePage {
             localized_sort_label(sort_opt.value),
             sort_active,
             chain_overrides(&ids, 0),
-            page_handler(self, |page, window, cx| {
+            page_handler(self, |page, _, cx| {
                 page.filters.picker = Some(DrawerPicker::Sort);
                 page.clear_drawer_search(cx);
                 let target = format!("catalogue-drawer-sort-{}", page.values.sort);
-                nav::request_focus_when_available(&target, window);
+                filter_panel::focus_when_drawn(target);
             }),
         ));
 
@@ -481,10 +358,10 @@ impl CataloguePage {
                 summary,
                 active,
                 chain_overrides(&ids, 1 + i),
-                page_handler(self, move |page, window, cx| {
+                page_handler(self, move |page, _, cx| {
                     page.filters.picker = Some(DrawerPicker::Filter(f));
                     page.clear_drawer_search(cx);
-                    nav::request_focus_when_available(DRAWER_BACK_ID, window);
+                    filter_panel::focus_when_drawn(DRAWER_BACK_ID);
                 }),
             ));
         }
@@ -530,32 +407,35 @@ impl CataloguePage {
 
         let mut rows: Vec<AnyElement> = Vec::with_capacity(ids.len() + 1);
         rows.push(
-            div()
-                .pb(px(8.))
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .child(drawer_pill(
-                    DRAWER_BACK_ID,
-                    t("Back", "Retour").into(),
-                    Some("arrow-left"),
-                    false,
-                    chain_overrides(&ids, 0),
-                    page_handler(self, |page, window, cx| {
-                        page.filters.picker = None;
-                        page.clear_drawer_search(cx);
-                        nav::request_focus_when_available(DRAWER_SORT_ID, window);
-                    }),
-                ))
-                .child(
-                    div()
-                        .text_size(px(20.))
-                        .font_family(crate::marelle::title_font())
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(theme::text())
-                        .child(t("Sort by", "Trier")),
-                )
-                .into_any_element(),
+            {
+                filter_panel::start_order();
+                div()
+            }
+            .pb(px(8.))
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .child(drawer_pill(
+                DRAWER_BACK_ID,
+                t("Back", "Retour").into(),
+                Some("arrow-left"),
+                false,
+                chain_overrides(&ids, 0),
+                page_handler(self, |page, _, cx| {
+                    page.filters.picker = None;
+                    page.clear_drawer_search(cx);
+                    filter_panel::focus_when_drawn(DRAWER_SORT_ID);
+                }),
+            ))
+            .child(
+                div()
+                    .text_size(px(20.))
+                    .font_family(crate::marelle::title_font())
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(theme::text())
+                    .child(t("Sort by", "Trier")),
+            )
+            .into_any_element(),
         );
 
         for (i, opt) in SORT_OPTIONS.iter().enumerate() {
@@ -576,10 +456,10 @@ impl CataloguePage {
                 },
                 active,
                 chain_overrides(&ids, 1 + i),
-                page_handler(self, move |page, window, cx| {
+                page_handler(self, move |page, _, cx| {
                     page.set_sort_index(i, cx);
                     page.filters.picker = None;
-                    nav::request_focus_when_available(DRAWER_SORT_ID, window);
+                    filter_panel::focus_when_drawn(DRAWER_SORT_ID);
                 }),
             ));
         }
@@ -621,38 +501,41 @@ impl CataloguePage {
 
         let mut rows: Vec<AnyElement> = Vec::with_capacity(matching.len() + 4);
         rows.push(
-            div()
-                .pb(px(6.))
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .child(drawer_pill(
-                    DRAWER_BACK_ID,
-                    t("Back", "Retour").into(),
-                    Some("arrow-left"),
-                    false,
-                    chain_overrides(&ids, 0),
-                    page_handler(self, move |page, window, cx| {
-                        page.filters.picker = None;
-                        page.clear_drawer_search(cx);
-                        let target = format!("catalogue-drawer-filter-{}", filter.key());
-                        nav::request_focus_when_available(&target, window);
-                    }),
-                ))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(px(20.))
-                        .font_family(crate::marelle::title_font())
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(theme::text())
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .whitespace_nowrap()
-                        .child(filter_title(filter)),
-                )
-                .into_any_element(),
+            {
+                filter_panel::start_order();
+                div()
+            }
+            .pb(px(6.))
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .child(drawer_pill(
+                DRAWER_BACK_ID,
+                t("Back", "Retour").into(),
+                Some("arrow-left"),
+                false,
+                chain_overrides(&ids, 0),
+                page_handler(self, move |page, _, cx| {
+                    page.filters.picker = None;
+                    page.clear_drawer_search(cx);
+                    let target = format!("catalogue-drawer-filter-{}", filter.key());
+                    filter_panel::focus_when_drawn(target);
+                }),
+            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(20.))
+                    .font_family(crate::marelle::title_font())
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(theme::text())
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .whitespace_nowrap()
+                    .child(filter_title(filter)),
+            )
+            .into_any_element(),
         );
 
         let input_el = Input {

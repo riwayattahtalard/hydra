@@ -170,7 +170,8 @@ pub fn check_box_in(
         .border_color(if checked {
             hex(theme::BRAND_TEAL)
         } else {
-            theme::border()
+            // Dev-OS fork: the box shows on the plum panels
+            white(0.3)
         })
         .bg(if checked {
             hex(theme::BRAND_TEAL)

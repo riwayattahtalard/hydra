@@ -50,7 +50,7 @@ impl EmulatorsPage {
 
         let viewport = window.viewport_size();
         let vw = f32::from(viewport.width).max(1.);
-        let side_pad = 40.;
+        let side_pad = theme::spacing(16.);
         let content_w = (vw - 2. * side_pad).max(1.);
 
         let emulation_panel = emulation::render(state, content_w, window);
