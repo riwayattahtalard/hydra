@@ -18,6 +18,7 @@ use serde_json::Value;
 use super::super::library::art::{self, Made};
 use super::super::library::cards::{self, CardGeom};
 use super::super::screenshots;
+use super::lower; // Dev-OS fork
 use crate::app::{tr, tr_with};
 use crate::big_picture::components::button::{Button, Size as ButtonSize, Variant};
 use crate::big_picture::components::dropdown_select::{DropdownOption, DropdownSelect};
@@ -105,6 +106,10 @@ fn title_600(label: impl Into<SharedString>) -> gpui::Div {
 
 /// The souvenirs and screenshots count.
 fn count_pill(count: i64) -> gpui::Div {
+    count_text(count.to_string())
+}
+
+fn count_text(count: String) -> gpui::Div {
     div()
         .flex_none()
         .px(px(theme::spacing(1.5)))
@@ -115,7 +120,7 @@ fn count_pill(count: i64) -> gpui::Div {
         .text_size(px(14.))
         .line_height(theme::normal_line_height(14.))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(count.to_string())
+        .child(count)
 }
 
 /// The souvenirs and screenshots empty state.
@@ -130,6 +135,7 @@ fn empty_box(glyph: &str, title: SharedString, description: Option<SharedString>
         .border_color(theme::secondary_border())
         .rounded(px(theme::spacing(2.)))
         .bg(theme::surface())
+        .map(lower::boxed) // Dev-OS fork
         .text_color(theme::text_secondary())
         .child(icon(glyph, 36., theme::text_secondary()))
         .child(
@@ -258,6 +264,7 @@ fn souvenir_sync_status(
             .border_color(theme::secondary_border())
             .rounded(px(theme::spacing(2.)))
             .bg(theme::surface())
+            .map(lower::boxed) // Dev-OS fork
             .child(icon("warning-circle", 24., theme::text_secondary()))
             .child(
                 div()
@@ -692,6 +699,7 @@ pub fn screenshots_section(s: ScreenshotsSection, window: &mut Window) -> AnyEle
             .border_color(theme::secondary_border())
             .rounded(px(theme::spacing(2.)))
             .bg(theme::surface())
+            .map(lower::boxed) // Dev-OS fork
             .text_color(theme::text_secondary())
             .child(icon("warning-circle", 36., theme::text_secondary()))
             .child(
@@ -824,6 +832,10 @@ fn activity_item(
     fraction: f32,
     window: &mut Window,
 ) -> AnyElement {
+    // Dev-OS fork: Marelle's row
+    if lower::on() {
+        return lower::activity_item(game, id, up, down, window);
+    }
     let scale = window.scale_factor();
     let lit = nav::is_focused(id);
     let hover_key = format!("{id}-hover");
@@ -1020,13 +1032,38 @@ pub fn library_row(
             },
         ) as Rc<dyn Fn(usize, bool, bool, &mut Window) -> AnyElement>
     };
+    // Dev-OS fork: Marelle's covers
+    let marelle = lower::on();
+    let card_width = if marelle {
+        super::super::home::shelves::card_width(CardVariant::Vertical, width)
+    } else {
+        CardVariant::Vertical.card_width()
+    };
+    let options = if marelle {
+        let ids = items.iter().map(|item| item.item_id.clone()).collect();
+        let count = super::compact_number(Some(total as f64)).into();
+        lower::library_options(rows, ids, card_width, count)
+    } else {
+        CarouselOptions {
+            header_meta: Some(super::compact_number(Some(total as f64)).into()),
+            card: Some(card),
+            mask_fade: true,
+            virtual_card_height: Some(geom.height + 1.),
+            // the card's own box, without the line box under it
+            item_size: Some((
+                geom.width,
+                geom.height - geom.cover_h
+                    + crate::big_picture::pages::screenshots::layout_unit(geom.cover_h),
+            )),
+        }
+    };
     let carousel = FocusCarousel {
         title: Some("Library".into()),
         region_id: LIBRARY_CAROUSEL_REGION_ID.into(),
         variant: CardVariant::Vertical,
-        card_width: CardVariant::Vertical.card_width(),
+        card_width,
         width,
-        show_right_fade: true,
+        show_right_fade: !marelle,
         items,
         access: |root| &mut root.pages.profile.carousel,
     };
@@ -1034,22 +1071,7 @@ pub fn library_row(
         .relative()
         .min_w_0()
         .px(px(theme::spacing(16.)))
-        .child(carousel.render_with(
-            CarouselOptions {
-                header_meta: Some(super::compact_number(Some(total as f64)).into()),
-                card: Some(card),
-                mask_fade: true,
-                virtual_card_height: Some(geom.height + 1.),
-                // the card's own box, without the line box under it
-                item_size: Some((
-                    geom.width,
-                    geom.height - geom.cover_h
-                        + crate::big_picture::pages::screenshots::layout_unit(geom.cover_h),
-                )),
-            },
-            state,
-            window,
-        ))
+        .child(carousel.render_with(options, state, window))
         .into_any_element()
 }
 
@@ -1154,7 +1176,7 @@ pub fn social(s: Social, window: &mut Window) -> AnyElement {
     let now = chrono::Utc::now().timestamp_millis() as f64;
     let content_w = (f32::from(window.viewport_size().width) - 2. * theme::spacing(16.)).max(1.);
     // 1360px wide or less: one column
-    let narrow = f32::from(window.viewport_size().width) <= 1360.;
+    let narrow = lower::on() || f32::from(window.viewport_size().width) <= 1360.;
     let column_w = if narrow {
         content_w
     } else {
@@ -1179,13 +1201,13 @@ pub fn social(s: Social, window: &mut Window) -> AnyElement {
                         let content = achievement_group_content(group, &language, now, scale);
                         if !s.own {
                             return div()
-                                .rounded(px(theme::spacing(2.)))
+                                .rounded(px(lower::corner()))
                                 .overflow_hidden()
                                 .child(content)
                                 .into_any_element();
                         }
                         let mut overrides = FocusOverrides::new();
-                        if let Some(friend) = first_friend.as_deref() {
+                        if let Some(friend) = first_friend.as_deref().filter(|_| !lower::on()) {
                             overrides.set(
                                 FocusDirection::Right,
                                 Some(FocusOverrideTarget::item(friend.to_string())),
@@ -1195,7 +1217,9 @@ pub fn social(s: Social, window: &mut Window) -> AnyElement {
                             overrides.set(FocusDirection::Up, Some(target(s.up.as_deref())));
                         }
                         if last_achievement.as_deref() == Some(id.as_str()) {
-                            overrides.set(FocusDirection::Down, Some(FocusOverrideTarget::Block));
+                            // Dev-OS fork: the friends stand under them
+                            let below = first_friend.as_deref().filter(|_| lower::on());
+                            overrides.set(FocusDirection::Down, Some(target(below)));
                         }
                         let details =
                             format!("/game/{}/{}/achievements", group.shop, group.object_id);
@@ -1205,16 +1229,16 @@ pub fn social(s: Social, window: &mut Window) -> AnyElement {
                         let body = div()
                             .id(SharedString::from(id.clone()))
                             .relative()
-                            .rounded(px(theme::spacing(2.)))
+                            .rounded(px(lower::corner()))
                             .when(nav::pointer_events(), |d| d.cursor_pointer())
                             .child(
                                 div()
-                                    .rounded(px(theme::spacing(2.)))
+                                    .rounded(px(lower::corner()))
                                     .overflow_hidden()
                                     .child(content),
                             )
                             .when(nav::is_focus_visible(&id), |d| {
-                                d.child(outline(2., 3., theme::spacing(2.), theme::ring()))
+                                d.child(outline(2., 3., lower::corner(), theme::ring()))
                             });
                         FocusItem::new(id)
                             .navigation_overrides(overrides)
@@ -1242,6 +1266,25 @@ pub fn social(s: Social, window: &mut Window) -> AnyElement {
         let friends = Group::vertical(FRIENDS_REGION_ID).scope(|| {
             let body: AnyElement = if s.friends.is_empty() {
                 empty_line("No friends")
+            } else if lower::on() {
+                // Dev-OS fork: Marelle's tiles
+                let up = last_achievement.as_deref().or(s.up.as_deref());
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(14.))
+                    .min_w_0()
+                    .child(lower::friends(
+                        s.friends,
+                        up,
+                        show_view_all,
+                        column_w,
+                        scale,
+                    ))
+                    .when(show_view_all, |d| {
+                        d.child(lower::view_all(last_friend.as_deref()))
+                    })
+                    .into_any_element()
             } else {
                 div()
                     .flex()
@@ -1311,6 +1354,15 @@ pub fn social(s: Social, window: &mut Window) -> AnyElement {
 
 /// A section header: the title and the count.
 fn section_header(title: &str, count: String) -> gpui::Div {
+    // Dev-OS fork: the count beside the title
+    if lower::on() {
+        return div()
+            .flex()
+            .items_center()
+            .gap(px(theme::spacing(2.)))
+            .child(heading(exact(title)))
+            .child(count_text(count));
+    }
     div()
         .flex()
         .items_center()
@@ -1593,7 +1645,7 @@ fn locked_achievements(own: bool, width: f32, scale: f32) -> AnyElement {
                 .flex_col()
                 .gap(px(4.))
                 .min_w_0()
-                .rounded(px(theme::spacing(2.)))
+                .rounded(px(lower::corner()))
                 .overflow_hidden()
                 .child(header)
                 .child(div().flex().flex_col().gap(px(4.)).children(rows)),
@@ -1619,14 +1671,14 @@ fn locked_achievements(own: bool, width: f32, scale: f32) -> AnyElement {
             div()
                 .absolute()
                 .inset_0()
-                .rounded(px(theme::spacing(2.)))
+                .rounded(px(lower::corner()))
                 .overflow_hidden()
                 .children(veil.map(|image| {
                     img(ImageSource::Render(image))
                         .absolute()
                         .inset_0()
                         .size_full()
-                        .rounded(px(theme::spacing(2.)))
+                        .rounded(px(lower::corner()))
                         .object_fit(ObjectFit::Fill)
                 }))
                 .child(
@@ -1676,7 +1728,7 @@ fn achievement_group_content(
         .min_h(px(48.))
         .min_w_0()
         .px(px(theme::spacing(3.)))
-        .bg(theme::secondary())
+        .bg(lower::line_ground())
         .child(
             div()
                 .flex()
@@ -1708,7 +1760,18 @@ fn achievement_group_content(
                 .items_center()
                 .gap(px(theme::spacing(2.)))
                 .text_color(theme::text_secondary())
-                .child(small(format!("({} new)", group.new_count)))
+                .child(small(format!(
+                    "({} {})",
+                    group.new_count,
+                    crate::marelle::say(
+                        "new",
+                        if group.new_count > 1 {
+                            "nouveaux"
+                        } else {
+                            "nouveau"
+                        }
+                    )
+                )))
                 .child(
                     small(format!("{}/{}", group.unlocked, group.total))
                         .text_color(theme::text())
@@ -1734,10 +1797,19 @@ fn achievement_group_content(
                 .gap(px(theme::spacing(3.)))
                 .min_w_0()
                 .p(px(theme::spacing(3.)))
-                .bg(theme::secondary())
+                .bg(lower::line_ground())
                 .child(
-                    square(icon_url, 56., theme::SPACING_UNIT, scale)
-                        .unwrap_or_else(|| div().size(px(56.)).flex_none().into_any_element()),
+                    square(
+                        icon_url,
+                        56.,
+                        if lower::on() {
+                            11.
+                        } else {
+                            theme::SPACING_UNIT
+                        },
+                        scale,
+                    )
+                    .unwrap_or_else(|| div().size(px(56.)).flex_none().into_any_element()),
                 )
                 .child(
                     div()
@@ -1784,13 +1856,20 @@ fn achievement_group_content(
         .flex_col()
         .gap(px(4.))
         .min_w_0()
+        // Dev-OS fork: one panel for the game and its achievements
+        .when(lower::on(), |d| {
+            d.p(px(6.))
+                .gap(px(0.))
+                .rounded(px(lower::corner()))
+                .bg(crate::theme::hex(crate::marelle::PANEL))
+        })
         .child(header)
         .child(div().flex().flex_col().gap(px(4.)).children(rows))
         .into_any_element()
 }
 
 /// How long a session lasted, in words.
-fn session_duration(seconds: Option<f64>) -> String {
+pub fn session_duration(seconds: Option<f64>) -> String {
     let safe = seconds.unwrap_or(0.).max(0.);
     // Dev-OS fork: in French
     if crate::marelle::french() {

@@ -1012,6 +1012,8 @@ impl FocusCarousel {
                 .child(icon(name, 20., theme::text()))
         };
 
+        let beside = options.header_meta.is_some() && crate::custom_theme::current().is_none();
+
         div()
             .flex()
             .flex_col()
@@ -1022,6 +1024,8 @@ impl FocusCarousel {
                         .flex()
                         .items_center()
                         .justify_between()
+                        // Dev-OS fork: Marelle's count stands beside the title
+                        .when(beside, |d| d.justify_start().gap(px(theme::spacing(2.))))
                         .child(
                             div()
                                 .text_size(px(24.))
@@ -1038,6 +1042,13 @@ impl FocusCarousel {
                                 .text_color(theme::text_secondary())
                                 .text_size(px(14.))
                                 .line_height(theme::normal_line_height(14.))
+                                .when(beside, |d| {
+                                    d.px(px(theme::spacing(1.5)))
+                                        .py(px(theme::spacing(0.5)))
+                                        .rounded(px(6.))
+                                        .bg(theme::secondary())
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                })
                                 .child(meta),
                             None => div()
                                 .flex()

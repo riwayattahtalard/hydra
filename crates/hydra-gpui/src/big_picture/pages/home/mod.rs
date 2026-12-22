@@ -15,7 +15,7 @@ pub mod court;
 mod data;
 mod hero;
 // Dev-OS fork: Marelle's rows of covers
-mod shelves;
+pub(in crate::big_picture) mod shelves;
 
 use std::collections::HashMap;
 use std::time::Instant;

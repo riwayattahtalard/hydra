@@ -173,6 +173,10 @@ pub fn row(
     div()
         .relative()
         .min_w_0()
+        // Dev-OS fork: the first card under the title, the row to the edge
+        .when(super::lower::on(), |d| {
+            d.ml(px(-theme::spacing(2.))).mr(px(-theme::spacing(16.)))
+        })
         .child(nav::elements::scroll_probe(SCROLL_ID, scroll))
         .child(nav::elements::region_probe(REGION_ID))
         .child(
@@ -195,7 +199,8 @@ pub fn row(
                 .track_scroll(scroll)
                 .children(cards),
         )
-        .children(fade.image().map(|image| {
+        // Dev-OS fork: no dark edge over Marelle's plum
+        .children(fade.image().filter(|_| !super::lower::on()).map(|image| {
             div()
                 .absolute()
                 .top_0()

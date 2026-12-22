@@ -26,6 +26,7 @@
 
 // Dev-OS fork: Marelle's figures
 mod figures;
+mod lower; // Dev-OS fork
 mod sections;
 mod souvenir_cards;
 pub(in crate::big_picture) mod souvenir_lightbox;
@@ -482,7 +483,7 @@ impl ProfilePage {
             screenshot_filter: hydra_core::screenshots::feed::ALL_GAMES_FILTER.into(),
             screenshot_row_scroll: ScrollHandle::new(),
             souvenir_scroll: ScrollHandle::new(),
-            friends_take: FRIENDS_INITIAL_TAKE,
+            friends_take: lower::first_friends(FRIENDS_INITIAL_TAKE),
             performing_action: false,
             sign_out_motion: crate::big_picture::components::modal::ModalMotion::new(),
             signing_out: false,
@@ -838,7 +839,7 @@ impl ProfilePage {
             generation,
             ..Default::default()
         });
-        self.friends_take = FRIENDS_INITIAL_TAKE;
+        self.friends_take = lower::first_friends(FRIENDS_INITIAL_TAKE);
         self.carousel = FocusCarouselState::default();
         self.scroll.set_offset(gpui::point(px(0.), px(0.)));
         if self.badges.is_none() {
