@@ -11,12 +11,14 @@ mod catalogue;
 // Dev-OS fork: the RecompLauncher catalog
 mod component_lab;
 mod downloads;
+mod emulators;
 mod game;
 mod game_achievements;
 mod home;
 pub(in crate::big_picture) mod library;
 mod profile;
 mod recomp_catalog;
+mod recomp_detail;
 pub(in crate::big_picture) mod screenshots;
 pub(in crate::big_picture) mod settings;
 pub(in crate::big_picture) use game::assets_record as game_assets_record;
@@ -35,6 +37,7 @@ pub struct Pages {
     pub(in crate::big_picture) lab: component_lab::ComponentLab,
     game_achievements: game_achievements::GameAchievementsPage,
     home: home::HomePage,
+    emulators: emulators::EmulatorsPage,
     settings: settings::SettingsPage,
     pub(in crate::big_picture) profile: profile::ProfilePage,
     catalogue: catalogue::CataloguePage,
@@ -66,6 +69,7 @@ impl Pages {
             lab: component_lab::ComponentLab::new(root.clone()),
             game_achievements: game_achievements::GameAchievementsPage::new(root.clone()),
             home: home::HomePage::new(root.clone()),
+            emulators: emulators::EmulatorsPage::new(),
             settings: settings::SettingsPage::new(root.clone()),
             profile: profile::ProfilePage::new(root.clone()),
             catalogue: catalogue::CataloguePage::new(root.clone()),
@@ -130,11 +134,25 @@ impl Pages {
             .location_changed(location.route() == Route::Settings, &location.search);
         // the catalogue sets its header title; the other pages keep the
         // default one
-        if location.route() == Route::Catalogue {
-            nav::set_history_top_title("Catalogue");
+        let fr = crate::app::i18n().language().starts_with("fr");
+        match location.route() {
+            Route::Catalogue => {
+                nav::set_history_top_title(if fr { "Jeux PC" } else { "PC Games" });
+            }
+            Route::EmulationGames => {
+                nav::set_history_top_title(if fr {
+                    "Jeux Émulation"
+                } else {
+                    "Emulation Games"
+                });
+            }
+            _ => {}
         }
-        self.catalogue
-            .location_changed(location.route() == Route::Catalogue, &location.search);
+        self.catalogue.location_changed(
+            matches!(location.route(), Route::Catalogue | Route::EmulationGames),
+            location.route() == Route::EmulationGames,
+            &location.search,
+        );
     }
 
     /// The routed page.
@@ -147,21 +165,38 @@ impl Pages {
         // every route has its page: the placeholder stays for new ones
         let (name, region): (&'static str, &'static str) = match route {
             Route::Home => return Some(self.home.render(window, cx)),
-            Route::Catalogue => return Some(self.catalogue.render(window, cx)),
+            Route::Catalogue | Route::EmulationGames => {
+                return Some(self.catalogue.render(window, cx));
+            }
             Route::ComponentLab => return Some(self.lab.render(window, cx)),
             Route::Downloads => return Some(self.downloads.render(window, cx)),
-            Route::Settings => return Some(self.settings.render(window, cx)),
+            Route::Settings => return Some(self.settings.render(route, window, cx)),
             Route::Library => return Some(self.library.render(window, cx)),
             Route::Profile { user_id } => {
                 return Some(self.profile.render(user_id.as_deref(), window, cx));
             }
             Route::Game { shop, object_id } => {
+                if hydra_recomp::is_catalog_object_id(object_id) || shop == "recompilation" {
+                    let slug = object_id
+                        .strip_prefix(hydra_recomp::OBJECT_ID_PREFIX)
+                        .unwrap_or(object_id);
+                    return Some(recomp_detail::render(object_id, slug, window, cx));
+                }
                 return Some(self.game.render(shop, object_id, window, cx));
+            }
+            Route::Recompilation { object_id, slug } => {
+                return Some(recomp_detail::render(object_id, slug, window, cx));
             }
             Route::GameAchievements { shop, object_id } => {
                 return Some(self.game_achievements.render(shop, object_id, window, cx));
             }
             Route::RecompCatalog => return Some(recomp_catalog::render(window, cx)),
+            Route::Emulators => {
+                return Some(
+                    self.emulators
+                        .render(&mut self.settings.emulation, window, cx),
+                );
+            }
             Route::NotFound => return None,
         };
         #[allow(unreachable_code)]

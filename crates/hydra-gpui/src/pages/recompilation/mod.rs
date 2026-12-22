@@ -91,8 +91,8 @@ fn downloads_on_worker() -> PathBuf {
 /// thread and moved to the worker.
 #[derive(Clone)]
 pub(crate) struct Handles {
-    db: Arc<hydra_db::Db>,
-    api: Arc<hydra_core::api::HydraApi>,
+    pub(crate) db: Arc<hydra_db::Db>,
+    pub(crate) api: Arc<hydra_core::api::HydraApi>,
 }
 
 pub(crate) fn handles() -> Handles {
@@ -1147,20 +1147,31 @@ impl RecompilationPage {
                 .disabled(busy || picking),
             );
         }
-        items.push(dropdown::Item::new(
-            "open-folder",
-            t("open_folder"),
-            "file-directory-16",
-        ));
-        items.push(dropdown::Item::new(
-            "download-options",
-            t("download_options"),
-            "download-16",
-        ));
+        if self.state.installed {
+            items.push(dropdown::Item::new(
+                "open-folder",
+                t("open_folder"),
+                "file-directory-16",
+            ));
+            items.push(dropdown::Item::new(
+                "download-options",
+                t("download_options"),
+                "download-16",
+            ));
+            items.push(
+                dropdown::Item::new("uninstall", t("uninstall"), "trash-16")
+                    .danger()
+                    .disabled(busy),
+            );
+        }
         items.push(
-            dropdown::Item::new("uninstall", t("uninstall"), "trash-16")
-                .danger()
-                .disabled(busy),
+            dropdown::Item::new(
+                "remove-library",
+                app::tr("game_details.remove_from_library"),
+                "x-16",
+            )
+            .danger()
+            .disabled(busy),
         );
         let weak = cx.entity().downgrade();
         dropdown::show(
@@ -1173,6 +1184,7 @@ impl RecompilationPage {
                     "apply-ps4-update" => page.apply_ps4_update(cx),
                     "open-folder" => page.open_folder(),
                     "download-options" => page.open_rom_download(cx),
+                    "remove-library" => page.confirm_remove_from_library(cx),
                     _ => page.confirm_uninstall(cx),
                 });
             },
@@ -1229,6 +1241,67 @@ impl RecompilationPage {
                                         );
                                     }
                                     toast::error(t("uninstall_failed"), cx);
+                                }
+                                let _ = weak.update(cx, |page, cx| page.refresh_state(cx));
+                            },
+                        );
+                    });
+                },
+            ),
+            cx,
+        );
+    }
+
+    fn confirm_remove_from_library(&mut self, cx: &mut Context<Self>) {
+        let name = self.detail("/name");
+        let weak = cx.entity().downgrade();
+        modal::confirm(
+            modal::Confirm::new(
+                app::tr("game_details.remove_from_library_title"),
+                app::tr_with(
+                    "game_details.remove_from_library_description",
+                    &[("game", name.as_str().into())],
+                ),
+                app::tr("game_details.remove_from_library"),
+                t("cancel"),
+                true,
+                move |_, cx| {
+                    let _ = weak.update(cx, |page, cx| {
+                        let Some(r) = page.current.clone() else {
+                            return;
+                        };
+                        let h = handles();
+                        let installed = page.state.installed;
+                        let weak = cx.entity().downgrade();
+                        ui_thread::spawn(
+                            "recompilation-remove-library",
+                            move || {
+                                if installed {
+                                    let _ = recomp::uninstall(&h.db, &r, &downloads_on_worker());
+                                }
+                                hydra_core::library_actions::remove_from_library(
+                                    &h.db,
+                                    &h.api,
+                                    "launchbox",
+                                    &r.object_id,
+                                )
+                            },
+                            move |result, cx| {
+                                match result {
+                                    Ok(()) => {
+                                        toast::success(
+                                            app::tr("game_details.game_removed_from_library"),
+                                            cx,
+                                        );
+                                        crate::shell::reload_library(cx);
+                                    }
+                                    Err(err) => {
+                                        log::error!("Failed to remove recomp game from library: {err:?}");
+                                        toast::error(
+                                            app::tr("game_details.failed_remove_from_library"),
+                                            cx,
+                                        );
+                                    }
                                 }
                                 let _ = weak.update(cx, |page, cx| page.refresh_state(cx));
                             },
@@ -1477,18 +1550,18 @@ impl RecompilationPage {
         let group: SharedString = format!("recomp-section-{key}").into();
         div()
             .relative()
-            .rounded(px(12.))
+            .rounded(px(16.))
             .border_1()
-            .border_color(white(0.05))
-            .bg(hex(theme::BACKGROUND))
+            .border_color(white(0.10))
+            .bg(theme::rgba8(14, 21, 31, 0.88))
             .shadow(vec![
-                gpui::BoxShadow::new(px(0.), px(4.), theme::black(0.1)).blur_radius(px(12.)),
+                gpui::BoxShadow::new(px(0.), px(6.), theme::black(0.24)).blur_radius(px(16.)),
             ])
             .map(|d| {
                 crate::custom_theme::apply::surface(
                     d,
                     crate::custom_theme::slot::SIDEBAR_SECTION,
-                    12.,
+                    16.,
                 )
             })
             .overflow_hidden()
@@ -1593,8 +1666,8 @@ impl RecompilationPage {
             .child(
                 div()
                     .relative()
-                    .rounded_b(px(11.))
-                    .bg(hex(theme::DARK_BACKGROUND))
+                    .rounded_b(px(16.))
+                    .bg(theme::rgba8(14, 21, 31, 0.88))
                     .map(|d| {
                         crate::custom_theme::apply::surface(
                             d,
@@ -1786,6 +1859,8 @@ impl RecompilationPage {
                         .into_any_element(),
                 );
             }
+        }
+        if self.loaded {
             let anchor = self.more_anchor.clone();
             let more = button("recomp-more", ButtonTheme::Outline)
                 .glyph("kebab-horizontal", 16.)
@@ -1839,7 +1914,7 @@ impl RecompilationPage {
                     .child(div().h_full().flex_1().bg(linear_gradient(
                         90.,
                         linear_color_stop(hex(theme::DARK_BACKGROUND), 0.),
-                        linear_color_stop(theme::rgba8(13, 13, 13, 0.7), 1.),
+                        linear_color_stop(theme::rgba8(11, 17, 25, 0.72), 1.),
                     ))),
             )
             .child(
@@ -2491,8 +2566,7 @@ impl Render for RecompilationPage {
                 .inset_0(),
         );
         // the RECOMPILATIONS flag: off once the flags are known
-        let disabled = crate::services::features::loaded()
-            && !crate::services::features::enabled("RECOMPILATIONS");
+        let disabled = false;
         if self.not_found || disabled {
             return root
                 .flex()

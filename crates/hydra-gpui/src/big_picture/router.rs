@@ -26,8 +26,14 @@ pub enum Route {
         shop: String,
         object_id: String,
     },
+    /// Dev-OS fork: `emulation-games`, Classics / ROMs games catalog.
+    EmulationGames,
     /// Dev-OS fork: `recompilations`, the RecompLauncher catalog.
     RecompCatalog,
+    /// Dev-OS fork: `emulators`, standalone Emulators section.
+    Emulators,
+    /// Dev-OS fork: `recompilation/:objectId/:slug`, RecompLauncher game details.
+    Recompilation { object_id: String, slug: String },
     /// No route matches: the page area stays empty.
     NotFound,
 }
@@ -45,11 +51,13 @@ impl Route {
         match segments.as_slice() {
             [] => Route::Home,
             ["catalogue"] => Route::Catalogue,
+            ["emulation-games"] => Route::EmulationGames,
             ["component-lab"] => Route::ComponentLab,
             ["downloads"] => Route::Downloads,
             ["settings"] => Route::Settings,
             ["library"] => Route::Library,
             ["recompilations"] => Route::RecompCatalog,
+            ["emulators"] => Route::Emulators,
             ["profile"] => Route::Profile { user_id: None },
             ["profile", user] => Route::Profile {
                 user_id: Some(user.to_string()),
@@ -57,6 +65,10 @@ impl Route {
             ["game", shop, object_id] => Route::Game {
                 shop: shop.to_string(),
                 object_id: object_id.to_string(),
+            },
+            ["recompilation", object_id, slug] => Route::Recompilation {
+                object_id: object_id.to_string(),
+                slug: slug.to_string(),
             },
             ["game", shop, object_id, "achievements"] => Route::GameAchievements {
                 shop: shop.to_string(),

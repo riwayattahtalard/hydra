@@ -72,8 +72,8 @@ pub(super) fn load_cover(
                 Some(crate::images::render_image(blurred)),
             )
         } else {
-            let w = (200.0 * scale).ceil() as u32;
-            let h = (103.0 * scale).ceil() as u32;
+            let w = (220.0 * scale).ceil() as u32;
+            let h = (312.0 * scale).ceil() as u32;
             let cover = img.resize_to_fill(w, h, FilterType::CatmullRom);
             (crate::images::render_image(cover.to_rgba8()), None)
         };
@@ -790,8 +790,8 @@ pub(super) fn results(
         }
     }
     let pagination = pagination(page, cx);
-    // Dev-OS fork: cover grid + side panel for the modern results
-    if !classics && !skeleton_on && !page.search_failed && !page.results.is_empty() {
+    // Full-width portrait cover grid for modern & classics results
+    if !skeleton_on && !page.search_failed && !page.results.is_empty() {
         return super::grid::render(page, pagination, cx);
     }
     // div.catalogue__games-container(--classics)

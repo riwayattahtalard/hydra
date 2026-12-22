@@ -129,7 +129,7 @@ impl Checkbox {
             item = item.navigation_overrides(overrides);
         }
         if !self.disabled {
-            item = item.on_click(toggle.clone());
+            item = item.accept_mouse_in_gamepad_mode().on_click(toggle.clone());
         }
         // the block row ignores clicks on the box itself
         let input = div()
@@ -160,7 +160,7 @@ impl Checkbox {
                             .text_size(px(14.))
                             .line_height(px(16.))
                             .child(label)
-                            .when(pointer, |d| {
+                            .when(!self.disabled, |d| {
                                 d.cursor_pointer().on_click(move |_, window, cx| {
                                     cx.stop_propagation();
                                     (toggle.0)(window, cx);
@@ -188,8 +188,9 @@ impl Checkbox {
             .flex()
             .items_center()
             .justify_start()
-            .gap(px(theme::spacing(2.)))
-            .p(px(theme::spacing(2.)))
+            .gap(px(theme::spacing(3.)))
+            .px(px(if block { 16. } else { theme::spacing(2.) }))
+            .py(px(if block { 14. } else { theme::spacing(2.) }))
             .text_size(px(14.))
             .line_height(theme::normal_line_height(14.))
             .when(block, |d| {
@@ -197,18 +198,28 @@ impl Checkbox {
                     Some(w) => d.w(px(w)),
                     None => d.w_full(),
                 })
-                .rounded(px(theme::spacing(2.)))
+                .rounded(px(14.))
+                .bg(if focus_visible {
+                    theme::glass_strong()
+                } else {
+                    theme::glass()
+                })
+                .border(px(if focus_visible { 2. } else { 1. }))
+                .border_color(if focus_visible {
+                    theme::primary()
+                } else {
+                    crate::theme::white(0.08)
+                })
                 .transitions(|t| t.bg(css(200, crate::theme::ease_in_out)))
-                .when(focus_visible, |d| d.bg(theme::secondary()))
-                .when(pointer, |d| d.hover(|s| s.bg(theme::secondary())))
+                .when(pointer, |d| d.hover(|s| s.bg(theme::glass_strong())))
             })
             .when(self.disabled, |d| d.opacity(0.5))
             .child(input)
             .children(copy)
-            .when(focus_visible, |d| {
+            .when(focus_visible && !block, |d| {
                 d.child(outline(1., 2., theme::spacing(2.), theme::primary()))
             })
-            .when(pointer, |d| {
+            .when(!self.disabled, |d| {
                 d.cursor_pointer().when(block, |d| {
                     d.on_click(move |_, window, cx| {
                         (toggle.0)(window, cx);

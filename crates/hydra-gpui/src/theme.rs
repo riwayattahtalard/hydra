@@ -119,32 +119,31 @@ pub fn parts(c: Rgba) -> [f32; 4] {
     [c.red, c.green, c.blue, c.alpha]
 }
 
-// Dev-OS fork: Hydra Dev-OS's own graphite and amber palette
-pub const BACKGROUND: u32 = 0x121316;
-pub const DARK_BACKGROUND: u32 = 0x0d0e10;
-pub const MUTED: u32 = 0xecedef;
-pub const BODY: u32 = 0xc4c7cd;
-pub const TEXT_SELECTION: u32 = 0xf5a52466;
+// Dev-OS fork: RecompLauncher Ocean Slate-Navy & Teal frosted palette
+pub const BACKGROUND: u32 = 0x0b1119;
+pub const DARK_BACKGROUND: u32 = 0x080d14;
+pub const MUTED: u32 = 0xf1f5f9;
+pub const BODY: u32 = 0xdbe4ef;
+pub const TEXT_SELECTION: u32 = 0x14b8a655;
 pub const HIDDEN_CARET: u32 = 0x00000000;
-pub const SUBTLE: u32 = 0x8d929b;
+pub const SUBTLE: u32 = 0x8a99ad;
 pub const WARNING: u32 = 0xffc107;
-/// The amber accent (the name is kept from upstream).
-pub const BRAND_TEAL: u32 = 0xf5a524;
+/// Emerald-teal primary accent (RecompLauncher palette).
+pub const BRAND_TEAL: u32 = 0x14b8a6;
 pub const ERROR: u32 = 0xe11d48;
 pub const DANGER: u32 = 0x801d1e;
-pub const SUCCESS: u32 = 0x1c9749;
-/// The coral second accent (the name is kept from upstream).
-pub const BRAND_BLUE: u32 = 0xe0533d;
-/// Dev-OS fork: graphite surfaces and the amber accent.
-pub const SURFACE_CARD: u32 = 0x1b1d22;
-pub const SURFACE_ELEVATED: u32 = 0x22252b;
-pub const SURFACE_HOVER: u32 = 0x262931;
-pub const ACCENT_CYAN: u32 = 0xf5a524;
+pub const SUCCESS: u32 = 0x10b981;
+/// Ocean cyan / coral secondary accent.
+pub const BRAND_BLUE: u32 = 0x0ea5e9;
+/// Dev-OS fork: translucent ocean-slate surfaces and teal accent.
+pub const SURFACE_CARD: u32 = 0x101722;
+pub const SURFACE_ELEVATED: u32 = 0x162030;
+pub const SURFACE_HOVER: u32 = 0x1d2a3d;
+pub const ACCENT_CYAN: u32 = 0x2dd4bf;
 
-/// rgba(52, 242, 232, a): the cyan border and glow.
+/// rgba(45, 212, 191, a): the teal-cyan border and glow.
 pub fn cyan(alpha: f32) -> Rgba {
-    // Dev-OS fork: the amber accent (the name is kept from the 4.x port)
-    rgba8(245, 165, 36, alpha)
+    rgba8(45, 212, 191, alpha)
 }
 
 /// rgba(4, 9, 18, a): the navy shadows.

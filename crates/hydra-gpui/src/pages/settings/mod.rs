@@ -111,6 +111,7 @@ fn language_options() -> &'static [SelectOption] {
 
 pub struct SettingsPage {
     category: &'static str,
+    standalone_emulation: bool,
     scroll: ScrollArea,
     /// `#achievement-souvenirs`: the souvenir toggle scrolls to the middle
     /// once laid out
@@ -210,6 +211,7 @@ impl SettingsPage {
         }
         let mut page = SettingsPage {
             category: "general",
+            standalone_emulation: false,
             scroll: ScrollArea::new().with_track_radius(SETTINGS_INNER_RADIUS),
             reveal_souvenirs: false,
             souvenirs_toggle: Default::default(),
@@ -255,6 +257,13 @@ impl SettingsPage {
     /// The /settings route opened (`?tab=` picks the category).
     /// `?tab=` picks the category; `?urls=` (hydralauncher://install-source)
     /// opens Download sources with the add modal prefilled.
+    pub fn set_standalone_emulation(&mut self, standalone: bool) {
+        self.standalone_emulation = standalone;
+        if standalone {
+            self.category = "emulation";
+        }
+    }
+
     pub fn open(&mut self, tab: Option<&str>, source_url: Option<&str>, cx: &mut Context<Self>) {
         // `?tab=` (a category id, or an old numeric tab), else the last
         // category (localStorage "settings-category"), else General
@@ -1134,6 +1143,7 @@ impl SettingsPage {
                 )
             })
             .when(cfg!(windows), |d| d.child(self.graphics(&p, window, cx)))
+            .child(self.offline_cache_section(cx))
             .child(group(tr("settings.appearance")).child(self.appearance(cx)))
             .child(
                 group(tr("settings.updates"))
@@ -1158,6 +1168,169 @@ impl SettingsPage {
                     .child(self.diagnostics_section(cx)),
             )
             .into_any_element()
+    }
+
+    /// Offline library covers and game details prefetcher.
+    fn offline_cache_section(&mut self, _cx: &mut Context<Self>) -> Group {
+        use crate::services::offline_cache::{self, SyncStatus};
+        let fr = crate::app::i18n().language().starts_with("fr");
+        let snap = offline_cache::snapshot();
+        let running = snap.status == SyncStatus::Running;
+        let pct = if snap.total > 0 {
+            (snap.processed as f32 / snap.total as f32).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let status_line: Option<SharedString> = match &snap.status {
+            SyncStatus::Idle => None,
+            SyncStatus::Running => Some(
+                if snap.current_title.is_empty() {
+                    if fr {
+                        format!(
+                            "Analyse de la bibliothèque... ({}/{})",
+                            snap.processed, snap.total
+                        )
+                    } else {
+                        format!(
+                            "Scanning library... ({}/{})",
+                            snap.processed, snap.total
+                        )
+                    }
+                } else if fr {
+                    format!(
+                        "{}/{} jeux · {} images en cache · {}",
+                        snap.processed, snap.total, snap.cached_images, snap.current_title
+                    )
+                } else {
+                    format!(
+                        "{}/{} games · {} images cached · {}",
+                        snap.processed, snap.total, snap.cached_images, snap.current_title
+                    )
+                }
+                .into(),
+            ),
+            SyncStatus::Completed => Some(
+                if fr {
+                    format!(
+                        "Terminé : {} jeux vérifiés · {} fiches enrichies · {} images en cache hors-ligne",
+                        snap.processed, snap.updated_games, snap.cached_images
+                    )
+                } else {
+                    format!(
+                        "Done: {} games checked · {} enriched · {} images cached offline",
+                        snap.processed, snap.updated_games, snap.cached_images
+                    )
+                }
+                .into(),
+            ),
+            SyncStatus::Cancelled => Some(
+                if fr {
+                    format!(
+                        "Annulé ({}/{} jeux traités · {} images en cache)",
+                        snap.processed, snap.total, snap.cached_images
+                    )
+                } else {
+                    format!(
+                        "Cancelled ({}/{} games processed · {} images cached)",
+                        snap.processed, snap.total, snap.cached_images
+                    )
+                }
+                .into(),
+            ),
+            SyncStatus::Failed(err) => Some(format!("Erreur : {err}").into()),
+        };
+
+        group(
+            if fr {
+                "Bibliothèque & Mode hors-ligne"
+            } else {
+                "Library & Offline Cache"
+            }
+            .into(),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .text_size(px(theme::SMALL_SIZE))
+                        .text_color(theme::with_alpha(hex(theme::BODY), 0.72))
+                        .child(if fr {
+                            "Télécharge localement les jaquettes, bannières, logos, captures d'écran et informations complètes de tous vos jeux pour qu'ils s'affichent même sans Internet."
+                        } else {
+                            "Downloads covers, hero banners, logos, screenshots, and full game details locally for every game in your library so everything displays offline."
+                        }),
+                )
+                .when_some(status_line, |d, msg| {
+                    d.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .p(px(12.))
+                            .rounded(px(10.))
+                            .bg(white(0.03))
+                            .border_1()
+                            .border_color(white(0.08))
+                            .child(
+                                div()
+                                    .text_size(px(theme::SMALL_SIZE))
+                                    .text_color(hex(theme::MUTED))
+                                    .truncate()
+                                    .child(msg),
+                            )
+                            .when(running, |d| {
+                                d.child(
+                                    div()
+                                        .w_full()
+                                        .h(px(6.))
+                                        .rounded_full()
+                                        .bg(white(0.10))
+                                        .overflow_hidden()
+                                        .child(
+                                            div()
+                                                .h_full()
+                                                .w(gpui::relative(pct))
+                                                .bg(hex(theme::BRAND_TEAL)),
+                                        ),
+                                )
+                            }),
+                    )
+                })
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(
+                            button(
+                                "settings-offline-cache-sync",
+                                if running {
+                                    ButtonTheme::Outline
+                                } else {
+                                    ButtonTheme::Primary
+                                },
+                            )
+                            .glyph(if running { "x" } else { "download" }, 16.)
+                            .label(if running {
+                                if fr { "Annuler le téléchargement" } else { "Cancel download" }
+                            } else if fr {
+                                "Télécharger les jaquettes et infos"
+                            } else {
+                                "Download covers & details"
+                            })
+                            .on_click(move |_, _, cx| {
+                                if running {
+                                    offline_cache::cancel(cx);
+                                } else {
+                                    offline_cache::start(cx);
+                                }
+                            }),
+                        ),
+                ),
+        )
     }
 
     /// Windows: where the windows draw. Automatic is the GPU, except an AMD
@@ -2300,29 +2473,31 @@ impl Render for SettingsPage {
                         // GPUI clips to a rectangle, not the rounded box: the
                         // sidebar and the scrollbar track (SETTINGS_INNER_RADIUS)
                         // round their own corners to keep the box's
-                        .child(
-                            div()
-                                .id("settings-sidebar")
-                                .min_w(px(220.))
-                                .max_w(px(320.))
-                                .flex_none()
-                                .rounded_l(px(SETTINGS_INNER_RADIUS))
-                                .bg(hex(theme::DARK_BACKGROUND))
-                                .border_r_1()
-                                .border_color(theme::border())
-                                .map(|d| {
-                                    crate::custom_theme::apply::surface(
-                                        d,
-                                        crate::custom_theme::slot::SETTINGS_SIDEBAR,
-                                        SETTINGS_INNER_RADIUS,
-                                    )
-                                })
-                                .p(px(16.))
-                                .flex()
-                                .flex_col()
-                                .gap(px(8.))
-                                .children(sidebar_items),
-                        )
+                        .when(!self.standalone_emulation, |d| {
+                            d.child(
+                                div()
+                                    .id("settings-sidebar")
+                                    .min_w(px(220.))
+                                    .max_w(px(320.))
+                                    .flex_none()
+                                    .rounded_l(px(SETTINGS_INNER_RADIUS))
+                                    .bg(hex(theme::DARK_BACKGROUND))
+                                    .border_r_1()
+                                    .border_color(theme::border())
+                                    .map(|d| {
+                                        crate::custom_theme::apply::surface(
+                                            d,
+                                            crate::custom_theme::slot::SETTINGS_SIDEBAR,
+                                            SETTINGS_INNER_RADIUS,
+                                        )
+                                    })
+                                    .p(px(16.))
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(8.))
+                                    .children(sidebar_items),
+                            )
+                        })
                         // div.settings__panel (the scroll is its overflow)
                         .child(
                             div()

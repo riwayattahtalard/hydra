@@ -150,6 +150,19 @@ impl BigPicture {
 
     /// Opens `path`, as a push or in place of the current entry.
     pub fn navigate(&mut self, path: &str, replace: bool, cx: &mut Context<Self>) {
+        let parsed = crate::nav::Location::parse(path);
+        if parsed.route() == crate::nav::RouteName::Game
+            && let Some(g) = parsed.game()
+            && let Some(recomp_path) = crate::pages::recomp_adopt::recompilation_path_for_id(
+                &g.shop,
+                &g.object_id,
+                &g.title,
+            )
+        {
+            self.router.navigate(&recomp_path, replace);
+            self.location_changed(cx);
+            return;
+        }
         self.router.navigate(path, replace);
         self.location_changed(cx);
     }
@@ -313,8 +326,7 @@ impl Render for BigPicture {
                                     div()
                                         .absolute()
                                         .top_0()
-                                        .left(px(-(layout::sidebar::COLLAPSED_WIDTH
-                                            + theme::spacing(4.))))
+                                        .left_0()
                                         .w(viewport.width)
                                         .h(viewport.height)
                                         .children(layer)
@@ -341,13 +353,14 @@ impl Render for BigPicture {
                                             .pt(px(theme::HEADER_HEIGHT))
                                             .children(page),
                                     )
+                                    .child(layout::bottom_bar::render(&route))
                                     .children(layer)
                                     // the dock's place in the avoiding mode
                                     .children(keyboard_spacer)
                                     // the header, over the page
                                     .child(header)
                             });
-                        // the shell row
+                        // the shell row (full width; the drawer slides over from left when opened)
                         div()
                             .relative()
                             .flex()
@@ -359,13 +372,6 @@ impl Render for BigPicture {
                             .child(nav::elements::region_probe(
                                 ids::BIG_PICTURE_SHELL_REGION_ID,
                             ))
-                            // the collapsed sidebar's place
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .w(px(layout::sidebar::COLLAPSED_WIDTH))
-                                    .mr(px(theme::spacing(4.))),
-                            )
                             .child(content)
                             // the drawer's overlay, then the sidebar over
                             // it
@@ -377,6 +383,21 @@ impl Render for BigPicture {
         let toast = self.render_toast_host(window, cx);
         // the navigation diagnostics, over the rest
         let diagnostics = self.render_diagnostics(window, cx);
+
+        // Ambient ocean-teal top glow behind the shell (hidden in OLED mode)
+        let ambient = (!crate::oled_theme::enabled()).then(|| {
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .h(px(460.))
+                .bg(gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(theme::rgba8(14, 56, 70, 0.36), 0.),
+                    gpui::linear_color_stop(theme::rgba8(11, 17, 25, 0.0), 1.),
+                ))
+        });
 
         // the window's root
         div()
@@ -415,6 +436,7 @@ impl Render for BigPicture {
             .relative()
             .overflow_hidden()
             .bg(theme::background()) // Dev-OS fork: RecompLauncher ground
+            .children(ambient)
             .map(theme::root_font)
             // the default text: 14px, the body colour
             .text_size(px(14.))

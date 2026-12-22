@@ -42,6 +42,9 @@ pub const DOWNLOADS_PAGE_REGION_ID: &str = "downloads-page";
 pub const SETTINGS_PAGE_REGION_ID: &str = "settings-page";
 pub const PROFILE_PAGE_REGION_ID: &str = "profile-page";
 pub const GAME_PAGE_REGION_ID: &str = "game-page";
+pub const RECOMP_CATALOG_REGION_ID: &str = "recomp-catalog-page";
+pub const RECOMP_DETAIL_REGION_ID: &str = "recomp-detail-page";
+pub const EMULATORS_PAGE_REGION_ID: &str = "emulators-page";
 
 /// The shop and object id of a game route.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,7 +146,7 @@ pub fn get_big_picture_sidebar_item_id_from_pathname(
 ) -> Option<&'static str> {
     let normalized_pathname = normalize_big_picture_pathname(pathname);
 
-    if is_game_route(&normalized_pathname) {
+    if is_game_route(&normalized_pathname) || normalized_pathname.starts_with("/recompilation/") {
         return None;
     }
 
@@ -155,7 +158,9 @@ pub fn get_big_picture_sidebar_item_id_from_pathname(
         });
     }
 
-    if normalized_pathname.starts_with("/catalogue") {
+    if normalized_pathname.starts_with("/catalogue")
+        || normalized_pathname.starts_with("/emulation-games")
+    {
         return Some(sidebar_item_ids::CATALOGUE);
     }
 
@@ -188,7 +193,9 @@ pub fn get_big_picture_content_entry_region_id_from_pathname(
         return Some(HOME_PAGE_REGION_ID);
     }
 
-    if normalized_pathname.starts_with("/catalogue") {
+    if normalized_pathname.starts_with("/catalogue")
+        || normalized_pathname.starts_with("/emulation-games")
+    {
         return Some(CATALOGUE_GRID_REGION_ID);
     }
 
@@ -206,6 +213,18 @@ pub fn get_big_picture_content_entry_region_id_from_pathname(
 
     if normalized_pathname.starts_with("/profile") {
         return Some(PROFILE_PAGE_REGION_ID);
+    }
+
+    if normalized_pathname.starts_with("/recompilations") {
+        return Some(RECOMP_CATALOG_REGION_ID);
+    }
+
+    if normalized_pathname.starts_with("/emulators") {
+        return Some(EMULATORS_PAGE_REGION_ID);
+    }
+
+    if normalized_pathname.starts_with("/recompilation/") {
+        return Some(RECOMP_DETAIL_REGION_ID);
     }
 
     if is_game_route(&normalized_pathname) {

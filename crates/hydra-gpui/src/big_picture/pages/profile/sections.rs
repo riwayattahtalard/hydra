@@ -976,7 +976,7 @@ pub fn library_row(
     if rows.is_empty() {
         return div().into_any_element();
     }
-    let width = (f32::from(window.viewport_size().width) - 88. - 2. * theme::spacing(16.)).max(1.);
+    let width = (f32::from(window.viewport_size().width) - 2. * theme::spacing(16.)).max(1.);
     let items: Vec<CarouselItem> = rows
         .iter()
         .map(|row| {
@@ -1151,7 +1151,7 @@ pub fn social(s: Social, window: &mut Window) -> AnyElement {
     let language = crate::app::i18n().language().to_string();
     let now = chrono::Utc::now().timestamp_millis() as f64;
     let content_w =
-        (f32::from(window.viewport_size().width) - 88. - 2. * theme::spacing(16.)).max(1.);
+        (f32::from(window.viewport_size().width) - 2. * theme::spacing(16.)).max(1.);
     // 1360px wide or less: one column
     let narrow = f32::from(window.viewport_size().width) <= 1360.;
     let column_w = if narrow {

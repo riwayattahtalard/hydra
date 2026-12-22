@@ -281,12 +281,12 @@ impl Button {
             });
         let themed = match theme {
             ButtonTheme::Primary => {
-                // Dev-OS fork: the amber to coral call to action
+                // Dev-OS fork: RecompLauncher emerald-teal to ocean-cyan CTA
                 base.border_color(white(0.0))
                     .bg(linear_gradient(
                         90.,
                         linear_color_stop(hex(theme::BRAND_TEAL), 0.),
-                        linear_color_stop(hex(theme::BRAND_BLUE), 1.),
+                        linear_color_stop(hex(theme::ACCENT_CYAN), 1.),
                     ))
                     .shadow(vec![
                         gpui::BoxShadow::new(px(0.), px(1.), white(0.35))
@@ -298,8 +298,8 @@ impl Button {
                             apply::hover(
                                 s.bg(linear_gradient(
                                     90.,
-                                    linear_color_stop(hex(0xf8bd55), 0.),
-                                    linear_color_stop(hex(0xe87461), 1.),
+                                    linear_color_stop(hex(0x2dd4bf), 0.),
+                                    linear_color_stop(hex(0x38bdf8), 1.),
                                 )),
                                 own_slot.unwrap_or_default(),
                             )
@@ -307,10 +307,12 @@ impl Button {
                     })
             }
             ButtonTheme::Outline => base
-                .border_color(white(0.16))
-                .bg(white(0.06))
+                .border_color(white(0.14))
+                .bg(rgba8(16, 23, 34, 0.72))
                 .when(!disabled, |d| {
-                    d.hover(move |s| apply::hover(s.bg(white(0.1)), own_slot.unwrap_or_default()))
+                    d.hover(move |s| {
+                        apply::hover(s.bg(rgba8(29, 42, 61, 0.9)), own_slot.unwrap_or_default())
+                    })
                 }),
             ButtonTheme::Dark => base
                 .border_color(white(0.0))

@@ -335,6 +335,76 @@ pub fn refresh_library_entries() {
     });
 }
 
+/// Resolves `/recompilation/{object_id}/{slug}` for any library entry or `/game/...`
+/// target that belongs to a PC Recompilation port.
+pub fn recompilation_path_for_id(shop: &str, object_id: &str, title: &str) -> Option<String> {
+    if object_id.is_empty() {
+        return None;
+    }
+    let db = crate::app::db();
+    let key = keys::game(shop, object_id);
+    let game_obj = db.get_in::<serde_json::Map<String, serde_json::Value>>(keys::GAMES, &key);
+
+    if let Some(slug) = game_obj
+        .as_ref()
+        .and_then(|g| g.get("discs"))
+        .and_then(serde_json::Value::as_array)
+        .and_then(|discs| {
+            discs.iter().find_map(|d| {
+                d.get("recompilationSlug")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+            })
+        })
+    {
+        return Some(format!("/recompilation/{object_id}/{slug}"));
+    }
+
+    let is_recomp = object_id.starts_with("ext_")
+        || game_obj
+            .as_ref()
+            .and_then(|g| g.get("platform"))
+            .and_then(serde_json::Value::as_str)
+            == Some("PC Recompilation");
+    if !is_recomp {
+        return None;
+    }
+
+    let dir = hydra_recomp::default_cache_dir();
+    if let Some((catalog, _)) = hydra_recomp::fetch::shared_or_disk(&dir) {
+        let title_slug = sanitize_slug(title);
+        let obj_slug = sanitize_slug(object_id.trim_start_matches("ext_"));
+        if let Some(item) = catalog
+            .items
+            .iter()
+            .find(|i| i.object_id == object_id)
+            .or_else(|| {
+                catalog.items.iter().find(|i| {
+                    !obj_slug.is_empty() && sanitize_slug(&i.slug) == obj_slug
+                })
+            })
+            .or_else(|| {
+                catalog.items.iter().find(|i| {
+                    !title_slug.is_empty()
+                        && (sanitize_slug(&i.name) == title_slug
+                            || sanitize_slug(&i.game_title) == title_slug)
+                })
+            })
+        {
+            return Some(format!("/recompilation/{}/{}", item.object_id, item.slug));
+        }
+    }
+
+    let fallback_slug = sanitize_slug(object_id.trim_start_matches("ext_"));
+    if !fallback_slug.is_empty() {
+        Some(format!("/recompilation/{object_id}/{fallback_slug}"))
+    } else {
+        None
+    }
+}
+
 /// Undoes a port adopted in a shared folder (C:\\Games) on a guess: a
 /// marker from an earlier scan, with nothing in the folder (its id files or
 /// program names) to back it, and not in RecompLauncher's list. The 4.x

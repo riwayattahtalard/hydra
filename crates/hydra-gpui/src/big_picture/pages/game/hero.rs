@@ -56,8 +56,8 @@ pub struct HeroProps<'a> {
 
 pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> AnyElement {
     let scale = window.scale_factor();
-    // the hero spans the page (the window less the sidebar)
-    let width = (f32::from(window.viewport_size().width) - 88.).max(1.);
+    // the hero spans the full page width
+    let width = f32::from(window.viewport_size().width).max(1.);
     let (device_w, device_h) = (
         (width * scale).round() as u32,
         (HERO_HEIGHT * scale).round() as u32,
@@ -69,15 +69,15 @@ pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> A
     let assets = resolve_preferred_game_assets(props.game.map(|g| &*g.0), assets_obj);
     let (layers, dominant) = background_layers(state, &assets.hero_src, device_w, device_h, window);
 
-    // background: a 180deg gradient, #101010 to #0a0a0a
+    // background: a 180deg gradient into Ocean Slate-Navy (#0b1119)
     let shell_bg = art::art(&format!("bp-game-hero-shell:{device_h}"), move |_| {
         Some(Made::from(art::linear_gradient_image(
             1,
             device_h,
             180.,
             &[
-                (Premul::rgba(16, 16, 16, 1.), 0.),
-                (Premul::rgba(10, 10, 10, 1.), 1.),
+                (Premul::rgba(16, 26, 39, 1.), 0.),
+                (Premul::rgba(11, 17, 25, 1.), 1.),
             ],
             &[None],
         )))
@@ -163,8 +163,62 @@ fn overlay_content(
         .map(hydra_bp_data::helpers::strings::inline_html_text)
         .unwrap_or_default();
 
+    let platform_label = props
+        .shop_details
+        .get("platform")
+        .and_then(serde_json::Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_uppercase)
+        .unwrap_or_else(|| {
+            if props.game.is_some_and(|g| g.shop() == "launchbox") {
+                "CLASSIC".to_string()
+            } else {
+                "PC".to_string()
+            }
+        });
+    let genres: Vec<String> = props
+        .shop_details
+        .get("genres")
+        .and_then(serde_json::Value::as_array)
+        .map(|arr| hydra_bp_data::game_details::extract_genre_names(arr))
+        .unwrap_or_default();
+    let eyebrow = if genres.is_empty() {
+        platform_label
+    } else {
+        format!(
+            "{} · {}",
+            platform_label,
+            genres
+                .iter()
+                .take(2)
+                .map(|g| g.to_uppercase())
+                .collect::<Vec<_>>()
+                .join(" · ")
+        )
+    };
+    let feature_pills = (!genres.is_empty()).then(|| {
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .children(genres.iter().take(4).map(|tag| {
+                div()
+                    .px(px(12.))
+                    .py(px(6.))
+                    .rounded(px(10.))
+                    .bg(crate::theme::rgba8(14, 21, 31, 0.78))
+                    .border_1()
+                    .border_color(crate::theme::white(0.12))
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme::text_secondary())
+                    .child(tag.clone())
+            }))
+    });
+
     // the overlay content is its own layer (over the animated hero
-    // picture): its text is grayscale but on the opaque primary button
+    // picture): RecompLauncher hero layout with eyebrow, logo, actions and pills
     div()
         .compositing_layer()
         .absolute()
@@ -173,21 +227,38 @@ fn overlay_content(
         .flex_col()
         .items_start()
         .justify_end()
-        .gap(px(theme::spacing(6.)))
-        .pt(px(theme::HEADER_HEIGHT + theme::spacing(12.)))
-        .pr(px(theme::spacing(24.)))
-        .pb(px(theme::spacing(12.)))
+        .gap(px(theme::spacing(4.)))
+        .pt(px(theme::HEADER_HEIGHT + theme::spacing(10.)))
+        .pr(px(theme::spacing(16.)))
+        .pb(px(theme::spacing(10.)))
         .pl(px(theme::spacing(16.)))
-        .child(head)
         .child(
             div()
-                .max_w(px(512.))
-                .text_size(px(14.))
-                .line_height(theme::normal_line_height(14.))
-                .text_color(crate::theme::white(0.8))
-                .child(description),
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(div().w(px(7.)).h(px(7.)).rounded_full().bg(theme::accent_teal()))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(crate::theme::white(0.72))
+                        .child(eyebrow),
+                ),
         )
+        .child(head)
+        .when(!description.is_empty(), |d| {
+            d.child(
+                div()
+                    .max_w(px(560.))
+                    .text_size(px(14.))
+                    .line_height(theme::normal_line_height(14.))
+                    .text_color(crate::theme::white(0.82))
+                    .child(description),
+            )
+        })
         .child(actions(props, dominant, window))
+        .children(feature_pills)
         .into_any_element()
 }
 
@@ -290,14 +361,17 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
 
     let options_button = |show: bool| {
         show.then(|| {
-            Button::new(
+            let mut b = Button::new(
                 ids::HERO_OPEN_SETTINGS_ID,
                 crate::app::tr("game_details.options"),
             )
             .variant(Variant::Secondary)
-            .icon("gear", 24.)
+            .icon("gear", 22.)
             .on_click(props.on_open_settings.clone())
-            .navigation_overrides(settings_overrides.clone())
+            .accept_mouse_in_gamepad_mode()
+            .navigation_overrides(settings_overrides.clone());
+            b.radius = Some(14.);
+            b
         })
     };
 
@@ -322,47 +396,51 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
                 }
             })
         };
-        (
-            Some(
-                Button::new(ids::HERO_PRIMARY_ACTION_ID, exact("Close Game"))
-                    .icon("x-circle", 24.)
-                    .on_click(close)
-                    .navigation_overrides(primary_overrides.clone()),
-            ),
-            None,
-            options_button(show_favorite),
-        )
+        let mut close_btn = Button::new(ids::HERO_PRIMARY_ACTION_ID, exact("Close Game"))
+            .icon("x-circle", 22.)
+            .on_click(close)
+            .accept_mouse_in_gamepad_mode()
+            .navigation_overrides(primary_overrides.clone());
+        close_btn.radius = Some(14.);
+        (Some(close_btn), None, options_button(show_favorite))
     } else if game.and_then(|g| g.str("executablePath")).is_some() || is_playable_classics {
         let mut launch = Button::new(ids::HERO_PRIMARY_ACTION_ID, exact("Launch Game"))
-            .icon("play-fill", 24.)
+            .icon("play-fill", 22.)
             .on_click(play_handler)
+            .accept_mouse_in_gamepad_mode()
             .navigation_overrides(primary_overrides.clone());
         launch.icon_right = true;
-        launch.color = dominant;
+        launch.radius = Some(14.);
+        launch.color = Some(dominant.unwrap_or_else(theme::accent_coral));
         (Some(launch), None, options_button(show_favorite))
     } else if game.is_some() {
         let (label, icon, action, disabled) = library_game_action(props);
         let mut download = Button::new(ids::HERO_PRIMARY_ACTION_ID, label)
-            .icon(icon, 24.)
+            .icon(icon, 22.)
             .disabled(disabled)
+            .accept_mouse_in_gamepad_mode()
             .navigation_overrides(primary_overrides.clone());
         if let Some(action) = action {
             download = download.on_click(action);
         }
-        download.color = dominant;
+        download.radius = Some(14.);
+        download.color = Some(theme::accent_coral());
         (Some(download), None, options_button(true))
     } else if !props.can_add_to_library {
         (None, None, None)
     } else {
         let mut add = Button::new(ids::HERO_PRIMARY_ACTION_ID, exact("Add to Library"))
-            .icon("plus-circle", 24.)
+            .icon("plus-circle", 22.)
             .on_click(props.on_add_to_library.clone())
+            .accept_mouse_in_gamepad_mode()
             .navigation_overrides(primary_overrides.clone());
-        add.color = dominant;
-        let options = Button::new(ids::HERO_DOWNLOAD_OPTIONS_ID, exact("Download Game"))
+        add.radius = Some(14.);
+        add.color = Some(theme::accent_coral());
+        let mut options = Button::new(ids::HERO_DOWNLOAD_OPTIONS_ID, exact("Download Game"))
             .variant(Variant::Secondary)
-            .icon("download-simple", 24.)
+            .icon("download-simple", 22.)
             .on_click(props.on_download.clone())
+            .accept_mouse_in_gamepad_mode()
             .navigation_overrides(overrides(
                 item(ids::HERO_PRIMARY_ACTION_ID),
                 if show_favorite {
@@ -371,13 +449,14 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
                     last_right.clone()
                 },
             ));
+        options.radius = Some(14.);
         (Some(add), Some(options), None)
     };
 
     let cloud = props.cloud.clone().map(|(icon, label)| {
-        Button::new(ids::HERO_OPEN_CLOUD_SAVE_ID, label)
+        let mut b = Button::new(ids::HERO_OPEN_CLOUD_SAVE_ID, label)
             .variant(Variant::Secondary)
-            .icon(icon, 24.)
+            .icon(icon, 22.)
             // the cloud save modal (or the sign-in / subscription
             // toast)
             .on_click(Handler::new(|_, cx| {
@@ -388,6 +467,7 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
                     });
                 }
             }))
+            .accept_mouse_in_gamepad_mode()
             .navigation_overrides(overrides(
                 item(ids::HERO_OPEN_SETTINGS_ID),
                 if show_favorite {
@@ -395,7 +475,9 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
                 } else {
                     last_right.clone()
                 },
-            ))
+            ));
+        b.radius = Some(14.);
+        b
     });
 
     let favorite = show_favorite.then(|| {
@@ -414,9 +496,11 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
         let mut heart = Button::new(ids::HERO_TOGGLE_FAVORITE_ID, "")
             .variant(Variant::Secondary)
             .size(Size::Icon)
-            .icon(if is_favorite { "heart-fill" } else { "heart" }, 24.)
+            .icon(if is_favorite { "heart-fill" } else { "heart" }, 22.)
             .on_click(props.on_toggle_favorite.clone())
+            .accept_mouse_in_gamepad_mode()
             .navigation_overrides(overrides(favorite_left, last_right.clone()));
+        heart.radius = Some(14.);
         heart.label = None;
         heart
     });

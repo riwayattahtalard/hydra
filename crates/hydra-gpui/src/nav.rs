@@ -55,12 +55,14 @@ impl Location {
         let mut parts = self.pathname.trim_start_matches('/').split('/');
         match parts.next().unwrap_or("") {
             "catalogue" => RouteName::Catalogue,
+            "emulation-games" => RouteName::EmulationGames,
             "library" => RouteName::Library,
             "downloads" => RouteName::Downloads,
             "game" => RouteName::Game,
             "recompilation" => RouteName::Recompilation,
             // Dev-OS fork
             "recomp-catalog" => RouteName::RecompCatalog,
+            "emulators" => RouteName::Emulators,
             "settings" => RouteName::Settings,
             "profile" => RouteName::Profile,
             "achievements" => RouteName::Achievements,
@@ -115,12 +117,16 @@ impl Location {
 pub enum RouteName {
     Home,
     Catalogue,
+    /// Dev-OS fork: dedicated Classics / Emulation Games section.
+    EmulationGames,
     Library,
     Downloads,
     Game,
     Recompilation,
     /// Dev-OS fork: the RecompLauncher catalog.
     RecompCatalog,
+    /// Dev-OS fork: standalone Emulators section.
+    Emulators,
     Settings,
     Profile,
     Achievements,

@@ -134,7 +134,7 @@ impl VerticalStoreGameCard {
             .flex_none()
             .gap(px(theme::spacing(5.)))
             .w(px(self.width))
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(14.))
             .border_1()
             .border_color(gpui::transparent_black())
             .when(lit, |d| {
@@ -151,7 +151,7 @@ impl VerticalStoreGameCard {
                     .w(px(cover_w))
                     // aspect-ratio: the height stays fractional
                     .aspect_ratio(268. / 400.)
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(14.))
                     .overflow_hidden()
                     .bg(theme::surface())
                     .children(cover_media)
@@ -160,9 +160,9 @@ impl VerticalStoreGameCard {
             .child(body)
             .when(self.focus_visible, |d| {
                 d.child(outline_around_border(
-                    2.,
+                    2.5,
                     3.,
-                    theme::spacing(2.),
+                    14.,
                     1.,
                     theme::primary(),
                 ))
@@ -180,7 +180,7 @@ pub(super) fn cover_media(cover: Cover) -> Option<AnyElement> {
                 .absolute()
                 .inset_0()
                 .size_full()
-                .rounded(px(theme::SPACING_UNIT))
+                .rounded(px(14.))
                 .object_fit(ObjectFit::Fill)
                 .into_any_element(),
         ),
@@ -190,13 +190,13 @@ pub(super) fn cover_media(cover: Cover) -> Option<AnyElement> {
             div()
                 .absolute()
                 .inset_0()
-                .rounded(px(theme::SPACING_UNIT))
+                .rounded(px(14.))
                 .bg(theme::secondary())
                 .child(
                     div()
                         .absolute()
                         .inset_0()
-                        .rounded(px(theme::SPACING_UNIT))
+                        .rounded(px(14.))
                         .bg(gpui::linear_gradient(
                             180.,
                             gpui::linear_color_stop(white(0.08), 0.),

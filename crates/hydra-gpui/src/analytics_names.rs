@@ -1037,6 +1037,7 @@ pub fn route(route: crate::nav::RouteName) -> &'static str {
     match route {
         RouteName::Home => "home",
         RouteName::Catalogue => "catalogue",
+        RouteName::EmulationGames => "emulation_games",
         RouteName::Library => "library",
         RouteName::Downloads => "downloads",
         RouteName::Game => "game",
@@ -1047,6 +1048,7 @@ pub fn route(route: crate::nav::RouteName) -> &'static str {
         RouteName::Notifications => "notifications",
         RouteName::Shop => "shop",
         RouteName::RecompCatalog => "recomp_catalog",
+        RouteName::Emulators => "emulators",
         RouteName::Leaderboards => "leaderboards",
     }
 }
@@ -1074,6 +1076,7 @@ pub fn big_picture_route(route: &crate::big_picture::router::Route) -> &'static 
     match route {
         Route::Home => "bp.home",
         Route::Catalogue => "bp.catalogue",
+        Route::EmulationGames => "bp.emulation_games",
         Route::Downloads => "bp.downloads",
         Route::Settings => "bp.settings",
         Route::Library => "bp.library",
@@ -1081,6 +1084,8 @@ pub fn big_picture_route(route: &crate::big_picture::router::Route) -> &'static 
         Route::Game { .. } => "bp.game",
         Route::GameAchievements { .. } => "bp.achievements",
         Route::RecompCatalog => "bp.recomp_catalog",
+        Route::Emulators => "bp.emulators",
+        Route::Recompilation { .. } => "bp.recompilation",
         Route::ComponentLab | Route::NotFound => OTHER,
     }
 }

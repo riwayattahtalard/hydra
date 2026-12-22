@@ -705,13 +705,116 @@ impl GamePage {
     }
 
     /// Remove files: the confirmation, then the game's folder deleted (an
-    /// Epic install through its own removal), or Steam's uninstall.
+    /// Epic install through its own removal), Steam's uninstall, Recomp port,
+    /// or safe local PC game folder.
     fn remove_files(&mut self, cx: &mut Context<Self>) {
         let Some(o) = self.options.as_ref() else {
             return;
         };
         // Steam's uninstall when Steam installed it
         if super::option_actions::steam_target_remove_files(cx) {
+            return;
+        }
+        let (shop, object_id) = (o.shop.clone(), o.object_id.clone());
+        let db = app::db();
+        let game = record(&key(&shop, &object_id));
+        let dl = download(&key(&shop, &object_id));
+        let has_dl = dl
+            .as_ref()
+            .is_some_and(|d| !text(d, "downloadPath").is_empty());
+        if let Some(slug) =
+            super::option_actions::installed_recomp_slug(&db, &shop, &object_id)
+        {
+            let weak = cx.entity().downgrade();
+            modal::confirm(
+                Confirm {
+                    title: tr("recompilation.uninstall_title"),
+                    description: tr("recompilation.uninstall_description"),
+                    confirm_label: tr("recompilation.uninstall"),
+                    cancel_label: tr("downloads.cancel"),
+                    danger: true,
+                    delete_layout: true,
+                    note: None,
+                    link: None,
+                    checkbox: None,
+                    checkbox_hint: None,
+                    require_checkbox: false,
+                    keep_open: false,
+                    pinned: false,
+                    on_cancel: None,
+                    on_confirm: Box::new(move |_, _, cx| {
+                        let (slug, object_id) = (slug.clone(), object_id.clone());
+                        let weak = weak.clone();
+                        ui_thread::spawn(
+                            "options-remove-recomp",
+                            move || {
+                                super::option_actions::uninstall_recomp_game(
+                                    &app::db(),
+                                    &slug,
+                                    &object_id,
+                                )
+                            },
+                            move |res, cx| {
+                                if res.is_err() {
+                                    toast::error(tr("recompilation.uninstall_failed"), cx);
+                                }
+                                let _ = weak.update(cx, |_, cx| cx.notify());
+                                shell::reload_library(cx);
+                            },
+                        );
+                    }),
+                },
+                cx,
+            );
+            return;
+        }
+        if !has_dl
+            && let Some(folder) =
+                super::option_actions::safe_local_game_folder(&text(&game, "executablePath"))
+        {
+            let weak = cx.entity().downgrade();
+            modal::confirm(
+                Confirm {
+                    title: tr("downloads.delete_modal_title"),
+                    description: SharedString::from(folder.display().to_string()),
+                    confirm_label: tr("downloads.delete"),
+                    cancel_label: tr("downloads.cancel"),
+                    danger: true,
+                    delete_layout: true,
+                    note: None,
+                    link: None,
+                    checkbox: None,
+                    checkbox_hint: None,
+                    require_checkbox: false,
+                    keep_open: false,
+                    pinned: false,
+                    on_cancel: None,
+                    on_confirm: Box::new(move |_, _, cx| {
+                        let (shop, object_id, folder) =
+                            (shop.clone(), object_id.clone(), folder.clone());
+                        let weak = weak.clone();
+                        ui_thread::spawn(
+                            "options-remove-local-folder",
+                            move || {
+                                super::option_actions::remove_local_game_folder(
+                                    &app::db(),
+                                    &shop,
+                                    &object_id,
+                                    &folder,
+                                )
+                            },
+                            move |res, cx| {
+                                if res.is_err() {
+                                    toast::error(tr("game_details.remove_files_failed"), cx);
+                                }
+                                let _ = weak.update(cx, |_, cx| cx.notify());
+                                shell::reload_library(cx);
+                            },
+                        );
+                    }),
+                },
+                cx,
+            );
             return;
         }
         let k = key(&o.shop, &o.object_id);
@@ -1409,8 +1512,20 @@ impl GamePage {
                     && dl
                         .as_ref()
                         .is_some_and(hydra_downloads::layout::is_active_like);
-                // Remove files targets the Hydra download, else the Steam install
-                let remove_target = has_files || super::option_actions::has_steam_target();
+                // Remove files targets the Hydra download, Steam install, installed Recomp port, or local PC game folder
+                let recomp_installed = super::option_actions::installed_recomp_slug(
+                    &app::db(),
+                    &o.shop,
+                    &o.object_id,
+                )
+                .is_some();
+                let local_folder =
+                    super::option_actions::safe_local_game_folder(&text(&game, "executablePath"))
+                        .is_some();
+                let remove_target = has_files
+                    || super::option_actions::has_steam_target()
+                    || recomp_installed
+                    || local_folder;
                 let can_remove_files = !o.deleting && !downloading && remove_target;
                 let signed_in = app::api().is_logged_in();
                 let has_achievements = self
@@ -1502,17 +1617,17 @@ impl GamePage {
                             |page: &mut GamePage, _, _, cx| page.open_reset_achievements(cx),
                         )),
                     ));
-                    rows.push(danger_row(
-                        tr("game_details.danger_files_label"),
-                        files_description,
-                        !can_remove_files,
-                        danger("options-remove-files", tr("game_details.danger_remove"))
-                            .disabled(!can_remove_files)
-                            .on_click(
-                                cx.listener(|page: &mut GamePage, _, _, cx| page.remove_files(cx)),
-                            ),
-                    ));
                 }
+                rows.push(danger_row(
+                    tr("game_details.danger_files_label"),
+                    files_description,
+                    !can_remove_files,
+                    danger("options-remove-files", tr("game_details.danger_remove"))
+                        .disabled(!can_remove_files)
+                        .on_click(
+                            cx.listener(|page: &mut GamePage, _, _, cx| page.remove_files(cx)),
+                        ),
+                ));
                 rows.push(danger_row(
                     tr("game_details.danger_library_label"),
                     tr("game_details.danger_library_description"),

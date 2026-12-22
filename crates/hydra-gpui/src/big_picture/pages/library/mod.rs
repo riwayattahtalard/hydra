@@ -234,7 +234,7 @@ impl LibraryPage {
                 settings_explorer_access,
                 "sidebar-modal-library-game-settings",
             ),
-            origin: Rc::new(std::cell::Cell::new(point(px(88.), px(0.)))),
+            origin: Rc::new(std::cell::Cell::new(point(px(0.), px(0.)))),
         }
     }
 
@@ -503,7 +503,7 @@ impl LibraryPage {
 
         let empty = self.data.grouped.is_empty() && self.data.last_played.is_empty();
         let viewport = window.viewport_size();
-        let page_w = f32::from(viewport.width) - 88.;
+        let page_w = f32::from(viewport.width);
         let page_h = f32::from(viewport.height);
         let scroll_y = -f32::from(self.scroll.offset().y);
         let origin = self.origin.clone();
@@ -706,7 +706,7 @@ impl LibraryPage {
         viewport_h: f32,
         window: &mut Window,
     ) -> AnyElement {
-        let viewport_w = page_w + 88.;
+        let viewport_w = page_w;
         let list = self.shown_view == ViewMode::List;
         // the list: 24px, 2 columns 16px apart; 3 columns from 1281px, 4 from
         // 2240px, 64px and 32px apart

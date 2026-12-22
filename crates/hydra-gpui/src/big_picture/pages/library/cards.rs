@@ -122,6 +122,8 @@ fn vertical_sources(game: &LibraryGame) -> Vec<String> {
         "coverImageUrl",
         "libraryImageUrl",
         "iconUrl",
+        "customHeroImageUrl",
+        "libraryHeroImageUrl",
     ] {
         let source = resolve_image_source(game.str(key));
         if !source.is_empty() && !out.contains(&source) {

@@ -81,7 +81,7 @@ fn section_overrides(id: &str) -> hydra_bp_nav::FocusOverrides {
     o
 }
 
-/// A sidebar section: a focus item with the white ring.
+/// A sidebar section: a frosted glass card matching RecompLauncher.
 fn section(id: &'static str, order: f64, el: gpui::Stateful<gpui::Div>) -> AnyElement {
     let focus_visible = nav::is_focus_visible(id);
     FocusItem::new(id)
@@ -89,8 +89,16 @@ fn section(id: &'static str, order: f64, el: gpui::Stateful<gpui::Div>) -> AnyEl
         .navigation_overrides(section_overrides(id))
         .wrap(
             el.relative()
-                .rounded(px(12.))
-                .when(focus_visible, |d| d.child(outline(2., 4., 12., white(1.)))),
+                .rounded(px(18.))
+                .bg(rgba8(14, 21, 31, 0.88))
+                .border_1()
+                .border_color(if focus_visible {
+                    theme::primary()
+                } else {
+                    white(0.12)
+                })
+                .overflow_hidden()
+                .when(focus_visible, |d| d.child(outline(2., 4., 18., white(1.)))),
         )
         .into_any_element()
 }
@@ -104,28 +112,35 @@ fn text16(text: impl Into<SharedString>, color: gpui::Rgba, weight: FontWeight) 
         .child(text.into())
 }
 
-/// A centred section title.
+/// A frosted section header inside the card.
 fn title(text: impl Into<SharedString>) -> gpui::Div {
     div()
         .flex()
         .items_center()
-        .justify_center()
-        .p(px(16.))
-        .rounded_t(px(12.))
-        .bg(theme::secondary())
-        .child(text16(text, theme::text_secondary(), FontWeight::NORMAL))
+        .justify_between()
+        .px(px(18.))
+        .py(px(14.))
+        .border_b_1()
+        .border_color(white(0.08))
+        .bg(white(0.02))
+        .child(
+            tight_line(12., 12.)
+                .text_color(theme::accent_teal())
+                .font_weight(FontWeight::BOLD)
+                .child(text.into().to_uppercase()),
+        )
 }
 
-/// A label / value row.
-fn row(label: impl Into<SharedString>, value: gpui::Div, first: bool, last: bool) -> gpui::Div {
+/// A label / value row with hairline divider.
+fn row(label: impl Into<SharedString>, value: gpui::Div, _first: bool, last: bool) -> gpui::Div {
     div()
         .flex()
         .items_center()
         .justify_between()
-        .p(px(16.))
-        .bg(theme::secondary())
-        .when(first, |d| d.rounded_t(px(12.)))
-        .when(last, |d| d.rounded_b(px(12.)))
+        .gap(px(12.))
+        .px(px(18.))
+        .py(px(13.))
+        .when(!last, |d| d.border_b_1().border_color(white(0.08)))
         .child(text16(label, theme::text_secondary(), FontWeight::NORMAL))
         .child(value)
 }
@@ -258,8 +273,8 @@ pub fn render(props: SidebarProps, window: &mut Window) -> AnyElement {
             .flex()
             .flex_col()
             .flex_none()
-            .gap(px(24.))
-            .w(px(500.))
+            .gap(px(18.))
+            .w(px(380.))
             .child(nav::elements::region_probe(REGION_ID))
             .children(sections)
             .into_any_element()

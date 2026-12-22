@@ -541,7 +541,7 @@ impl Render for RecompCatalogPage {
                     .gap(px(2.))
                     .child(
                         div()
-                            .text_size(px(20.))
+                            .text_size(px(24.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(hex(theme::MUTED))
                             .child(t("title")),
@@ -754,54 +754,12 @@ impl Render for RecompCatalogPage {
             ));
         }
 
-        let now = chrono::Utc::now();
-        // Dev-OS fork: cover grid grouped by console, with a side panel.
-        let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
-        for (i, row) in result.items.iter().enumerate() {
-            let name = row.item.origin_name.clone().unwrap_or_else(|| "PC".into());
-            match groups.iter_mut().find(|(g, _)| *g == name) {
-                Some((_, v)) => v.push(i),
-                None => groups.push((name, vec![i])),
-            }
-        }
-        let selected = self
-            .selected
-            .as_ref()
-            .and_then(|s| result.items.iter().position(|r| &r.item.slug == s))
-            .unwrap_or(0);
-        let rows: Vec<AnyElement> = groups
+        // Full-width portrait cover grid (matching Big Picture Recompilations)
+        let tiles: Vec<AnyElement> = result
+            .items
             .iter()
-            .map(|(name, idx)| {
-                let folded = self.collapsed.contains(name);
-                let key = name.clone();
-                let head = div()
-                    .id(SharedString::from(format!("recomp-group-{name}")))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .cursor_pointer()
-                    .text_color(hex(theme::MUTED))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(if folded { "▸" } else { "▾" })
-                    .child(format!("{name} ({})", idx.len()))
-                    .on_click(cx.listener(move |page, _, _, cx| {
-                        if !page.collapsed.remove(&key) {
-                            page.collapsed.insert(key.clone());
-                        }
-                        cx.notify();
-                    }));
-                let mut g = div().flex().flex_col().gap(px(10.)).child(head);
-                if !folded {
-                    let tiles: Vec<AnyElement> = idx
-                        .iter()
-                        .map(|&i| self.tile(&result.items[i], i == selected, cx))
-                        .collect();
-                    g = g.child(div().flex().flex_wrap().gap(px(14.)).children(tiles));
-                }
-                g.into_any_element()
-            })
+            .map(|row| self.tile(row, cx))
             .collect();
-        let panel = result.items.get(selected).map(|row| self.row(row, now, cx));
 
         let mut body = div()
             .flex()
@@ -824,25 +782,10 @@ impl Render for RecompCatalogPage {
                         }
                     )),
             );
-        if rows.is_empty() {
+        if tiles.is_empty() {
             body = body.child(div().text_color(hex(theme::SUBTLE)).child(t("empty")));
         } else {
-            body = body.child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(20.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(px(18.))
-                            .children(rows),
-                    )
-                    .children(panel),
-            );
+            body = body.child(div().flex().flex_wrap().gap(px(16.)).children(tiles));
         }
         if result.items.len() < result.total && !self.new_only {
             body = body.child(
@@ -860,6 +803,7 @@ impl Render for RecompCatalogPage {
 }
 
 impl RecompCatalogPage {
+    #[allow(dead_code)]
     fn row(
         &self,
         row: &hydra_recomp::query::ResultItem,
@@ -1046,64 +990,182 @@ impl RecompCatalogPage {
                         .child(t("installed")),
                 )
             })
-            .child(primary)
+            .child({
+                let detail_path = format!("/recompilation/{}/{}", item.object_id, item.slug);
+                let details_btn = button(
+                    gpui::ElementId::Name(format!("recomp-row-{}-details", item.slug).into()),
+                    ButtonTheme::Outline,
+                )
+                .label(if fr() { "Détails" } else { "Details" })
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.emit(NavEvent::Navigate(detail_path.clone()));
+                }));
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().flex_1().child(primary))
+                    .child(details_btn)
+            })
             .into_any_element()
     }
 }
 
 impl RecompCatalogPage {
-    /// Dev-OS fork: one cover in the grid; a click shows it in the panel.
     fn tile(
         &self,
         row: &hydra_recomp::query::ResultItem,
-        selected: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let item = &row.item;
-        let slug = item.slug.clone();
+        let detail_path = format!("/recompilation/{}/{}", item.object_id, item.slug);
+        let easy = item
+            .needs
+            .as_deref()
+            .is_none_or(|n| n.trim().is_empty() || n.to_lowercase().contains("nothing"))
+            || item.tags.iter().any(|t| t.eq_ignore_ascii_case("easy"));
+        let pack_count = item.games.len();
+        let subtitle = item
+            .origin_name
+            .clone()
+            .unwrap_or_else(|| "PC".to_string());
+
         div()
             .id(SharedString::from(format!("recomp-tile-{}", item.slug)))
-            .w(px(132.))
+            .w(px(172.))
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(8.))
             .cursor_pointer()
-            .on_click(cx.listener(move |page, _, _, cx| {
-                page.selected = Some(slug.clone());
-                cx.notify();
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.emit(NavEvent::Navigate(detail_path.clone()));
             }))
             .child(
                 div()
-                    .w(px(132.))
-                    .h(px(176.))
-                    .rounded(px(14.))
+                    .relative()
+                    .w(px(172.))
+                    .h(px(244.))
+                    .rounded(px(16.))
                     .overflow_hidden()
-                    .bg(hex(theme::SURFACE_ELEVATED))
-                    .border_2()
-                    .border_color(if selected {
-                        theme::white(0.95)
-                    } else {
-                        theme::white(0.0)
-                    })
-                    .hover(|s| s.border_color(theme::white(0.5)))
+                    .bg(hex(theme::SURFACE_CARD))
+                    .border_1()
+                    .border_color(theme::white(0.08))
+                    .hover(|s| s.border_color(hex(theme::BRAND_TEAL)))
                     .when_some(
                         item.cover_url
                             .as_ref()
                             .or(item.icon_url.as_ref())
                             .and_then(|url| self.images.get(url).cloned().flatten()),
-                        |d, image| d.child(crate::components::cover::cover_rounded(image, 12.)),
+                        |d, image| d.child(crate::components::cover::cover_rounded(image, 16.)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom_0()
+                            .h(px(52.))
+                            .bg(gpui::linear_gradient(
+                                180.,
+                                gpui::linear_color_stop(theme::rgba8(11, 17, 25, 0.0), 0.),
+                                gpui::linear_color_stop(theme::rgba8(11, 17, 25, 0.88), 1.),
+                            )),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(8.))
+                            .right(px(8.))
+                            .bottom(px(8.))
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.))
+                                    .child(
+                                        div()
+                                            .w(px(22.))
+                                            .h(px(22.))
+                                            .rounded_full()
+                                            .bg(theme::rgba8(15, 23, 34, 0.84))
+                                            .border_1()
+                                            .border_color(theme::white(0.14))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .child(
+                                                div().w(px(7.)).h(px(7.)).rounded_full().bg(hex(
+                                                    if row.installed {
+                                                        theme::BRAND_TEAL
+                                                    } else {
+                                                        theme::ACCENT_CYAN
+                                                    },
+                                                )),
+                                            ),
+                                    )
+                                    .when(easy, |d| {
+                                        d.child(
+                                            div()
+                                                .px(px(7.))
+                                                .py(px(3.))
+                                                .rounded(px(8.))
+                                                .bg(theme::rgba8(15, 23, 34, 0.84))
+                                                .border_1()
+                                                .border_color(theme::white(0.12))
+                                                .text_size(px(10.))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(theme::white(0.92))
+                                                .child(if fr() { "Facile" } else { "Easy" }),
+                                        )
+                                    }),
+                            )
+                            .when(pack_count > 1, |d| {
+                                d.child(
+                                    div()
+                                        .px(px(7.))
+                                        .py(px(3.))
+                                        .rounded(px(8.))
+                                        .bg(theme::rgba8(15, 23, 34, 0.84))
+                                        .border_1()
+                                        .border_color(theme::white(0.12))
+                                        .text_size(px(10.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(theme::white(0.92))
+                                        .child(pack_count.to_string()),
+                                )
+                            }),
                     ),
             )
             .child(
                 div()
-                    .text_size(px(theme::SMALL_SIZE))
-                    .text_color(hex(if row.installed {
-                        theme::BRAND_TEAL
-                    } else {
-                        theme::BODY
-                    }))
-                    .truncate()
-                    .child(item.name.clone()),
+                    .w_full()
+                    .px(px(2.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .text_size(px(theme::SMALL_SIZE))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(hex(if row.installed {
+                                theme::BRAND_TEAL
+                            } else {
+                                theme::MUTED
+                            }))
+                            .truncate()
+                            .child(item.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(hex(theme::SUBTLE))
+                            .truncate()
+                            .child(subtitle),
+                    ),
             )
             .into_any_element()
     }

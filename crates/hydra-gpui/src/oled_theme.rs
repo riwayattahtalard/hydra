@@ -30,11 +30,10 @@ pub fn map(rgb: u32) -> Option<u32> {
         return None;
     }
     Some(match rgb {
-        0x121316 => 0x000000,
-        0x0d0e10 => 0x000000,
-        0x1b1d22 => 0x0b0b0d,
-        0x22252b => 0x131417,
-        0x262931 => 0x1c1e22,
+        0x0b1119 | 0x080d14 | 0x121316 | 0x0d0e10 => 0x000000,
+        0x101722 | 0x1b1d22 => 0x0a0b0d,
+        0x162030 | 0x22252b => 0x121418,
+        0x1d2a3d | 0x262931 => 0x1a1c22,
         _ => return None,
     })
 }

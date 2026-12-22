@@ -909,3 +909,132 @@ impl GamePage {
         );
     }
 }
+
+/// Dev-OS fork: resolves an installed RecompLauncher catalog port's slug for a
+/// library entry (`launchbox` + `ext_<slug>`).
+pub(crate) fn installed_recomp_slug(db: &hydra_db::Db, shop: &str, object_id: &str) -> Option<String> {
+    if shop != "launchbox" || !hydra_recomp::is_catalog_object_id(object_id) {
+        return None;
+    }
+    let slug = object_id
+        .strip_prefix(hydra_recomp::OBJECT_ID_PREFIX)?
+        .to_string();
+    let r = hydra_emulators::recompilation::Ref::parse(object_id, &slug)?;
+    let downloads = crate::pages::recompilation::downloads_path();
+    hydra_emulators::recompilation::install_state(db, &r, &downloads)
+        .installed
+        .then_some(slug)
+}
+
+/// Dev-OS fork: uninstalls a RecompLauncher catalog port by object id and slug.
+pub(crate) fn uninstall_recomp_game(
+    db: &hydra_db::Db,
+    slug: &str,
+    object_id: &str,
+) -> Result<(), String> {
+    let r = hydra_emulators::recompilation::Ref::parse(object_id, slug)
+        .ok_or_else(|| "invalid recomp ref".to_string())?;
+    let downloads = crate::pages::recompilation::downloads_path();
+    let res = hydra_emulators::recompilation::uninstall(db, &r, &downloads);
+    if res.ok {
+        Ok(())
+    } else {
+        Err(res.reason.unwrap_or_else(|| "uninstall_failed".to_string()))
+    }
+}
+
+/// Dev-OS fork: validates that a local PC game executable sits inside its own
+/// dedicated folder (never a root, user home, Desktop/Downloads, or OS folder)
+/// so deleting the game's files cannot harm user or system directories.
+pub(crate) fn safe_local_game_folder(executable: &str) -> Option<PathBuf> {
+    let trimmed = executable.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let folder = Path::new(trimmed).parent()?.to_path_buf();
+    if !folder.is_dir() {
+        return None;
+    }
+    // Require at least `<root>/<parent>/<game_folder>` (depth >= 3) on Windows/Unix
+    if folder.components().count() < 3 {
+        return None;
+    }
+    let canon_folder = std::fs::canonicalize(&folder).unwrap_or_else(|_| folder.clone());
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(app_dir) = exe.parent()
+        && let Ok(canon_app) = std::fs::canonicalize(app_dir)
+        && (canon_folder == canon_app || canon_app.starts_with(&canon_folder))
+    {
+        return None;
+    }
+    let name_lower = folder
+        .file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if matches!(
+        name_lower.as_str(),
+        "" | "desktop"
+            | "downloads"
+            | "documents"
+            | "music"
+            | "pictures"
+            | "videos"
+            | "windows"
+            | "system32"
+            | "program files"
+            | "program files (x86)"
+            | "programdata"
+            | "appdata"
+            | "users"
+            | "games"
+            | "steamapps"
+            | "common"
+    ) {
+        return None;
+    }
+    if let Some(home) = dirs::home_dir()
+        && (canon_folder == home || home.starts_with(&canon_folder))
+    {
+        return None;
+    }
+    Some(folder)
+}
+
+/// Dev-OS fork: deletes a local PC game's folder from disk and clears its
+/// `executablePath` on the library record.
+pub(crate) fn remove_local_game_folder(
+    db: &hydra_db::Db,
+    shop: &str,
+    object_id: &str,
+    folder: &Path,
+) -> Result<(), String> {
+    if folder.is_dir() {
+        std::fs::remove_dir_all(folder).map_err(|e| e.to_string())?;
+    }
+    let game_key = keys::game(shop, object_id);
+    let _ = library_actions::update_game_record(db, &game_key, |game| {
+        game.insert("executablePath".into(), Value::Null);
+    });
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_local_game_folder;
+
+    #[test]
+    fn rejects_empty_and_common_unsafe_directories() {
+        assert!(safe_local_game_folder("").is_none());
+        let tmp = std::env::temp_dir().join("hydra_safe_folder_test");
+        let desktop_like = tmp.join("Desktop");
+        let game_dir = tmp.join("MyGames").join("HollowKnight");
+        let _ = std::fs::create_dir_all(&desktop_like);
+        let _ = std::fs::create_dir_all(&game_dir);
+
+        assert!(safe_local_game_folder(&desktop_like.join("game.exe").to_string_lossy()).is_none());
+        let accepted = safe_local_game_folder(&game_dir.join("HollowKnight.exe").to_string_lossy());
+        assert_eq!(accepted.as_deref(), Some(game_dir.as_path()));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}

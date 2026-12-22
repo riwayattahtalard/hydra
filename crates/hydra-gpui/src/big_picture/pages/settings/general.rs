@@ -124,7 +124,8 @@ fn update_preferences(patch: Map<String, Value>, cx: &mut App) {
 pub fn render(state: &GeneralState, width: f32, window: &mut Window) -> AnyElement {
     let directories = directories_section(state, width, window);
     let language = language_section(window);
-    let behavior = behavior_section();
+    let (behavior, last_behavior_id) = behavior_section();
+    let offline = offline_cache_section(last_behavior_id);
     div()
         .flex()
         .flex_col()
@@ -133,6 +134,7 @@ pub fn render(state: &GeneralState, width: f32, window: &mut Window) -> AnyEleme
         .child(directories)
         .child(language)
         .child(behavior)
+        .child(offline)
         .into_any_element()
 }
 
@@ -296,6 +298,7 @@ fn directories_section(state: &GeneralState, width: f32, window: &mut Window) ->
                     .size(Size::Small)
                     .icon("plus-circle", 20.)
                     .disabled(!can_add)
+                    .accept_mouse_in_gamepad_mode()
                     .navigation_overrides(add_overrides)
                     .on_click(Handler::new(|_, cx| open_directory_picker(cx)))
                     .render(window);
@@ -449,14 +452,12 @@ fn language_section(window: &mut Window) -> AnyElement {
                 .id("language-section-contribute")
                 .opacity(0.85)
                 .underline()
-                .when(pointer, |d| {
-                    d.cursor_pointer()
-                        .hover(|s| s.opacity(1.))
-                        .on_click(|_, _, _| {
-                            crate::services::checkout::open_external(
-                                "https://github.com/hydralauncher/hydra",
-                            )
-                        })
+                .cursor_pointer()
+                .when(pointer, |d| d.hover(|s| s.opacity(1.)))
+                .on_click(|_, _, _| {
+                    crate::services::checkout::open_external(
+                        "https://github.com/hydralauncher/hydra",
+                    )
                 })
                 .child("Contribute!"),
         )
@@ -470,12 +471,12 @@ fn language_section(window: &mut Window) -> AnyElement {
         .gap(px(theme::spacing(3.)))
         .w_full()
         .min_w(px(240.))
-        .h(px(40.))
+        .h(px(52.))
         .px(px(theme::spacing(4.)))
-        .rounded(px(theme::SPACING_UNIT))
-        .bg(theme::secondary())
-        .border_1()
-        .border_color(theme::secondary_border())
+        .rounded(px(14.))
+        .bg(if focus_visible { theme::glass_strong() } else { theme::glass() })
+        .border(px(if focus_visible { 2. } else { 1. }))
+        .border_color(if focus_visible { theme::primary() } else { crate::theme::white(0.08) })
         .text_color(theme::text())
         .whitespace_nowrap()
         .transitions(|t| t.bg(css(250, crate::theme::ease_in_out)))
@@ -519,6 +520,7 @@ fn language_section(window: &mut Window) -> AnyElement {
             ))
         });
     let button = FocusItem::new(LANGUAGE_SECTION_BUTTON_ID)
+        .accept_mouse_in_gamepad_mode()
         .navigation_overrides(FocusOverrides::new().with(
             FocusDirection::Down,
             FocusOverrideTarget::Region {
@@ -590,8 +592,8 @@ fn language_option(language: &str) -> (String, Option<&'static str>) {
     )
 }
 
-/// The behavior section.
-fn behavior_section() -> AnyElement {
+/// The behavior section. Returns the section element and its last focusable item id.
+fn behavior_section() -> (AnyElement, &'static str) {
     let prefs = crate::app::preferences();
     let flag = |key: &str| prefs.get(key).and_then(Value::as_bool).unwrap_or(false);
     let run_at_startup = flag("runAtStartup");
@@ -668,7 +670,7 @@ fn behavior_section() -> AnyElement {
                         FocusDirection::Down,
                         Some(match focusable.get(pos + 1) {
                             Some(next) => FocusOverrideTarget::item(*next),
-                            None => FocusOverrideTarget::Block,
+                            None => FocusOverrideTarget::item("settings-bp-offline-cache-btn"),
                         }),
                     );
                 }
@@ -713,10 +715,143 @@ fn behavior_section() -> AnyElement {
             .children(boxes)
             .into_any_element()
     });
+    let last_focusable = focusable.last().copied().unwrap_or("launch-to-library-page");
     let _ = FontWeight::NORMAL;
+    (
+        settings_section(
+            "Behavior",
+            text("Quality of Life stuff to make your experience better."),
+            Some(content),
+        ),
+        last_focusable,
+    )
+}
+
+fn offline_cache_section(up_target: &'static str) -> AnyElement {
+    use crate::services::offline_cache::{self, SyncStatus};
+    let fr = crate::app::i18n().language().starts_with("fr");
+    let snap = offline_cache::snapshot();
+    let running = snap.status == SyncStatus::Running;
+    let label = if running {
+        if fr {
+            format!(
+                "Annuler ({}/{} · {} images)",
+                snap.processed, snap.total, snap.cached_images
+            )
+        } else {
+            format!(
+                "Cancel ({}/{} · {} images)",
+                snap.processed, snap.total, snap.cached_images
+            )
+        }
+    } else if snap.status == SyncStatus::Completed {
+        if fr {
+            format!(
+                "Mettre à jour hors-ligne ({} jeux · {} images)",
+                snap.processed, snap.cached_images
+            )
+        } else {
+            format!(
+                "Refresh offline cache ({} games · {} img)",
+                snap.processed, snap.cached_images
+            )
+        }
+    } else if fr {
+        "Télécharger les jaquettes et infos".to_string()
+    } else {
+        "Download covers & details".to_string()
+    };
+
+    let focused = nav::is_focus_visible("settings-bp-offline-cache-btn");
+    let toggle_action = Handler::new(move |_, cx| {
+        if running {
+            offline_cache::cancel(cx);
+        } else {
+            offline_cache::start(cx);
+        }
+    });
+
+    let content = Group::vertical("general-offline-cache-section-region").scope(|| {
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .gap(px(theme::spacing(2.)))
+            .child(nav::elements::region_probe(
+                "general-offline-cache-section-region",
+            ))
+            .child(
+                FocusItem::new("settings-bp-offline-cache-btn")
+                    .label(label.clone())
+                    .primary(toggle_action.clone())
+                    .on_click(toggle_action)
+                    .accept_mouse_in_gamepad_mode()
+                    .navigation_overrides(
+                        FocusOverrides::new()
+                            .with(
+                                FocusDirection::Up,
+                                FocusOverrideTarget::item(up_target),
+                            )
+                            .with(FocusDirection::Down, FocusOverrideTarget::Block),
+                    )
+                    .wrap(
+                        div()
+                            .id("settings-bp-offline-cache-btn")
+                            .h(px(48.))
+                            .px(px(18.))
+                            .rounded(px(14.))
+                            .bg(if focused {
+                                theme::primary()
+                            } else if running {
+                                theme::glass_strong()
+                            } else {
+                                theme::accent_teal()
+                            })
+                            .border(px(if focused { 2. } else { 1. }))
+                            .border_color(if focused {
+                                theme::primary()
+                            } else {
+                                crate::theme::white(0.14)
+                            })
+                            .text_color(if focused || !running {
+                                theme::background()
+                            } else {
+                                theme::text()
+                            })
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .cursor_pointer()
+                            .child(icon(
+                                if running { "x" } else { "download-simple" },
+                                18.,
+                                if focused || !running {
+                                    theme::background()
+                                } else {
+                                    theme::text()
+                                },
+                            ))
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .child(label),
+                            ),
+                    ),
+            )
+            .into_any_element()
+    });
     settings_section(
-        "Behavior",
-        text("Quality of Life stuff to make your experience better."),
+        if fr {
+            "Cache hors-ligne de la bibliothèque"
+        } else {
+            "Offline Library Cache"
+        },
+        text(if fr {
+            "Télécharge localement les jaquettes, bannières et fiches complètes de tous vos jeux pour qu'ils s'affichent sans Internet."
+        } else {
+            "Downloads covers, banners, and full game details locally for offline viewing."
+        }),
         Some(content),
     )
 }
@@ -772,10 +907,9 @@ fn directory_action(path: String, card_id: String, window: &mut Window) -> AnyEl
             18.,
             theme::text(),
         ))
-        .when(crate::big_picture::nav::pointer_events(), |d| {
-            d.cursor_pointer().on_click(move |_, _, cx| {
-                open_directory_menu(path.clone(), &hover_key, card_id.clone(), cx)
-            })
+        .cursor_pointer()
+        .on_click(move |_, _, cx| {
+            open_directory_menu(path.clone(), &hover_key, card_id.clone(), cx)
         });
     let _ = window;
     el.into_any_element()

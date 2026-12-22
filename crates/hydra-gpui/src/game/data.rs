@@ -173,10 +173,26 @@ pub fn load_assets(
         })
         .filter(|a| a.hero.is_some() || a.logo.is_some())
         .or_else(|| {
-            let api = hydra_core::config::api_url();
-            (!api.is_empty())
-                .then(|| steam::hydra_assets(&hydra_store::http_client(), &api, shop, object_id))
-                .flatten()
+            let api_url = hydra_core::config::api_url();
+            let fetched = (!api_url.is_empty())
+                .then(|| steam::hydra_assets(&hydra_store::http_client(), &api_url, shop, object_id))
+                .flatten()?;
+            let mut map = serde_json::Map::new();
+            for (k, v) in [
+                ("libraryHeroImageUrl", fetched.hero.as_ref()),
+                ("logoImageUrl", fetched.logo.as_ref()),
+                ("coverImageUrl", fetched.cover.as_ref()),
+                ("libraryImageUrl", fetched.library.as_ref()),
+                ("iconUrl", fetched.icon.as_ref()),
+            ] {
+                if let Some(u) = v {
+                    map.insert(k.into(), Value::String(u.clone()));
+                }
+            }
+            if !map.is_empty() && shop != "custom" {
+                let _ = db.put_in(keys::GAME_SHOP_ASSETS, &keys::game(shop, object_id), &map);
+            }
+            Some(fetched)
         })
         .unwrap_or_else(|| steam::steam_cdn_assets(app_id));
     with_artwork_selection(db, shop, object_id, assets)
@@ -225,32 +241,34 @@ pub fn fetch_stats(api: Arc<HydraApi>, db: Arc<Db>, shop: String, object_id: Str
     std::thread::spawn(move || {
         let cached: Option<Value> =
             db.get_in(keys::GAME_STATS_CACHE, &keys::game(&shop, &object_id));
-        let fresh = cached.filter(|c| {
+        let fresh = cached.as_ref().filter(|c| {
             c.get("updatedAt")
                 .and_then(Value::as_i64)
                 .is_some_and(|at| at + 60 * 60 * 1000 > now_ms())
-        });
-        let stats = fresh.or_else(|| {
-            api.get(
-                &format!("/games/{shop}/{object_id}/stats"),
-                &[],
-                Options::public(),
-            )
-            .ok()
-            .filter(Value::is_object)
-            .inspect(|data| {
-                // gameStatsAssets with its updatedAt (fresh for an hour)
-                let mut stored = data.clone();
-                if let Some(map) = stored.as_object_mut() {
-                    map.insert("updatedAt".into(), json!(now_ms()));
-                }
-                let _ = db.put_in(
-                    keys::GAME_STATS_CACHE,
-                    &keys::game(&shop, &object_id),
-                    &stored,
-                );
+        }).cloned();
+        let stats = fresh
+            .or_else(|| {
+                api.get(
+                    &format!("/games/{shop}/{object_id}/stats"),
+                    &[],
+                    Options::public(),
+                )
+                .ok()
+                .filter(Value::is_object)
+                .inspect(|data| {
+                    // gameStatsAssets with its updatedAt (fresh for an hour)
+                    let mut stored = data.clone();
+                    if let Some(map) = stored.as_object_mut() {
+                        map.insert("updatedAt".into(), json!(now_ms()));
+                    }
+                    let _ = db.put_in(
+                        keys::GAME_STATS_CACHE,
+                        &keys::game(&shop, &object_id),
+                        &stored,
+                    );
+                })
             })
-        });
+            .or(cached);
         if let Some(stats) = stats {
             let number = |k: &str| stats.get(k).and_then(Value::as_f64).unwrap_or(0.0);
             let _ = tx.unbounded_send(Msg::Stats(Stats {
@@ -317,6 +335,11 @@ pub fn fetch_hltb(
     tx: Tx,
 ) {
     std::thread::spawn(move || {
+        let db = crate::app::db();
+        let hltb_key = format!("hltb:{shop}:{object_id}");
+        let cached_list = db
+            .get_in::<Value>(keys::GAME_SHOP_CACHE, &hltb_key)
+            .and_then(|v| v.as_array().cloned());
         let list = api
             .get(
                 &format!("/games/{shop}/{object_id}/how-long-to-beat"),
@@ -325,6 +348,12 @@ pub fn fetch_hltb(
             )
             .ok()
             .and_then(|v| v.as_array().cloned())
+            .inspect(|arr| {
+                if !arr.is_empty() {
+                    let _ = db.put_in(keys::GAME_SHOP_CACHE, &hltb_key, &Value::Array(arr.clone()));
+                }
+            })
+            .or(cached_list)
             .unwrap_or_default();
         let field = |c: &Value, k: &str| {
             c.get(k)

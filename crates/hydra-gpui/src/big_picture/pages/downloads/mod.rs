@@ -648,7 +648,7 @@ impl DownloadsPage {
         // hero's), and the accent colour taken from the art
         let scale = window.scale_factor();
         let (w, h) = (
-            ((f32::from(window.viewport_size().width) - 88. - 128.) * scale).round() as u32,
+            ((f32::from(window.viewport_size().width) - 128.) * scale).round() as u32,
             (550. * scale).round() as u32,
         );
         let src = active

@@ -235,7 +235,7 @@ pub fn fetch(
         .find(|e| e.get("objectId").and_then(Value::as_str) == Some(object_id));
     let data = entry.and_then(|e| e.get("data")).filter(|d| !d.is_null());
     if data.is_none() && basic.is_none() {
-        return (None, None);
+        return (cached, cached_assets);
     }
     let mapped = map_details(object_id, basic.as_ref(), entry, cached.as_ref(), language);
     if let Some(db) = db

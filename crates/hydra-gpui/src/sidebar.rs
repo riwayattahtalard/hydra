@@ -42,8 +42,8 @@ const LABEL_LINE_HEIGHT: f32 = 1.35;
 const LABEL_VERTICAL_OFFSET: f32 = 1.;
 const PROFILE_NAME_LINE_HEIGHT: f32 = 20.;
 const OVERSCAN: usize = 5;
-/// The list's top inside the sidebar: 8 + profile 67 + menu 244 + 16 + search 40 + 16.
-const LIST_TOP: f32 = 391.0;
+/// The list's top inside the sidebar: 8 + profile 67 + menu 284 + 16 + search 40 + 16.
+const LIST_TOP: f32 = 431.0;
 /// The white wash over the selected row (and a lit row, at its light).
 const ROW_WASH: f32 = 0.1;
 /// The gliding row's shadow, at full lift: drawn from this lift up, this
@@ -1341,10 +1341,27 @@ impl Sidebar {
             ))
             .child(entry(
                 "catalogue",
-                glyph_el("apps", RouteName::Catalogue),
-                tr("sidebar.catalogue"),
+                glyph_el("ph-monitor", RouteName::Catalogue),
+                gpui::SharedString::from(if crate::app::i18n().language().starts_with("fr") {
+                    "Jeux PC"
+                } else {
+                    "PC Games"
+                }),
                 "/catalogue",
                 RouteName::Catalogue,
+                0.0,
+                cx,
+            ))
+            .child(entry(
+                "emulation-games",
+                glyph_el("gamepad-2", RouteName::EmulationGames),
+                gpui::SharedString::from(if crate::app::i18n().language().starts_with("fr") {
+                    "Jeux Émulation"
+                } else {
+                    "Emulation Games"
+                }),
+                "/emulation-games",
+                RouteName::EmulationGames,
                 0.0,
                 cx,
             ))
@@ -1364,6 +1381,20 @@ impl Sidebar {
                 gpui::SharedString::from("Recompilations"),
                 "/recomp-catalog",
                 RouteName::RecompCatalog,
+                0.0,
+                cx,
+            ))
+            // Dev-OS fork: standalone Emulators section
+            .child(entry(
+                "emulators",
+                glyph_el("device-desktop", RouteName::Emulators),
+                gpui::SharedString::from(if crate::app::i18n().language().starts_with("fr") {
+                    "Émulateurs"
+                } else {
+                    "Emulators"
+                }),
+                "/emulators",
+                RouteName::Emulators,
                 0.0,
                 cx,
             ))

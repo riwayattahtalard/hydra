@@ -341,7 +341,9 @@ impl DropdownSelect {
         let trigger = if self.disabled {
             trigger.into_any_element()
         } else {
-            let mut item = FocusItem::new(base.clone()).on_click(toggle);
+            let mut item = FocusItem::new(base.clone())
+                .accept_mouse_in_gamepad_mode()
+                .on_click(toggle);
             if let Some(overrides) = self.navigation_overrides.clone() {
                 item = item.navigation_overrides(overrides);
             }
@@ -476,6 +478,7 @@ impl DropdownSelect {
                             let rich = option.rich();
                             FocusItem::new(focus_id.clone())
                                 .label(option.label.to_string())
+                                .accept_mouse_in_gamepad_mode()
                                 .navigation_overrides(
                                     FocusOverrides::new()
                                         .with(FocusDirection::Left, FocusOverrideTarget::Block)

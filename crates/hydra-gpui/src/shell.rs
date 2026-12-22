@@ -240,8 +240,10 @@ pub fn live_search(query: String, on_library: bool, cx: &mut gpui::App) {
                 return;
             }
             shell.update(cx, |s, cx| {
-                if s.location().route() == RouteName::Catalogue
-                    && let Some(page) = s.catalogue.clone()
+                if matches!(
+                    s.location().route(),
+                    RouteName::Catalogue | RouteName::EmulationGames
+                ) && let Some(page) = s.catalogue.clone()
                 {
                     page.update(cx, |p, cx| p.set_title(&query, cx));
                 } else {
@@ -268,8 +270,10 @@ pub fn submit_search(query: String, on_library: bool, cx: &mut gpui::App) {
                 return;
             }
             shell.update(cx, |s, cx| {
-                if s.location().route() == RouteName::Catalogue
-                    && let Some(page) = s.catalogue.clone()
+                if matches!(
+                    s.location().route(),
+                    RouteName::Catalogue | RouteName::EmulationGames
+                ) && let Some(page) = s.catalogue.clone()
                 {
                     page.update(cx, |p, cx| p.set_title(&query, cx));
                 } else {
@@ -748,6 +752,15 @@ impl Shell {
         crate::services::mem_stats::trim_soon(cx);
         let location = self.location();
         let route = location.route();
+        if route == RouteName::Game
+            && let Some(g) = location.game()
+            && let Some(recomp_path) =
+                crate::pages::recomp_adopt::recompilation_path_for_id(&g.shop, &g.object_id, &g.title)
+        {
+            self.history[self.index] = recomp_path;
+        }
+        let location = self.location();
+        let route = location.route();
         let mut randomizer = None;
         if let Some(old) = self.game.take() {
             randomizer = old.update(cx, |g, _| g.take_randomizer());
@@ -759,7 +772,7 @@ impl Shell {
         if let Some(old) = self.home.take() {
             old.update(cx, |h, _| h.release(window));
         }
-        if route != RouteName::Catalogue
+        if !matches!(route, RouteName::Catalogue | RouteName::EmulationGames)
             && let Some(catalogue) = &self.catalogue
         {
             catalogue.update(cx, |c, _| c.release(window));
@@ -791,7 +804,12 @@ impl Shell {
         {
             page.update(cx, |p, _| p.release(window));
         }
-        if route == RouteName::Catalogue {
+        if matches!(route, RouteName::Catalogue | RouteName::EmulationGames) {
+            let section_mode = if route == RouteName::EmulationGames {
+                crate::pages::catalogue::Mode::Classics
+            } else {
+                crate::pages::catalogue::Mode::Modern
+            };
             // Settings > Download sources: "N download options" opens the
             // catalogue on that source
             if let (Some(fingerprint), Some(page)) =
@@ -801,9 +819,13 @@ impl Shell {
                 page.update(cx, |p, cx| p.show_download_source(&fingerprint, cx));
             }
             match &self.catalogue {
-                Some(page) => page.update(cx, |p, cx| p.on_enter(cx)),
+                Some(page) => page.update(cx, |p, cx| {
+                    p.set_section_mode(section_mode, cx);
+                    p.on_enter(cx);
+                }),
                 None => {
                     let page = cx.new(crate::pages::catalogue::CataloguePage::new);
+                    page.update(cx, |p, cx| p.set_section_mode(section_mode, cx));
                     cx.subscribe_in(
                         &page,
                         window,
@@ -828,8 +850,12 @@ impl Shell {
                 page.update(cx, |p, cx| p.show_filter(genre, tag, cx));
             }
         }
-        if route == RouteName::Settings {
-            let tab = location.param("tab").map(str::to_string);
+        if route == RouteName::Settings || route == RouteName::Emulators {
+            let tab = if route == RouteName::Emulators {
+                Some("emulation".to_string())
+            } else {
+                location.param("tab").map(str::to_string)
+            };
             let page = match &self.settings {
                 Some(page) => page.clone(),
                 None => {
@@ -854,6 +880,7 @@ impl Shell {
                 .split_once('#')
                 .map(|(_, h)| h.to_string());
             page.update(cx, |p, cx| {
+                p.set_standalone_emulation(route == RouteName::Emulators);
                 p.open(tab.as_deref(), urls.as_deref(), cx);
                 p.reveal_hash(hash.as_deref(), cx);
                 // `?system=…&section=emulator`: the emulator's detail view
@@ -1096,7 +1123,7 @@ impl Shell {
         };
         let (search_route, search_text) = match route {
             RouteName::Library => ("library", self.page.read(cx).query()),
-            RouteName::Catalogue => ("catalogue", catalogue_title()),
+            RouteName::Catalogue | RouteName::EmulationGames => ("catalogue", catalogue_title()),
             _ => ("other", catalogue_title()),
         };
         crate::search::set_route(search_route, search_text, cx);
@@ -1286,7 +1313,7 @@ impl Render for Shell {
             (RouteName::Downloads, _) if self.downloads.is_some() => {
                 self.downloads.clone().unwrap().into_any_element()
             }
-            (RouteName::Catalogue, _) if self.catalogue.is_some() => {
+            (RouteName::Catalogue | RouteName::EmulationGames, _) if self.catalogue.is_some() => {
                 self.catalogue.clone().unwrap().into_any_element()
             }
             (RouteName::Profile, _) if self.profile.is_some() => {
@@ -1310,7 +1337,7 @@ impl Render for Shell {
             (RouteName::Shop, _) if self.shop.is_some() => {
                 self.shop.clone().unwrap().into_any_element()
             }
-            (RouteName::Settings, _) if self.settings.is_some() => {
+            (RouteName::Settings | RouteName::Emulators, _) if self.settings.is_some() => {
                 self.settings.clone().unwrap().into_any_element()
             }
             (RouteName::Home, _) if self.home.is_some() => {
@@ -1333,6 +1360,22 @@ impl Render for Shell {
             .text_color(theme::hex(theme::MUTED))
             // a custom theme's window background (html, body, #root, main)
             .children(crate::custom_theme::root_layer())
+            // Dev-OS fork: subtle RecompLauncher ocean-teal ambient glow at top of desktop shell
+            .when(!crate::oled_theme::enabled(), |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(340.))
+                        .bg(gpui::linear_gradient(
+                            180.,
+                            gpui::linear_color_stop(theme::rgba8(13, 72, 82, 0.28), 0.),
+                            gpui::linear_color_stop(theme::rgba8(11, 17, 25, 0.0), 1.),
+                        )),
+                )
+            })
             // Chromium's middle-click autoscroll (Windows)
             .when(crate::autoscroll::Autoscroll::enabled(), |d| {
                 d.on_mouse_down(

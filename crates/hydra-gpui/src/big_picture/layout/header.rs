@@ -26,7 +26,7 @@ use crate::big_picture::theme;
 use crate::big_picture::theme::{rgba8, white};
 use crate::theme::{hex, hsla};
 
-const HEADER_BACK_BUTTON_ID: &str = "header-back-button";
+pub const HEADER_BACK_BUTTON_ID: &str = "header-back-button";
 pub const HEADER_SEARCH_INPUT_ID: &str = "header-search-input";
 const MAX_SEARCH_LENGTH: usize = 255;
 const VIRTUAL_KEYBOARD_KEY_FOCUS_ID_PREFIX: &str = "big-picture-virtual-keyboard-key-";
@@ -142,7 +142,10 @@ impl BigPicture {
     }
 
     fn is_on_catalogue(&self) -> bool {
-        ids::normalize_big_picture_pathname(self.pathname()) == "/catalogue"
+        matches!(
+            ids::normalize_big_picture_pathname(self.pathname()).as_str(),
+            "/catalogue" | "/emulation-games"
+        )
     }
 
     /// The catalogue's `?title=`, else empty.
@@ -150,7 +153,7 @@ impl BigPicture {
         super::super::router::search_param(self.search(), "title").unwrap_or_default()
     }
 
-    fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::big_picture) fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = Instant::now();
         let header = &mut self.header;
         header.dismissed_while_focused = false;
@@ -384,28 +387,147 @@ impl BigPicture {
             window.request_animation_frame();
         }
 
-        // the current page's title, through the exact-text translation as
-        // every Big Picture literal ("Downloads" shows as "Download" in
-        // English)
         let title: SharedString = crate::big_picture::components::exact(
             &nav::history_top_title().unwrap_or_else(|| "Home".into()),
         );
         let back_visible = nav::is_focus_visible(HEADER_BACK_BUTTON_ID);
         let trigger_visible = nav::is_focus_visible(HEADER_SEARCH_INPUT_ID);
+        let route = self.route();
+        let is_top_level = matches!(
+            route,
+            crate::big_picture::router::Route::Home
+                | crate::big_picture::router::Route::Catalogue
+                | crate::big_picture::router::Route::EmulationGames
+                | crate::big_picture::router::Route::RecompCatalog
+                | crate::big_picture::router::Route::Emulators
+                | crate::big_picture::router::Route::Library
+                | crate::big_picture::router::Route::Downloads
+                | crate::big_picture::router::Route::Settings
+        );
+        let fr = crate::app::i18n().language().starts_with("fr");
+        let nav_sections: Vec<(&'static str, &'static str, &'static str)> = vec![
+            ("home", if fr { "Accueil" } else { "Home" }, "/"),
+            (
+                "catalogue",
+                if fr { "Jeux PC" } else { "PC Games" },
+                "/catalogue",
+            ),
+            (
+                "emulation-games",
+                if fr { "Jeux Émulation" } else { "Emulation Games" },
+                "/emulation-games",
+            ),
+            ("recomp", "Recompilations", "/recompilations"),
+            (
+                "emulators",
+                if fr { "Émulateurs" } else { "Emulators" },
+                "/emulators",
+            ),
+            (
+                "library",
+                if fr { "Bibliothèque" } else { "Library" },
+                "/library",
+            ),
+            (
+                "downloads",
+                if fr {
+                    "Téléchargements"
+                } else {
+                    "Downloads"
+                },
+                "/downloads",
+            ),
+            (
+                "settings",
+                if fr { "Paramètres" } else { "Settings" },
+                "/settings",
+            ),
+        ];
+        let active_nav = match route {
+            crate::big_picture::router::Route::Home => Some("home"),
+            crate::big_picture::router::Route::Catalogue => Some("catalogue"),
+            crate::big_picture::router::Route::EmulationGames => Some("emulation-games"),
+            crate::big_picture::router::Route::RecompCatalog => Some("recomp"),
+            crate::big_picture::router::Route::Emulators => Some("emulators"),
+            crate::big_picture::router::Route::Library => Some("library"),
+            crate::big_picture::router::Route::Downloads => Some("downloads"),
+            crate::big_picture::router::Route::Settings => Some("settings"),
+            _ => None,
+        };
+        let nav_len = nav_sections.len();
+        let current_idx = active_nav
+            .and_then(|id| nav_sections.iter().position(|s| s.0 == id))
+            .unwrap_or(0);
+        let prev_section_path = nav_sections[(current_idx + nav_len - 1) % nav_len].2;
+        let next_section_path = nav_sections[(current_idx + 1) % nav_len].2;
+
+        let settings_tab_bumper_owner = active_nav == Some("settings")
+            && !nav::focus_within_region(ids::BIG_PICTURE_HEADER_REGION_ID);
+        if is_top_level && !settings_tab_bumper_owner {
+            let paths: Vec<&'static str> = nav_sections.iter().map(|s| s.2).collect();
+            for (listen_id, btn, delta) in [
+                (
+                    "header-sections-lb",
+                    crate::big_picture::nav::input::PadButton::LeftBumper,
+                    -1isize,
+                ),
+                (
+                    "header-sections-rb",
+                    crate::big_picture::nav::input::PadButton::RightBumper,
+                    1isize,
+                ),
+            ] {
+                let this = this.clone();
+                let paths = paths.clone();
+                nav::input::listen(
+                    listen_id,
+                    crate::big_picture::nav::input::Listen::Button(btn),
+                    Handler::new(move |_, cx| {
+                        let len = paths.len() as isize;
+                        let next = (current_idx as isize + delta).rem_euclid(len) as usize;
+                        let target = paths[next];
+                        let this = this.clone();
+                        cx.defer(move |cx| {
+                            let _ = this.update(cx, |root, cx| {
+                                if root.keyboard.is_open()
+                                    || root.header.open
+                                    || nav::active_layer_id()
+                                        .is_some_and(|l| l != nav::ROOT_NAVIGATION_LAYER_ID)
+                                {
+                                    return;
+                                }
+                                nav::audio::play(nav::audio::Cue::Scroll);
+                                root.navigate(target, false, cx);
+                            });
+                        });
+                    }),
+                );
+            }
+        }
+        let downloading_count = crate::big_picture::library::games()
+            .iter()
+            .filter(|g| hydra_core::library::is_downloading(g))
+            .count();
+        let clock = chrono::Local::now().format("%H:%M").to_string();
 
         // the header region (a horizontal group) around both focus items, so
         // they are its nodes (a page's override up to the header region lands
         // on them; declared before the scope, they belonged to the content
         // region and that override fell through to the spatial move)
         Group::horizontal(ids::BIG_PICTURE_HEADER_REGION_ID).scope(|| {
-            // the back button
+            // the back button (used on detail pages; hidden/compact on top-level pages)
             let go_back = {
                 let this = this.clone();
                 Handler::new(move |_, cx| {
-                    let _ = this.update(cx, |root, cx| root.go(-1, cx));
+                    let this = this.clone();
+                    cx.defer(move |cx| {
+                        let _ = this.update(cx, |root, cx| root.go(-1, cx));
+                    });
                 })
             };
             let back = FocusItem::new(HEADER_BACK_BUTTON_ID)
+                .focusable(!is_top_level)
+                .accept_mouse_in_gamepad_mode()
                 .on_click(go_back)
                 .wrap(
                     div()
@@ -415,22 +537,50 @@ impl BigPicture {
                         .flex_row()
                         .flex_none()
                         .items_center()
-                        .gap(px(theme::spacing(4.)))
-                        .py(px(theme::spacing(4.)))
-                        .px(px(theme::spacing(6.)))
-                        .transitions(|t| t.opacity(super::super::components::ease_in_out_200()))
-                        .when(pointer, |d| d.hover(|s| s.opacity(0.8)))
-                        .child(icon("arrow-left-bold", 24., hex(crate::theme::BODY)))
-                        .child(
-                            div()
-                                .text_color(theme::primary())
-                                .text_size(px(16.))
-                                .font_weight(FontWeight::BOLD)
-                                .line_height(theme::normal_line_height(16.))
-                                .whitespace_nowrap()
-                                .child(title),
-                        )
-                        .when(back_visible, |d| d.child(outline())),
+                        .gap(px(8.))
+                        .when(is_top_level, |d| d.size(px(1.)).opacity(0.))
+                        .when(!is_top_level, |d| {
+                            d.h(px(38.))
+                                .px(px(14.))
+                                .rounded_full()
+                                .bg(theme::glass())
+                                .border_1()
+                                .border_color(if back_visible {
+                                    theme::primary()
+                                } else {
+                                    theme::white(0.12)
+                                })
+                                .shadow(vec![crate::big_picture::components::css_shadow(
+                                    0.,
+                                    4.,
+                                    16.,
+                                    theme::black(0.35),
+                                )])
+                                .transitions(|t| t.opacity(super::super::components::ease_in_out_200()))
+                                .when(pointer, |d| d.hover(|s| s.opacity(0.85)))
+                                .child(
+                                    div()
+                                        .size(px(20.))
+                                        .rounded_full()
+                                        .bg(theme::primary())
+                                        .text_color(theme::background())
+                                        .text_size(px(11.))
+                                        .font_weight(FontWeight::BOLD)
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .child("B"),
+                                )
+                                .child(
+                                    div()
+                                        .text_color(theme::text())
+                                        .text_size(px(14.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .whitespace_nowrap()
+                                        .child(if fr { "Retour" } else { "Back" }),
+                                )
+                                .when(false, |d| d.child(title.clone()))
+                        }),
                 );
 
             // the search icons
@@ -438,14 +588,14 @@ impl BigPicture {
             let search_icon = |presence: &PresenceIcon, left: bool| {
                 div()
                     .absolute()
-                    .top(px(14.))
-                    .h(px(28.))
-                    .w(px(24.))
+                    .top(px(10.))
+                    .h(px(24.))
+                    .w(px(20.))
                     .map(|d| {
                         if left {
-                            d.left(px(theme::spacing(6.)))
+                            d.left(px(14.))
                         } else {
-                            d.right(px(theme::spacing(6.)))
+                            d.right(px(14.))
                         }
                     })
                     .opacity(presence.opacity.value(now) * icon_opacity)
@@ -453,7 +603,7 @@ impl BigPicture {
                         px(presence.x.value(now)),
                         px(0.),
                     ))
-                    .child(icon("magnifying-glass", 24., hex(crate::theme::BODY)))
+                    .child(icon("magnifying-glass", 20., hex(crate::theme::BODY)))
             };
             let mut icons = Vec::new();
             if header.left.mounted(now) {
@@ -466,15 +616,28 @@ impl BigPicture {
             let open_handler = {
                 let this = this.clone();
                 Handler::new(move |window, cx| {
-                    let _ = this.update(cx, |root, cx| root.open_search(window, cx));
+                    let this = this.clone();
+                    window.defer(cx, move |window, cx| {
+                        let _ = this.update(cx, |root, cx| root.open_search(window, cx));
+                    });
                 })
             };
+            let mut search_overrides = FocusOverrides::new().with(
+                FocusDirection::Left,
+                FocusOverrideTarget::item(HEADER_BACK_BUTTON_ID),
+            );
+            let settings_tab_bumper_owner = active_nav == Some("settings")
+            && !nav::focus_within_region(ids::BIG_PICTURE_HEADER_REGION_ID);
+        if is_top_level && !settings_tab_bumper_owner {
+                search_overrides = search_overrides.with(
+                    FocusDirection::Right,
+                    FocusOverrideTarget::item("nav-pill-home"),
+                );
+            }
             let mut trigger = FocusItem::new(HEADER_SEARCH_INPUT_ID)
                 .primary(open_handler.clone())
-                .navigation_overrides(FocusOverrides::new().with(
-                    FocusDirection::Left,
-                    FocusOverrideTarget::item(HEADER_BACK_BUTTON_ID),
-                ));
+                .accept_mouse_in_gamepad_mode()
+                .navigation_overrides(search_overrides);
             // the open search's trigger takes no clicks
             if !open {
                 trigger = trigger.on_click(open_handler.clone());
@@ -507,31 +670,29 @@ impl BigPicture {
                     .bottom_0()
                     .flex()
                     .items_center()
-                    // width: 0 -> 100% (the 96px of padding stay)
                     .w(relative(input_t))
                     .when(input_visible, |d| {
-                        d.min_w(px(96.)).pr(px(theme::spacing(6.))).pl(px(72.))
+                        d.min_w(px(180.)).pr(px(14.)).pl(px(44.))
                     })
-                    // the input's opacity (0 to 1) is folded into its colors: an
-                    // element at opacity 0 isn't painted, and the field must
-                    // take the keyboard on the frame the search opens. The
-                    // placeholder fades in on its own as well (t * t).
                     .child(
                         text_input("header-search-text")
-                            // the field's text is drawn grayscale
                             .grayscale_text()
                             .accepts_input(open)
                             .state(header.search.text.downgrade())
-                            .placeholder("Looking for anything in particular?")
+                            .placeholder(if fr {
+                                "Rechercher un jeu..."
+                            } else {
+                                "Looking for anything in particular?"
+                            })
                             .placeholder_color(white(0.5 * input_t * input_t))
                             .selection_color(hsla(rgba8(0x3e, 0x62, 0xc0, input_t)))
                             .caret_color(hsla(crate::big_picture::theme::white(input_t)))
                             .caret_w(px(1.))
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(16.))
+                            .text_size(px(14.))
                             .font_weight(FontWeight::MEDIUM)
-                            .line_height(theme::normal_line_height(16.))
+                            .line_height(theme::normal_line_height(14.))
                             .text_color(crate::big_picture::theme::white(input_t))
                             .whitespace_nowrap(),
                     )
@@ -541,7 +702,6 @@ impl BigPicture {
                             let _ = this.update(cx, |root, cx| root.submit_search(window, cx));
                             cx.stop_propagation();
                         } else if key == "escape" {
-                            // Escape closes the open search
                             let _ = this.update(cx, |root, cx| {
                                 if root.header.open {
                                     root.close_search_keeping_focus(window, cx);
@@ -553,21 +713,26 @@ impl BigPicture {
             };
 
             let bg = crate::theme::mix(
-                rgba8(14, 14, 14, 0.0),
-                rgba8(14, 14, 14, 0.8),
-                header.bg_hover.value(now),
+                theme::glass(),
+                theme::surface(),
+                header.bg_open.value(now),
             );
-            let bg = crate::theme::mix(bg, theme::surface(), header.bg_open.value(now));
             let open_t = header.bg_open.value(now);
             let form = div()
                 .id("header-search")
                 .relative()
                 .flex()
-                .flex_1()
-                .min_w_0()
                 .items_center()
-                .h(px(56.))
+                .h(px(42.))
+                .w(px(if open { 280. } else { 46. }))
+                .rounded_full()
                 .bg(bg)
+                .border_1()
+                .border_color(if trigger_visible || open {
+                    theme::primary()
+                } else {
+                    theme::white(0.10)
+                })
                 .when(open_t > 0., |d| {
                     d.shadow(vec![
                         gpui::BoxShadow::new(
@@ -583,7 +748,6 @@ impl BigPicture {
                     move |event, window, cx| {
                         let position = event.position;
                         let _ = this.update(cx, |root, cx| {
-                            // a press on the keyboard typing into the search
                             if root.header_is_keyboard_target()
                                 && root.keyboard_dock_bounds(window).contains(&position)
                             {
@@ -600,54 +764,211 @@ impl BigPicture {
                 form.child(trigger).child(input)
             } else {
                 form.child(input).child(trigger)
-            }
-            .when(trigger_visible, |d| d.child(outline()));
-
-            let gradient = |from: gpui::Rgba, to: gpui::Rgba| {
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(theme::HEADER_HEIGHT))
-                    .bg(linear_gradient(
-                        180.,
-                        linear_color_stop(from, 0.),
-                        linear_color_stop(to, 1.),
-                    ))
             };
 
-            // Text antialiasing: the header's text is LCD on Settings only;
-            // elsewhere the header overlaps a composited page (a hero, a
-            // scroller under it) and is a layer of its own, grayscale.
+            // Centered floating pill navbar on top-level routes
+            let pill_navbar = is_top_level.then(|| {
+                let pills: Vec<AnyElement> = nav_sections
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, &(id, label, path))| {
+                        let focus_id = format!("nav-pill-{id}");
+                        let active = active_nav == Some(id);
+                        let focused = nav::is_focus_visible(&focus_id);
+                        let this = this.clone();
+                        let click = Handler::new(move |_, cx| {
+                            let this = this.clone();
+                            cx.defer(move |cx| {
+                                let _ = this.update(cx, |root, cx| {
+                                    nav::audio::play(nav::audio::Cue::Scroll);
+                                    root.navigate(path, false, cx);
+                                });
+                            });
+                        });
+                        let mut overrides = FocusOverrides::new();
+                        if idx == 0 {
+                            overrides = overrides.with(
+                                FocusDirection::Left,
+                                FocusOverrideTarget::item(HEADER_SEARCH_INPUT_ID),
+                            );
+                        } else {
+                            overrides = overrides.with(
+                                FocusDirection::Left,
+                                FocusOverrideTarget::item(&format!(
+                                    "nav-pill-{}",
+                                    nav_sections[idx - 1].0
+                                )),
+                            );
+                        }
+                        if idx + 1 < nav_sections.len() {
+                            overrides = overrides.with(
+                                FocusDirection::Right,
+                                FocusOverrideTarget::item(&format!(
+                                    "nav-pill-{}",
+                                    nav_sections[idx + 1].0
+                                )),
+                            );
+                        }
+                        FocusItem::new(focus_id.clone())
+                            .label(label)
+                            .primary(click.clone())
+                            .on_click(click)
+                            .accept_mouse_in_gamepad_mode()
+                            .navigation_overrides(overrides)
+                            .wrap(
+                                div()
+                                    .id(SharedString::from(focus_id))
+                                    .h(px(36.))
+                                    .px(px(12.))
+                                    .rounded_full()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .cursor_pointer()
+                                    .border_2()
+                                    .border_color(if focused {
+                                        theme::primary()
+                                    } else {
+                                        theme::black(0.)
+                                    })
+                                    .bg(if active {
+                                        theme::primary()
+                                    } else {
+                                        theme::black(0.)
+                                    })
+                                    .text_size(px(13.))
+                                    .font_weight(if active {
+                                        FontWeight::BOLD
+                                    } else {
+                                        FontWeight::MEDIUM
+                                    })
+                                    .text_color(if active {
+                                        theme::background()
+                                    } else {
+                                        theme::text()
+                                    })
+                                    .when(pointer && !active, |d| {
+                                        d.hover(|s| s.bg(theme::white(0.08)))
+                                    })
+                                    .whitespace_nowrap()
+                                    .child(label)
+                                    .when(id == "downloads" && downloading_count > 0, |d| {
+                                        d.child(
+                                            div()
+                                                .min_w(px(20.))
+                                                .h(px(20.))
+                                                .px(px(6.))
+                                                .rounded_full()
+                                                .bg(theme::accent_teal())
+                                                .text_color(theme::background())
+                                                .text_size(px(11.))
+                                                .font_weight(FontWeight::BOLD)
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .child(downloading_count.to_string()),
+                                        )
+                                    }),
+                            )
+                            .into_any_element()
+                    })
+                    .collect();
+
+                let lb_this = this.clone();
+                let rb_this = this.clone();
+
+                div()
+                    .h(px(48.))
+                    .px(px(10.))
+                    .rounded_full()
+                    .bg(theme::glass())
+                    .border_1()
+                    .border_color(theme::white(0.11))
+                    .shadow(vec![crate::big_picture::components::css_shadow(
+                        0.,
+                        8.,
+                        24.,
+                        theme::black(0.45),
+                    )])
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(
+                        div()
+                            .id("header-pill-lb")
+                            .px(px(4.))
+                            .cursor_pointer()
+                            .on_click(move |_, _, cx| {
+                                let this = lb_this.clone();
+                                cx.defer(move |cx| {
+                                    let _ = this.update(cx, |root, cx| {
+                                        nav::audio::play(nav::audio::Cue::Scroll);
+                                        root.navigate(prev_section_path, false, cx);
+                                    });
+                                });
+                            })
+                            .child(crate::big_picture::components::bumper_badge::bumper_badge(
+                                "LB", false,
+                            )),
+                    )
+                    .children(pills)
+                    .child(
+                        div()
+                            .id("header-pill-rb")
+                            .px(px(4.))
+                            .cursor_pointer()
+                            .on_click(move |_, _, cx| {
+                                let this = rb_this.clone();
+                                cx.defer(move |cx| {
+                                    let _ = this.update(cx, |root, cx| {
+                                        nav::audio::play(nav::audio::Cue::Scroll);
+                                        root.navigate(next_section_path, false, cx);
+                                    });
+                                });
+                            })
+                            .child(crate::big_picture::components::bumper_badge::bumper_badge(
+                                "RB", false,
+                            )),
+                    )
+            });
+
             let header_layer = ids::normalize_big_picture_pathname(self.pathname()) != "/settings";
-            // the header
             div()
                 .when(header_layer, |d| d.compositing_layer())
                 .absolute()
                 .top_0()
                 .left_0()
                 .right_0()
-                .min_h(px(theme::HEADER_HEIGHT))
-                // the top shade
-                .child(gradient(rgba8(14, 14, 14, 0.5), rgba8(14, 14, 14, 0.0)))
+                .h(px(theme::HEADER_HEIGHT))
+                .px(px(32.))
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(nav::elements::region_probe(
+                    ids::BIG_PICTURE_HEADER_REGION_ID,
+                ))
                 .child(
-                    // the row: the back button and the search
                     div()
-                        .relative()
                         .flex()
                         .items_center()
-                        .justify_between()
-                        .w_full()
-                        .px(px(theme::spacing(16.)))
-                        .child(nav::elements::region_probe(
-                            ids::BIG_PICTURE_HEADER_REGION_ID,
-                        ))
+                        .gap(px(10.))
                         .child(back)
-                        .child(form),
+                        .when(!open || is_top_level, |d| d.child(form)),
                 )
-                // a second shade: the background at 33%
-                .child(gradient(rgba8(8, 8, 8, 0.33), rgba8(8, 8, 8, 0.0)))
+                .children(pill_navbar)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .child(
+                            div()
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme::text())
+                                .child(clock),
+                        ),
+                )
                 .into_any_element()
         })
     }

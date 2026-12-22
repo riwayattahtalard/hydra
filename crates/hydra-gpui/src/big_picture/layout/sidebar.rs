@@ -426,8 +426,33 @@ pub(in crate::big_picture) fn execute_pending_action_with(
                 crate::services::downloads::cancel(&shop, &object_id);
             }
             if remove_files {
+                let exe_folder = member
+                    .executable_path()
+                    .and_then(crate::game::option_actions::safe_local_game_folder);
+                let has_dl = member
+                    .download()
+                    .and_then(|d| d.get("downloadPath"))
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|p| !p.is_empty());
                 let key = format!("{shop}:{object_id}");
-                Box::new(crate::services::epic::removal(&key, delete_source_archive)) as Job
+                Box::new(move |db: &hydra_db::Db| {
+                    if let Some(slug) =
+                        crate::game::option_actions::installed_recomp_slug(db, &shop, &object_id)
+                    {
+                        return crate::game::option_actions::uninstall_recomp_game(
+                            db, &slug, &object_id,
+                        );
+                    }
+                    if has_dl {
+                        return crate::services::epic::removal(&key, delete_source_archive)(db);
+                    }
+                    if let Some(folder) = exe_folder {
+                        return crate::game::option_actions::remove_local_game_folder(
+                            db, &shop, &object_id, &folder,
+                        );
+                    }
+                    crate::services::epic::removal(&key, delete_source_archive)(db)
+                }) as Job
             } else {
                 Box::new(move |db: &hydra_db::Db| {
                     hydra_core::library_actions::remove_from_library(
@@ -1335,7 +1360,7 @@ impl BigPicture {
             div()
                 .id("sidebar-container")
                 .absolute()
-                .left_0()
+                .left(px(if expanded { 0. } else { -COLLAPSED_WIDTH }))
                 .top_0()
                 .bottom_0()
                 .flex()
@@ -1346,6 +1371,7 @@ impl BigPicture {
                 } else {
                     COLLAPSED_WIDTH
                 }))
+                .opacity(if expanded { 1. } else { 0. })
                 .bg(theme::background())
                 // a 16px shadow, 4px to the right, black at 0.6
                 .shadow(vec![crate::big_picture::components::css_shadow(

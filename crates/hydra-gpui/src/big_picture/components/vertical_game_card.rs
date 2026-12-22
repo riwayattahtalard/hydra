@@ -156,7 +156,7 @@ impl VerticalGameCard {
                     .absolute()
                     .inset_0()
                     .size_full()
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(14.))
                     .object_fit(ObjectFit::Fill)
                     .into_any_element(),
             ),
@@ -166,13 +166,13 @@ impl VerticalGameCard {
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(14.))
                     .bg(theme::secondary())
                     .child(
                         div()
                             .absolute()
                             .inset_0()
-                            .rounded(px(theme::SPACING_UNIT))
+                            .rounded(px(14.))
                             .bg(gpui::linear_gradient(
                                 180.,
                                 gpui::linear_color_stop(white(0.08), 0.),

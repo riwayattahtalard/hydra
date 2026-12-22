@@ -215,12 +215,12 @@ impl ComponentLab {
         // everything
         let lightbox_close = self.lightbox.as_ref().map(|motion| {
             let viewport = window.viewport_size();
-            let page_w = f32::from(viewport.width) - 88.;
+            let page_w = f32::from(viewport.width);
             crate::big_picture::components::modal::layer_portal(
                 div()
                     .absolute()
                     .top_0()
-                    .left(px(88. + theme::spacing(8.)))
+                    .left(px(theme::spacing(8.)))
                     .w(px(page_w))
                     .h(viewport.height)
                     .child(

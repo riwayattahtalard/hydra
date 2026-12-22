@@ -460,6 +460,10 @@ fn art_candidates<'a>(
     }
     candidates.push((game.str("libraryImageUrl"), false));
     candidates.push((game.str("iconUrl"), false));
+    if !large {
+        candidates.push((game.str("customHeroImageUrl"), true));
+        candidates.push((game.str("libraryHeroImageUrl"), false));
+    }
     candidates
         .into_iter()
         .filter_map(|(url, chosen)| url.filter(|u| !u.trim().is_empty()).map(|u| (u, chosen)))

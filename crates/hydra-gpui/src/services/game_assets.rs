@@ -77,15 +77,17 @@ pub fn get_game_assets(
         put(db, &key, &stored);
         return Some(resolved);
     }
-    let mut assets = api
+    let Some(mut assets) = api
         .get(
             &format!("/games/{shop}/{object_id}/assets"),
             &[],
             hydra_core::api::Options::public(),
         )
-        .ok()?
-        .as_object()
-        .cloned()?;
+        .ok()
+        .and_then(|v| v.as_object().cloned())
+    else {
+        return cached;
+    };
     let cached = cached.filter(|_| !force_fresh);
     if shop == "epic" {
         assets = resolve_epic(api, assets, cached.as_ref(), now);

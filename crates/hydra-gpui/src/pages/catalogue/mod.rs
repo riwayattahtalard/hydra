@@ -126,6 +126,7 @@ pub struct CataloguePage {
     pub(super) proton_focus: [gpui::FocusHandle; 3],
     pub(super) year_focus: [gpui::FocusHandle; 2],
     adding: HashSet<String>,
+    filters_open: bool,
     jump: Option<Entity<EditableTextState>>,
     started: Instant,
     retired: Vec<Arc<RenderImage>>,
@@ -227,6 +228,7 @@ impl CataloguePage {
             proton_focus: std::array::from_fn(|_| cx.focus_handle()),
             year_focus: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
             adding: HashSet::new(),
+            filters_open: false,
             jump: None,
             started: Instant::now(),
             retired: Vec::new(),
@@ -429,6 +431,16 @@ impl CataloguePage {
                 });
             },
         );
+    }
+
+    pub fn set_section_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        if self.mode == mode {
+            if mode == Mode::Classics {
+                self.load_launchbox(cx);
+            }
+            return;
+        }
+        self.set_mode(mode, cx);
     }
 
     pub fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
@@ -861,6 +873,7 @@ impl CataloguePage {
                 }
             },
         );
+        let fr = app::i18n().language().starts_with("fr");
         let summary_row = div()
             .flex()
             .flex_wrap()
@@ -874,11 +887,24 @@ impl CataloguePage {
                     .gap(px(2.))
                     .min_w_0()
                     .child(
+                        div()
+                            .text_size(px(24.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(hex(theme::MUTED))
+                            .child(if self.mode == Mode::Classics {
+                                if fr { "Jeux Émulation" } else { "Emulation Games" }
+                            } else if fr {
+                                "Jeux PC"
+                            } else {
+                                "PC Games"
+                            }),
+                    )
+                    .child(
                         // span.catalogue__result-count
                         div()
                             .text_size(px(theme::SMALL_SIZE))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(hex(theme::BODY))
+                            .text_color(hex(theme::SUBTLE))
                             .map(|d| {
                                 crate::custom_theme::apply::text(
                                     d,
@@ -886,53 +912,141 @@ impl CataloguePage {
                                 )
                             })
                             .child(result_count),
-                    )
-                    .when(count == 0, |d| {
-                        d.child(
-                            div()
-                                .text_size(px(theme::SMALL_SIZE))
-                                .text_color(white(0.6))
-                                // .catalogue__filters-hint
-                                .map(|d| {
-                                    crate::custom_theme::apply::text(
-                                        d,
-                                        crate::custom_theme::slot::CATALOGUE_FILTERS_HINT,
-                                    )
-                                })
-                                .child(tr("catalogue.filters_sidebar_hint")),
-                        )
-                    }),
+                    ),
             )
-            .child(
-                div()
+            .child({
+                let mut row = div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap(px(8.))
                     .flex_none()
                     .child(
-                        div()
-                            .text_size(px(theme::BODY_SIZE))
-                            .text_color(white(0.7))
-                            .whitespace_nowrap()
-                            // span.catalogue__sort-label
-                            .map(|d| {
-                                crate::custom_theme::apply::text(
-                                    d,
-                                    crate::custom_theme::slot::CATALOGUE_SORT_LABEL,
-                                )
-                            })
-                            // `font-size: 0; width: 0`: a theme that hides the
-                            // label but keeps it for screen readers
-                            .when(
-                                crate::custom_theme::apply::font_size(
-                                    crate::custom_theme::slot::CATALOGUE_SORT_LABEL,
-                                ) == Some(0.0),
-                                |d| d.hidden(),
+                        button(
+                            "catalogue-toggle-filters",
+                            if self.filters_open || count > 0 {
+                                ButtonTheme::Primary
+                            } else {
+                                ButtonTheme::Outline
+                            },
+                        )
+                        .small(true)
+                        .label(if count > 0 {
+                            format!(
+                                "{} ({count})",
+                                if fr { "Trier et filtrer" } else { "Sort & filter" }
                             )
-                            .child(tr("catalogue.sort_by")),
+                        } else if self.filters_open {
+                            if fr {
+                                "Masquer filtres".to_string()
+                            } else {
+                                "Hide filters".to_string()
+                            }
+                        } else if fr {
+                            "Trier et filtrer".to_string()
+                        } else {
+                            "Sort & filter".to_string()
+                        })
+                        .on_click(cx.listener(|page: &mut CataloguePage, _, _, cx| {
+                            page.filters_open = !page.filters_open;
+                            cx.notify();
+                        })),
                     )
-                    .child(div().w(px(180.)).child(select)),
-            );
+                    .child(
+                        button(
+                            "catalogue-all-pill",
+                            if count == 0 && self.filters.title.is_empty() && sort_value == "popularity:desc" {
+                                ButtonTheme::Primary
+                            } else {
+                                ButtonTheme::Outline
+                            },
+                        )
+                        .small(true)
+                        .label(if fr { "Tout" } else { "All" })
+                        .on_click(cx.listener(|page: &mut CataloguePage, _, _, cx| {
+                            page.filters.clear_categories();
+                            page.filters.title.clear();
+                            page.filters.sort_by = "popularity".into();
+                            page.filters.sort_order = "desc".into();
+                            page.page = 1;
+                            page.refresh(cx);
+                        })),
+                    );
+
+                if self.mode == Mode::Modern {
+                    for (genre_key, label_fr, label_en) in [
+                        ("Action", "Action", "Action"),
+                        ("Adventure", "Aventure", "Adventure"),
+                        ("RPG", "RPG", "RPG"),
+                        ("Indie", "Indé", "Indie"),
+                    ] {
+                        let active = self.filters.genres.iter().any(|g| g == genre_key);
+                        let g_key = genre_key.to_string();
+                        row = row.child(
+                            button(
+                                SharedString::from(format!("catalogue-quick-genre-{genre_key}")),
+                                if active {
+                                    ButtonTheme::Primary
+                                } else {
+                                    ButtonTheme::Outline
+                                },
+                            )
+                            .small(true)
+                            .label(if fr { label_fr } else { label_en })
+                            .on_click(cx.listener(move |page: &mut CataloguePage, _, _, cx| {
+                                if let Some(pos) = page.filters.genres.iter().position(|g| g == &g_key) {
+                                    page.filters.genres.remove(pos);
+                                } else {
+                                    page.filters.genres.push(g_key.clone());
+                                }
+                                page.page = 1;
+                                page.refresh(cx);
+                            })),
+                        );
+                    }
+                } else if let Some(lb) = &self.launchbox {
+                    let targets: &[(&[&str], &str)] = &[
+                        (&["playstation 2", "ps2"], "PS2"),
+                        (&["playstation", "ps1", "psx"], "PS1"),
+                        (&["psp", "playstation portable"], "PSP"),
+                        (&["gamecube"], "GameCube"),
+                        (&["nintendo 64", "n64"], "N64"),
+                    ];
+                    for (aliases, short_label) in targets {
+                        if let Some((pkey, _)) = lb.platforms.iter().find(|(k, n)| {
+                            let kl = k.to_ascii_lowercase();
+                            let nl = n.to_ascii_lowercase();
+                            aliases.iter().any(|a| kl == *a || nl == *a || nl.contains(a))
+                        }) {
+                            let active = self.filters.platforms.iter().any(|p| p == pkey);
+                            let p_key = pkey.clone();
+                            row = row.child(
+                                button(
+                                    SharedString::from(format!("catalogue-quick-plat-{short_label}")),
+                                    if active {
+                                        ButtonTheme::Primary
+                                    } else {
+                                        ButtonTheme::Outline
+                                    },
+                                )
+                                .small(true)
+                                .label(*short_label)
+                                .on_click(cx.listener(move |page: &mut CataloguePage, _, _, cx| {
+                                    if let Some(pos) = page.filters.platforms.iter().position(|p| p == &p_key) {
+                                        page.filters.platforms.remove(pos);
+                                    } else {
+                                        page.filters.platforms.push(p_key.clone());
+                                    }
+                                    page.page = 1;
+                                    page.refresh(cx);
+                                })),
+                            );
+                        }
+                    }
+                }
+
+                row.child(div().w(px(180.)).child(select))
+            });
         let filters_row = (count > 0).then(|| {
             let chip_els =
                 chips
@@ -1087,7 +1201,8 @@ impl Render for CataloguePage {
             // div.catalogue__filters-container (a theme's `display: none`
             // gives the results its room)
             .when(
-                !crate::custom_theme::apply::removed(crate::custom_theme::slot::CATALOGUE_FILTERS),
+                self.filters_open
+                    && !crate::custom_theme::apply::removed(crate::custom_theme::slot::CATALOGUE_FILTERS),
                 |d| {
                     d.child(
                         div()

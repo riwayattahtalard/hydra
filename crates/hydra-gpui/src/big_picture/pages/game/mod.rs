@@ -102,7 +102,7 @@ pub(crate) fn running_games() -> RunningGamesStore {
 /// The page's scroll box.
 const SCROLL_ID: &str = "page";
 /// The sidebar's width.
-const SIDEBAR_W: f32 = 500.;
+const SIDEBAR_W: f32 = 380.;
 
 /// What one route's loads answered.
 struct Data {
@@ -799,12 +799,11 @@ impl GamePage {
                             },
                             window,
                         );
-                        // the main layout: the column, 64px, the 500px sidebar
+                        // the main layout: the column, 36px, the 380px frosted sidebar
                         let column_w = (f32::from(window.viewport_size().width)
-                            - 88.
                             - theme::spacing(16.)
-                            - theme::spacing(24.)
-                            - 64.
+                            - theme::spacing(16.)
+                            - 36.
                             - SIDEBAR_W)
                             .max(1.);
                         let sidebar_entry = nav::get_item_focus_target(ids::SIDEBAR_STATS_ID);
@@ -950,7 +949,7 @@ impl GamePage {
                             .flex()
                             .flex_col()
                             .pt(px(theme::spacing(6.)))
-                            .pr(px(theme::spacing(24.)))
+                            .pr(px(theme::spacing(16.)))
                             .pb(px(theme::spacing(6.)))
                             .pl(px(theme::spacing(16.)))
                             .child(playtime_bar(
@@ -962,8 +961,8 @@ impl GamePage {
                             .child(
                                 div()
                                     .flex()
-                                    .gap(px(64.))
-                                    .py(px(64.))
+                                    .gap(px(36.))
+                                    .py(px(40.))
                                     .min_w_0()
                                     .child(main_column)
                                     .child(sidebar),

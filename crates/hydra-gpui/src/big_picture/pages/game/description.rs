@@ -329,6 +329,7 @@ pub fn render(
         .with(FocusDirection::Down, FocusOverrideTarget::Block);
     let focus_visible = nav::is_focus_visible(BODY_ID);
     Group::vertical(REGION_ID).scope(|| {
+        let fr = crate::app::i18n().language().starts_with("fr");
         let body = FocusItem::new(BODY_ID)
             .navigation_overrides(overrides.clone())
             .suppress_auto_scroll(true)
@@ -338,12 +339,27 @@ pub fn render(
                     .relative()
                     .flex()
                     .flex_col()
-                    .gap(px(24.))
+                    .gap(px(20.))
+                    .p(px(22.))
                     .min_w_0()
-                    .rounded(px(12.))
-                    .text_color(white(0.8))
+                    .rounded(px(18.))
+                    .bg(crate::theme::rgba8(14, 21, 31, 0.84))
+                    .border_1()
+                    .border_color(if focus_visible {
+                        theme::primary()
+                    } else {
+                        white(0.10)
+                    })
+                    .text_color(white(0.84))
+                    .child(
+                        div()
+                            .text_size(px(18.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(theme::text())
+                            .child(if fr { "À propos du jeu" } else { "About the game" }),
+                    )
                     .children(blocks)
-                    .when(focus_visible, |d| d.child(outline(2., 4., 12., white(1.)))),
+                    .when(focus_visible, |d| d.child(outline(2., 4., 18., white(1.)))),
             );
         let bottom = FocusItem::new(BOTTOM_ENTRY_ID)
             .navigation_overrides(overrides)

@@ -390,7 +390,13 @@ impl Tabs {
             .map(|d| match variant {
                 Variant::Default if fill => d.items_start(),
                 Variant::Default => d.items_start().gap(px(theme::spacing(12.))),
-                Variant::Settings => d.items_end().gap(px(theme::spacing(10.))),
+                Variant::Settings => d
+                    .w_full()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_center()
+                    .gap_x(px(theme::spacing(5.)))
+                    .gap_y(px(theme::spacing(2.))),
                 Variant::Segmented => d
                     .when(!content_width, |d| d.w_full().justify_between())
                     .items_center()
@@ -457,7 +463,7 @@ impl Tabs {
                     Variant::Default => d.flex_1(),
                     Variant::Segmented if content_width => d.flex_none(),
                     Variant::Segmented => d.w_full().flex_1(),
-                    Variant::Settings => d.flex_none().max_w_full(),
+                    Variant::Settings => d.w_full().flex_none().max_w_full(),
                 })
                 .flex()
                 .items_start()
@@ -702,12 +708,16 @@ impl Tabs {
                     )
             }
         };
-        let el = el.when(pointer && !item.disabled, |d| d.cursor_pointer());
+        let el = el.when((pointer || self.variant == Variant::Settings) && !item.disabled, |d| {
+            d.cursor_pointer()
+        });
         if !self.items_focusable || self.variant == Variant::Settings {
             crate::big_picture::dev::plain_button(&item.label, &select);
-            // a plain button: a mouse press only
+            // Variant::Settings tabs are non-focusable and must always accept
+            // pointer/touch clicks even when gamepad mode is active.
+            let clickable = !item.disabled && (pointer || self.variant == Variant::Settings);
             return el
-                .when(pointer && !item.disabled, |d| {
+                .when(clickable, |d| {
                     d.on_click(move |_, window, cx| {
                         (select.0)(window, cx);
                         window.refresh();

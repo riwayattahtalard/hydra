@@ -152,6 +152,7 @@ pub fn chip(
 /// button.filter-item__remove-button's theme slot.
 const REMOVE: &str = crate::custom_theme::slot::FILTER_ITEM_REMOVE;
 
+#[allow(dead_code)]
 fn mode_toggle(page: &CataloguePage, cx: &mut Context<CataloguePage>) -> AnyElement {
     let option =
         |id: &'static str, glyph: &'static str, size: f32, label: SharedString, mode: Mode| {
@@ -1459,7 +1460,7 @@ pub fn rail(
     _window: &mut Window,
     cx: &mut Context<CataloguePage>,
 ) -> AnyElement {
-    let mut children: Vec<AnyElement> = vec![mode_toggle(page, cx)];
+    let mut children: Vec<AnyElement> = Vec::new();
     if page.mode == Mode::Classics && crate::services::features::enabled("RECOMPILATIONS") {
         let checked = page.filters.recompilation.as_deref() == Some("has");
         let t = page.recomp_switch.value(now);

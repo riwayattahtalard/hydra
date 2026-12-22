@@ -13,7 +13,7 @@ mod bigpicture;
 mod compatibility;
 mod content;
 mod downloads;
-mod emulation;
+pub(in crate::big_picture::pages) mod emulation;
 mod general;
 mod integrations;
 mod language_modal;
@@ -45,17 +45,21 @@ use crate::big_picture::theme;
 const SCROLL_ID: &str = "page";
 
 /// Every settings tab, in order.
-const ALL_TABS: &[(&str, &str)] = &[
-    ("general", "General"),
-    ("downloads", "Downloads"),
-    ("notifications", "Notifications"),
-    ("content", "Content"),
-    ("screenshots", "Screenshots"),
-    ("big-picture", "Big Picture"),
-    ("emulation", "Emulation"),
-    ("integrations", "Integrations"),
-    ("compatibility", "Compatibility"),
-    ("account-privacy", "Account and Privacy"),
+const ALL_TABS: &[(&str, &str, &str)] = &[
+    ("general", "General", "Général"),
+    ("downloads", "Downloads", "Téléchargements"),
+    ("notifications", "Notifications", "Notifications"),
+    ("content", "Content", "Contenu"),
+    ("screenshots", "Screenshots", "Captures"),
+    ("big-picture", "Big Picture", "Big Picture"),
+    ("emulation", "Emulation", "Émulation"),
+    ("integrations", "Integrations", "Intégrations"),
+    ("compatibility", "Compatibility", "Compatibilité"),
+    (
+        "account-privacy",
+        "Account and Privacy",
+        "Compte & Confidentialité",
+    ),
 ];
 
 pub struct SettingsPage {
@@ -77,7 +81,7 @@ pub struct SettingsPage {
     pending_focus: Option<String>,
     general: general::GeneralState,
     pub(super) downloads: downloads::DownloadsState,
-    emulation: emulation::EmulationState,
+    pub(in crate::big_picture::pages) emulation: emulation::EmulationState,
     integrations: integrations::IntegrationsState,
     compatibility: compatibility::CompatibilityState,
     account_privacy: account_privacy::AccountPrivacyState,
@@ -128,7 +132,7 @@ impl SettingsPage {
             .trim_start_matches('?')
             .split('&')
             .find_map(|pair| pair.strip_prefix("tab="))
-            .filter(|tab| ALL_TABS.iter().any(|(id, _)| id == tab))
+            .filter(|tab| ALL_TABS.iter().any(|(id, _, _)| id == tab))
             .map(str::to_string);
         if let Some(tab) = &tab
             && self.mounted
@@ -145,10 +149,12 @@ impl SettingsPage {
 
     fn visible_tabs(&self) -> Vec<(&'static str, &'static str)> {
         let signed_in = crate::app::user_details().is_some();
+        let fr = crate::app::i18n().language().starts_with("fr");
         ALL_TABS
             .iter()
             .copied()
-            .filter(|(id, _)| *id != "account-privacy" || signed_in)
+            .filter(|(id, _, _)| *id != "account-privacy" || signed_in)
+            .map(|(id, en, fr_label)| (id, if fr { fr_label } else { en }))
             .collect()
     }
 
@@ -178,7 +184,12 @@ impl SettingsPage {
     }
 
     /// The settings page, for `/settings`.
-    pub fn render(&mut self, window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement {
+    pub fn render(
+        &mut self,
+        route: &crate::big_picture::router::Route,
+        window: &mut Window,
+        cx: &mut Context<BigPicture>,
+    ) -> AnyElement {
         art::begin_frame();
         if !self.mounted {
             self.mount(cx);
@@ -234,7 +245,10 @@ impl SettingsPage {
                 emulation::load(cx);
             }
         } else if self.emulation.requested {
-            self.emulation = Default::default();
+            let on_emulators = matches!(route, crate::big_picture::router::Route::Emulators);
+            if !on_emulators {
+                self.emulation = Default::default();
+            }
         }
         // Integrations: its token fields live while it is mounted
         if self.shown.as_deref() == Some("integrations") {
@@ -279,22 +293,31 @@ impl SettingsPage {
             let this = this.clone();
             let ids: Vec<String> = tabs.iter().map(|t| t.0.to_string()).collect();
             Handler::new(move |_, cx| {
+                let this = this.clone();
                 let ids = ids.clone();
-                let _ = this.update(cx, |root, cx| {
-                    // the bumpers are the virtual keyboard's while it is open
-                    if root.keyboard.is_open() {
-                        return;
-                    }
-                    let page = &mut root.pages.settings;
-                    let index = ids.iter().position(|id| *id == page.tab).unwrap_or(0) as isize;
-                    let next = index + delta;
-                    if next < 0 || next as usize >= ids.len() {
-                        return;
-                    }
-                    if page.select(&ids[next as usize]) {
-                        nav::audio::play(nav::audio::Cue::Scroll);
-                        cx.notify();
-                    }
+                cx.defer(move |cx| {
+                    let _ = this.update(cx, |root, cx| {
+                        // the bumpers are the virtual keyboard's while it is open,
+                        // or the header's while focus sits in the top pill bar
+                        if root.keyboard.is_open()
+                            || root.header_search_open()
+                            || nav::active_layer_id()
+                                .is_some_and(|l| l != nav::ROOT_NAVIGATION_LAYER_ID)
+                            || nav::focus_within_region(nav_ids::BIG_PICTURE_HEADER_REGION_ID)
+                        {
+                            return;
+                        }
+                        let page = &mut root.pages.settings;
+                        let index = ids.iter().position(|id| *id == page.tab).unwrap_or(0) as isize;
+                        let next = index + delta;
+                        if next < 0 || next as usize >= ids.len() {
+                            return;
+                        }
+                        if page.select(&ids[next as usize]) {
+                            nav::audio::play(nav::audio::Cue::Scroll);
+                            cx.notify();
+                        }
+                    });
                 });
             })
         };
@@ -311,7 +334,7 @@ impl SettingsPage {
         let _ = index;
 
         let viewport = window.viewport_size();
-        let page_w = f32::from(viewport.width) - 88.;
+        let page_w = f32::from(viewport.width);
         let shown = self.shown.clone().unwrap_or_else(|| self.tab.clone());
         let panel_opacity = self.panel_opacity.value(now);
         let this = self.this.clone();
@@ -320,6 +343,12 @@ impl SettingsPage {
             .map(|(id, label)| TabsItem::new(*id, crate::big_picture::components::exact(label)))
             .collect();
         let content_w = self.content_width(window);
+        let two_col = content_w >= 860.;
+        let panel_w = if two_col {
+            (content_w - 320. - 32.).max(360.)
+        } else {
+            content_w
+        };
         let general = &self.general;
         let downloads = &self.downloads;
         let emulation_state = &self.emulation;
@@ -331,22 +360,49 @@ impl SettingsPage {
             let session = crate::app::session(cx).read(cx);
             session.signed_in && session.has_subscription
         };
+        let prev_tab = (index > 0).then(|| tabs[index - 1].0.to_string());
+        let next_tab = (index + 1 < tabs.len()).then(|| tabs[index + 1].0.to_string());
+        let bumper_click = |target: Option<String>, id: &'static str, label: &'static str| {
+            let this = this.clone();
+            bumper_badge::bumper_badge(label, false)
+                .id(id)
+                .when_some(target, |d, target| {
+                    d.cursor_pointer().on_click(move |_, _, cx| {
+                        let this = this.clone();
+                        let target = target.clone();
+                        cx.defer(move |cx| {
+                            let _ = this.update(cx, |root, cx| {
+                                if root.pages.settings.select(&target) {
+                                    nav::audio::play(nav::audio::Cue::Scroll);
+                                    cx.notify();
+                                }
+                            });
+                        });
+                    })
+                })
+                .into_any_element()
+        };
+        let this_tabs = this.clone();
         let tabs_el = Tabs::new(
             "settings-page-tabs",
             tab_items,
             self.tab.clone(),
             move |value, _, cx| {
+                let this = this_tabs.clone();
                 let value = value.to_string();
-                let _ = this.update(cx, |root, cx| {
-                    if root.pages.settings.select(&value) {
-                        cx.notify();
-                    }
+                cx.defer(move |cx| {
+                    let _ = this.update(cx, |root, cx| {
+                        if root.pages.settings.select(&value) {
+                            nav::audio::play(nav::audio::Cue::Scroll);
+                            cx.notify();
+                        }
+                    });
                 });
             },
         )
         .variant(TabsVariant::Settings)
-        .before_tabs(bumper_badge::bumper_badge("LB", false).into_any_element())
-        .after_tabs(bumper_badge::bumper_badge("RB", false).into_any_element())
+        .before_tabs(bumper_click(prev_tab, "settings-tab-lb-btn", "LB"))
+        .after_tabs(bumper_click(next_tab, "settings-tab-rb-btn", "RB"))
         .render(window, cx);
         language_modal::ensure_search(&mut self.language, cx);
         // the download directories' `FileExplorerModal` (in the modal layer)
@@ -367,17 +423,17 @@ impl SettingsPage {
         let content = nav::elements::in_scroll(SCROLL_ID, || {
             Group::vertical(nav_ids::SETTINGS_PAGE_REGION_ID).scope(|| {
                 let panel = match shown.as_str() {
-                    "general" => general::render(general, content_w, window),
+                    "general" => general::render(general, panel_w, window),
                     "downloads" => downloads::render(downloads, window),
-                    "notifications" => notifications::render(content_w, window),
+                    "notifications" => notifications::render(panel_w, window),
                     "content" => content::render(subscribed, window),
-                    "screenshots" => screenshots::render(content_w, window),
-                    "big-picture" => bigpicture::render(content_w, window),
-                    "emulation" => emulation::render(emulation_state, content_w, window),
+                    "screenshots" => screenshots::render(panel_w, window),
+                    "big-picture" => bigpicture::render(panel_w, window),
+                    "emulation" => emulation::render(emulation_state, panel_w, window),
                     "integrations" => integrations::render(integrations_state, window, app),
                     "compatibility" => compatibility::render(compatibility_state, window),
                     "account-privacy" => {
-                        account_privacy::render(account_privacy_state, content_w, window)
+                        account_privacy::render(account_privacy_state, panel_w, window)
                     }
                     _ => div().into_any_element(),
                 };
@@ -389,7 +445,7 @@ impl SettingsPage {
                     .items_start()
                     .w(px(page_w))
                     .pt(px(theme::spacing(24.)))
-                    .px(px(theme::spacing(16.)))
+                    .px(px(theme::spacing(12.)))
                     .pb(px(theme::spacing(12.)))
                     .child(nav::elements::region_probe(
                         nav_ids::SETTINGS_PAGE_REGION_ID,
@@ -400,30 +456,42 @@ impl SettingsPage {
                             .flex_col()
                             .items_stretch()
                             .gap(px(theme::spacing(8.)))
+                            .w(px(content_w + 2. * theme::spacing(6.)))
                             .max_w_full()
-                            // the tabs row: as wide as its content
+                            // the tabs row: centered, wrapping gracefully if needed
                             .child(
                                 div()
                                     .relative()
                                     .flex_none()
+                                    .w_full()
                                     .child(crate::big_picture::components::fx::probe_exact(
                                         "settings-page-tabs-row",
                                     ))
                                     .children(tabs_el),
                             )
                             .child(
-                                // the content: 72px on each side
                                 div()
-                                    .w(px(content_w + 2. * theme::spacing(18.)))
-                                    .px(px(theme::spacing(18.)))
+                                    .w_full()
+                                    .px(px(theme::spacing(6.)))
                                     .child(
-                                        div()
-                                            .w(px(content_w))
-                                            .opacity(panel_opacity)
-                                            .text_color(theme::text_secondary())
-                                            // the copy: line height 1.4
-                                            .line_height(gpui::relative(1.4))
-                                            .child(panel),
+                                        {
+                                            let preview = two_col.then(|| settings_preview_card(&shown));
+                                            div()
+                                                .w(px(content_w))
+                                                .opacity(panel_opacity)
+                                                .text_color(theme::text_secondary())
+                                                .line_height(gpui::relative(1.4))
+                                                .flex()
+                                                .items_start()
+                                                .gap(px(32.))
+                                                .child(
+                                                    div()
+                                                        .flex_1()
+                                                        .min_w_0()
+                                                        .child(panel),
+                                                )
+                                                .children(preview)
+                                        },
                                     ),
                             ),
                     )
@@ -441,7 +509,6 @@ impl SettingsPage {
                     .left_0()
                     .right_0()
                     .bottom_0()
-                    .bg(theme::background())
                     .opacity(self.page_fade.value(now))
                     .child(
                         div()
@@ -453,9 +520,6 @@ impl SettingsPage {
                                 div()
                                     .id("settings-page")
                                     .size_full()
-                                    // the page's own background, in the scrolled layer, so text
-                                    // on it is LCD
-                                    .bg(theme::background())
                                     .overflow_y_scroll()
                                     .track_scroll(&self.scroll)
                                     .child(content),
@@ -465,14 +529,13 @@ impl SettingsPage {
             .into_any_element()
     }
 
-    /// The content's width: the tab row's (the stack is as wide as its
-    /// content), less the content's 72px sides.
+    /// Stable content width sized to the viewport (padded cleanly inside
+    /// 48px outer + 24px inner horizontal gutters, capped at 1280px).
     fn content_width(&self, window: &Window) -> f32 {
-        let tabs = crate::big_picture::components::fx::bounds("settings-page-tabs-row")
-            .map(|b| f32::from(b.size.width));
-        let viewport = f32::from(window.viewport_size().width) - 88. - 2. * theme::spacing(16.);
-        let row = tabs.unwrap_or(1415.14).min(viewport);
-        (row - 2. * theme::spacing(18.)).max(0.)
+        let viewport = f32::from(window.viewport_size().width)
+            - 2. * theme::spacing(12.)
+            - 2. * theme::spacing(6.);
+        viewport.clamp(320., 1280.)
     }
 }
 
@@ -495,7 +558,7 @@ fn initial_focus(tab: &str) -> Option<String> {
         "notifications" => Some(notifications::DOWNLOAD_NOTIFICATIONS.into()),
         "content" => Some(content::AUTOPLAY_GAME_TRAILERS.into()),
         "screenshots" => Some(screenshots::ENABLED.into()),
-        "big-picture" => Some(bigpicture::ENABLE_VIRTUAL_KEYBOARD.into()),
+        "big-picture" => Some(bigpicture::LAUNCH_IN_BIG_PICTURE.into()),
         "emulation" => Some(emulation::card_focus_id("ps1")),
         "integrations" => Some(integrations::FIRST_CHECKBOX.into()),
         "compatibility" => Some(compatibility::COMMON_REDIST_BUTTON_ID.into()),
@@ -520,4 +583,130 @@ pub fn reload_general(cx: &mut App) {
     if let Some(root) = crate::big_picture::root() {
         reload_general_with(root.downgrade(), cx);
     }
+}
+
+/// Dev-OS fork: RecompLauncher-style right-hand preview card describing the
+/// focused setting row or current settings tab.
+fn settings_preview_card(tab: &str) -> AnyElement {
+    let fr = crate::app::i18n().language().starts_with("fr");
+    let focused = nav::current_focus_id().unwrap_or_default();
+    let (title, body): (String, String) = match focused.as_str() {
+        id if id == bigpicture::LAUNCH_IN_BIG_PICTURE => (
+            if fr { "Lancer en Big Picture" } else { "Launch in Big Picture" }.into(),
+            if fr {
+                "Démarre directement Hydra en interface plein écran adaptée à la manette."
+            } else {
+                "Start Hydra directly in controller-first fullscreen Big Picture mode."
+            }
+            .into(),
+        ),
+        id if id == bigpicture::ENABLE_VIRTUAL_KEYBOARD => (
+            if fr { "Clavier virtuel" } else { "Virtual Keyboard" }.into(),
+            if fr {
+                "Affiche automatiquement un clavier à l'écran lors de la saisie à la manette."
+            } else {
+                "Automatically opens the on-screen keyboard when editing text fields with a controller."
+            }
+            .into(),
+        ),
+        "big-picture-ally-xbox-button" => (
+            if fr { "Bouton Xbox sur ROG Ally" } else { "ROG Ally Xbox Button" }.into(),
+            if fr {
+                "Ouvre et ramène Hydra Big Picture au premier plan à la place de la barre Xbox."
+            } else {
+                "Opens and focuses Hydra Big Picture instead of Xbox Game Bar when pressing the Guide/Xbox button."
+            }
+            .into(),
+        ),
+        "big-picture-oled-theme" => (
+            if fr { "Thème OLED noir pur" } else { "OLED Pure Black Theme" }.into(),
+            if fr {
+                "Remplace le dégradé océan par un noir pur (#000000) pour économiser la batterie sur écran OLED."
+            } else {
+                "Replaces the ambient ocean gradient with true black (#000000) for OLED displays."
+            }
+            .into(),
+        ),
+        "settings-bp-offline-cache-btn" => (
+            if fr {
+                "Cache hors-ligne de la bibliothèque"
+            } else {
+                "Offline Library Cache"
+            }
+            .into(),
+            if fr {
+                "Précharge localement toutes les jaquettes, bannières et fiches complètes de vos jeux pour une utilisation hors connexion."
+            } else {
+                "Preloads all library covers, hero banners, and full game details for offline browsing."
+            }
+            .into(),
+        ),
+        "language-section-button" => (
+            if fr { "Langue de l'interface" } else { "Interface Language" }.into(),
+            if fr {
+                "Modifie la langue d'affichage des menus, descriptions et paramètres d'Hydra."
+            } else {
+                "Changes the display language for Hydra menus, labels, and settings."
+            }
+            .into(),
+        ),
+        _ => {
+            let tab_label = match tab {
+                "general" => if fr { "Général" } else { "General" },
+                "downloads" => if fr { "Téléchargements" } else { "Downloads" },
+                "notifications" => "Notifications",
+                "content" => if fr { "Contenu" } else { "Content" },
+                "screenshots" => if fr { "Captures d'écran" } else { "Screenshots" },
+                "big-picture" => "Big Picture",
+                "emulation" => if fr { "Émulation" } else { "Emulation" },
+                "integrations" => if fr { "Intégrations" } else { "Integrations" },
+                "compatibility" => if fr { "Compatibilité" } else { "Compatibility" },
+                "account-privacy" => if fr { "Compte & Confidentialité" } else { "Account & Privacy" },
+                _ => if fr { "Paramètres" } else { "Settings" },
+            };
+            (
+                tab_label.into(),
+                if fr {
+                    "Utilisez le joystick ou les touches directionnelles pour naviguer et A pour modifier un paramètre."
+                } else {
+                    "Use the D-pad or stick to highlight an option and press A to toggle or configure it."
+                }
+                .into(),
+            )
+        }
+    };
+
+    div()
+        .w(px(320.))
+        .flex_none()
+        .p(px(22.))
+        .rounded(px(18.))
+        .bg(theme::glass())
+        .border_1()
+        .border_color(crate::theme::white(0.09))
+        .flex()
+        .flex_col()
+        .gap(px(10.))
+        .child(
+            div()
+                .text_size(px(11.))
+                .font_weight(gpui::FontWeight::BOLD)
+                .text_color(theme::accent_teal())
+                .child(if fr { "PARAMÈTRE" } else { "SETTING" }),
+        )
+        .child(
+            div()
+                .text_size(px(22.))
+                .font_weight(gpui::FontWeight::BOLD)
+                .text_color(theme::text())
+                .child(title),
+        )
+        .child(
+            div()
+                .text_size(px(14.))
+                .line_height(gpui::relative(1.45))
+                .text_color(theme::text_secondary())
+                .child(body),
+        )
+        .into_any_element()
 }

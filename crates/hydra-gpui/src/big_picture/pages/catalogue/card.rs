@@ -967,79 +967,23 @@ fn classics_vignette(w: u32, h: u32) -> Option<gpui::Img> {
     })
 }
 pub fn skeleton_card(mode: Mode, width: f32, window: &mut Window) -> AnyElement {
-    let image_w = width - 2.;
-    let image_h = image_height(width);
-    let image = if mode == Mode::Classics {
-        div()
-            .relative()
-            .flex_none()
-            .w(px(image_w))
-            .h(px(image_h))
-            .rounded(px(theme::SPACING_UNIT))
-            .overflow_hidden()
-            .bg(crate::theme::rgba8(12, 12, 15, 0.98))
-            // the cover backdrop: blurred, at 0.68
-            .child(skeleton(2800., window).absolute().inset_0().opacity(0.68))
-    } else {
-        div()
-            .relative()
-            .flex_none()
-            .w(px(image_w))
-            .h(px(image_h))
-            .rounded(px(theme::SPACING_UNIT))
-            .overflow_hidden()
-            .child(skeleton(2800., window).size_full())
-    };
-    let bar = |w: f32, h: f32, window: &mut Window| {
-        skeleton(2800., window)
-            .w(gpui::relative(w))
-            .h(px(h))
-            .rounded(px(theme::spacing(0.75)))
-    };
-    let anchor = |window: &mut Window| {
-        // a medium source anchor's skeleton: 92 x 32
-        skeleton(2800., window)
-            .flex_none()
-            .w(px(92.))
-            .min_h(px(32.))
-            .rounded(px(theme::SPACING_UNIT))
-    };
+    let cover_h = (width * 1.42).round();
     div()
+        .w(px(width))
         .flex()
         .flex_col()
-        .gap(px(theme::spacing(2.)))
-        .w(px(width))
-        .border_1()
-        .border_color(gpui::transparent_black())
-        .rounded(px(theme::spacing(2.)))
-        .overflow_hidden()
-        .child(image)
+        .gap(px(8.))
         .child(
-            div()
-                .w_full()
-                .flex()
-                .flex_col()
-                .gap(px(theme::spacing(2.)))
-                .pb(px(theme::spacing(2.)))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(theme::SPACING_UNIT))
-                        .child(div().w_full().child(bar(0.72, 20., window)))
-                        .child(div().w_full().min_h(px(17.)).child(bar(0.56, 17., window))),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .flex_wrap()
-                        .items_center()
-                        .min_h(px(32.))
-                        .gap(px(theme::spacing(2.)))
-                        .child(anchor(window))
-                        .child(anchor(window)),
-                ),
+            skeleton(2800., window)
+                .w(px(width))
+                .h(px(cover_h))
+                .rounded(px(16.)),
+        )
+        .child(
+            skeleton(2800., window)
+                .w(gpui::relative(0.76))
+                .h(px(15.))
+                .rounded(px(6.)),
         )
         .into_any_element()
 }

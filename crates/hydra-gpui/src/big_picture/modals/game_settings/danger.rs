@@ -46,6 +46,10 @@ enum Target {
     Hydra(String, String, String),
     /// Steam's uninstall (app id, title).
     Steam(String, String),
+    /// Dev-OS fork: installed RecompLauncher catalog port (slug, object_id, title).
+    Recomp(String, String, String),
+    /// Dev-OS fork: local PC game folder (shop, object_id, folder, title).
+    LocalFolder(String, String, std::path::PathBuf, String),
 }
 
 pub struct DangerState {
@@ -129,14 +133,41 @@ fn remove_files_target(game: &LibraryGame) -> Option<Target> {
     let steam = members
         .iter()
         .filter(|m| !m.flag("isDeleted"))
-        .find(|m| m.shop() == "steam" && m.flag("hasActiveSteamImport"))?;
-    if steam.executable_path().is_none_or(str::is_empty)
-        || !hydra_core::steam_apps::is_valid_app_id(steam.object_id())
+        .find(|m| m.shop() == "steam" && m.flag("hasActiveSteamImport"));
+    if let Some(steam) = steam
+        && !steam.executable_path().is_none_or(str::is_empty)
+        && hydra_core::steam_apps::is_valid_app_id(steam.object_id())
+        && crate::services::steam_executable_check::is_steam_library_executable(&steam.0)
+            == Some(true)
     {
-        return None;
+        return Some(Target::Steam(
+            steam.object_id().to_string(),
+            steam.title().to_string(),
+        ));
     }
-    (crate::services::steam_executable_check::is_steam_library_executable(&steam.0) == Some(true))
-        .then(|| Target::Steam(steam.object_id().to_string(), steam.title().to_string()))
+    if let Some(slug) = crate::game::option_actions::installed_recomp_slug(
+        &crate::app::db(),
+        game.shop(),
+        game.object_id(),
+    ) {
+        return Some(Target::Recomp(
+            slug,
+            game.object_id().to_string(),
+            game.title().to_string(),
+        ));
+    }
+    if let Some(folder) = game
+        .executable_path()
+        .and_then(crate::game::option_actions::safe_local_game_folder)
+    {
+        return Some(Target::LocalFolder(
+            game.shop().to_string(),
+            game.object_id().to_string(),
+            folder,
+            game.title().to_string(),
+        ));
+    }
+    None
 }
 
 /// Whether the game is downloading: active, or extracting; a paused or
@@ -210,7 +241,7 @@ impl DangerState {
         let mut flow = Flow::new(top + theme::spacing(6.));
         let title = game.title().to_string();
         let custom = game.shop() == "custom";
-        let target = (!custom).then(|| remove_files_target(game)).flatten();
+        let target = remove_files_target(game);
         let downloading = matches!(&target, Some(Target::Hydra(s, o, _)) if is_downloading(s, o));
         let button =
             |id: Option<&str>, label: SharedString, disabled: bool, action: Option<Action>| {
@@ -300,6 +331,8 @@ impl DangerState {
                         )
                         .into_any_element(),
                     );
+                }
+                {
                     flow.advance(16.);
                     let (section_title, description) = match &target {
                         Some(Target::Steam(_, steam_title)) => (
@@ -315,6 +348,17 @@ impl DangerState {
                                 "big_picture.remove_game_files_description",
                                 &[("game", member_title.as_str().into())],
                             ),
+                        ),
+                        Some(Target::Recomp(_, _, member_title)) => (
+                            tr("big_picture.remove_game_files"),
+                            tr_with(
+                                "big_picture.remove_game_files_description",
+                                &[("game", member_title.as_str().into())],
+                            ),
+                        ),
+                        Some(Target::LocalFolder(_, _, folder, _)) => (
+                            tr("big_picture.remove_game_files"),
+                            format!("{}", folder.display()).into(),
                         ),
                         None => (
                             tr("big_picture.remove_game_files"),
@@ -477,6 +521,16 @@ impl DangerState {
             Action::RemoveFiles(Target::Hydra(_, _, member_title)) => (
                 tr("big_picture.remove_game_files"),
                 with_game("big_picture.remove_game_files_description", member_title),
+                tr("big_picture.remove_game_files"),
+            ),
+            Action::RemoveFiles(Target::Recomp(_, _, member_title)) => (
+                tr("big_picture.remove_game_files"),
+                with_game("big_picture.remove_game_files_description", member_title),
+                tr("big_picture.remove_game_files"),
+            ),
+            Action::RemoveFiles(Target::LocalFolder(_, _, folder, member_title)) => (
+                tr("big_picture.remove_game_files"),
+                format!("{member_title}\n{}", folder.display()).into(),
                 tr("big_picture.remove_game_files"),
             ),
         };
@@ -789,6 +843,69 @@ impl super::GameSettingsModal {
                                     );
                                 }
                                 crate::big_picture::library::reload(cx);
+                                update(access, cx, |m, _| m.danger.clear());
+                            },
+                        );
+                    }
+                    Target::Recomp(slug, object_id, _) => {
+                        self.danger.loading = true;
+                        crate::ui_thread::spawn(
+                            "bp-remove-recomp",
+                            move || {
+                                crate::game::option_actions::uninstall_recomp_game(
+                                    &crate::app::db(),
+                                    &slug,
+                                    &object_id,
+                                )
+                            },
+                            move |result, cx| {
+                                if result.is_ok() {
+                                    toast::show_success(
+                                        tr("recompilation.uninstall"),
+                                        ToastOptions::default(),
+                                        cx,
+                                    );
+                                } else {
+                                    toast::show_error(
+                                        tr("recompilation.uninstall_failed"),
+                                        ToastOptions::default(),
+                                        cx,
+                                    );
+                                }
+                                crate::big_picture::library::reload(cx);
+                                crate::shell::reload_library(cx);
+                                update(access, cx, |m, _| m.danger.clear());
+                            },
+                        );
+                    }
+                    Target::LocalFolder(shop, object_id, folder, _) => {
+                        self.danger.loading = true;
+                        crate::ui_thread::spawn(
+                            "bp-remove-local-folder",
+                            move || {
+                                crate::game::option_actions::remove_local_game_folder(
+                                    &crate::app::db(),
+                                    &shop,
+                                    &object_id,
+                                    &folder,
+                                )
+                            },
+                            move |result, cx| {
+                                if result.is_ok() {
+                                    toast::show_success(
+                                        "Game files removed",
+                                        ToastOptions::default(),
+                                        cx,
+                                    );
+                                } else {
+                                    toast::show_error(
+                                        tr("big_picture.remove_game_files_failed"),
+                                        ToastOptions::default(),
+                                        cx,
+                                    );
+                                }
+                                crate::big_picture::library::reload(cx);
+                                crate::shell::reload_library(cx);
                                 update(access, cx, |m, _| m.danger.clear());
                             },
                         );

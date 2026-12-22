@@ -86,8 +86,8 @@ pub struct HeroProps<'a> {
 pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> AnyElement {
     let scale = window.scale_factor();
     let viewport = window.viewport_size();
-    // the hero is the page's width: the window less the sidebar spacer
-    let width = (f32::from(viewport.width) - 88.).max(1.);
+    // the hero spans the full page width
+    let width = f32::from(viewport.width).max(1.);
     let (device_w, device_h) = (
         (width * scale).round() as u32,
         (HERO_HEIGHT * scale).round() as u32,
@@ -127,7 +127,7 @@ pub fn overlay_gradient(device_h: u32) -> art::Art {
     art::art(&format!("bp-hero-overlay:{device_h}"), move |_| {
         let stops = [
             (Premul::rgba(0, 0, 0, 0.), 0.),
-            (Premul::rgba(8, 8, 8, 1.), 0.97),
+            (Premul::rgba(11, 17, 25, 1.), 0.97),
         ];
         Some(Made::from(art::linear_gradient_image(
             1,
@@ -378,10 +378,10 @@ pub fn blend_canvas(image: &image::RgbaImage, width: f32, height: f32) -> image:
                 let bottom = c[i] + (d[i] - c[i]) * fx;
                 p[i] = (top + (bottom - top) * fy) * mask;
             }
-            // source-over the background at `fade`
-            let bg = 8. / 255.;
+            // source-over the Ocean Slate-Navy background (#0b1119) at `fade`
+            const BG: [f32; 3] = [11. / 255., 17. / 255., 25. / 255.];
             for (i, value) in p.iter_mut().enumerate() {
-                let src = if i == 3 { fade } else { bg * fade };
+                let src = if i == 3 { fade } else { BG[i] * fade };
                 *value = src + *value * (1. - fade);
             }
             out.px[y * fw + x] = p;

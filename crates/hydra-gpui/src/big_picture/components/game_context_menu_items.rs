@@ -86,7 +86,19 @@ pub fn library_game_items(
         .and_then(|d| d.get("downloadPath"))
         .and_then(|v| v.as_str())
         .is_some_and(|p| !p.is_empty());
-    if downloaded && let Some(uninstall) = handlers.uninstall {
+    let local_or_recomp = crate::game::option_actions::installed_recomp_slug(
+        &crate::app::db(),
+        game.shop(),
+        game.object_id(),
+    )
+    .is_some()
+        || game
+            .executable_path()
+            .and_then(crate::game::option_actions::safe_local_game_folder)
+            .is_some();
+    if (downloaded || local_or_recomp)
+        && let Some(uninstall) = handlers.uninstall
+    {
         items.push(
             ContextMenuItem::new("uninstall", "Uninstall")
                 .icon("trash", 18.)

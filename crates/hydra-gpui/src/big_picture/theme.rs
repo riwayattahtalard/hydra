@@ -100,8 +100,8 @@ pub fn normal_line_height_for(text: &str, size: f32) -> gpui::Pixels {
     base.max(gpui::px(segoe))
 }
 
-/// The window's background, `#0a0a0a`.
-pub const WINDOW_BACKGROUND: u32 = 0x0a0a0a;
+/// The window's background, `#0b1119`.
+pub const WINDOW_BACKGROUND: u32 = 0x0b1119;
 
 /// `--primary`
 pub fn primary() -> Rgba {
@@ -112,7 +112,7 @@ pub fn secondary() -> Rgba {
     if crate::oled_theme::enabled() {
         rgba8(19, 20, 23, 1.0)
     } else {
-        rgba8(34, 37, 43, 1.0)
+        rgba8(22, 31, 44, 0.88)
     }
 }
 /// `--tertiary`
@@ -121,7 +121,7 @@ pub fn tertiary() -> Rgba {
 }
 /// `--success`
 pub fn success() -> Rgba {
-    rgba8(138, 235, 19, 1.0)
+    rgba8(34, 197, 94, 1.0)
 }
 /// `--alert`
 pub fn alert() -> Rgba {
@@ -133,7 +133,7 @@ pub fn error() -> Rgba {
 }
 /// `--sucess-secondary` (sic)
 pub fn success_secondary() -> Rgba {
-    rgba8(138, 235, 19, 0.5)
+    rgba8(34, 197, 94, 0.5)
 }
 /// `--alert-secondary`
 pub fn alert_secondary() -> Rgba {
@@ -145,40 +145,56 @@ pub fn error_secondary() -> Rgba {
 }
 /// `--sucess-background`
 pub fn success_background() -> Rgba {
-    rgba8(138, 235, 19, 0.05)
+    rgba8(34, 197, 94, 0.08)
 }
 /// `--alert-background`
 pub fn alert_background() -> Rgba {
-    rgba8(243, 198, 17, 0.05)
+    rgba8(243, 198, 17, 0.08)
 }
 /// `--error-background`
 pub fn error_background() -> Rgba {
-    rgba8(225, 29, 72, 0.05)
+    rgba8(225, 29, 72, 0.08)
 }
 /// `--background`
-// Dev-OS fork: Dev-OS graphite grounds (true black with the OLED theme)
+// Dev-OS fork: RecompLauncher deep ocean slate-navy (true black with the OLED theme)
 pub fn background() -> Rgba {
     if crate::oled_theme::enabled() {
         rgba8(0, 0, 0, 1.0)
     } else {
-        rgba8(18, 19, 22, 1.0)
+        rgba8(11, 17, 25, 1.0)
     }
 }
 /// `--surface`
 pub fn surface() -> Rgba {
     if crate::oled_theme::enabled() {
-        rgba8(11, 11, 13, 1.0)
+        rgba8(11, 11, 13, 0.94)
     } else {
-        rgba8(27, 29, 34, 1.0)
+        rgba8(16, 23, 34, 0.84)
     }
+}
+/// Translucent glass surface for the top pill bar and floating panels.
+pub fn glass() -> Rgba {
+    if crate::oled_theme::enabled() {
+        rgba8(10, 10, 12, 0.88)
+    } else {
+        rgba8(14, 21, 31, 0.82)
+    }
+}
+/// Teal accent (download count pill, parameter eyebrow).
+pub fn accent_teal() -> Rgba {
+    rgba8(20, 184, 166, 1.0)
+}
+/// Warm coral/peach accent (primary CTA on game details).
+pub fn accent_coral() -> Rgba {
+    rgba8(229, 152, 128, 1.0)
 }
 /// `--text`
 pub fn text() -> Rgba {
-    rgba8(236, 237, 239, 1.0)
+    rgba8(244, 246, 249, 1.0)
 }
 /// `--text-secondary`
 pub fn text_secondary() -> Rgba {
-    rgba8(160, 165, 174, 1.0)
+    rgba8(155, 166, 182, 1.0)
 }
 /// `--text-error`
 pub fn text_error() -> Rgba {
@@ -235,6 +251,14 @@ pub fn tertiary_hover() -> Rgba {
 pub fn error_hover() -> Rgba {
     rgba8(225, 29, 72, 0.2)
 }
+/// Elevated translucent glass card surface.
+pub fn glass_strong() -> Rgba {
+    if crate::oled_theme::enabled() {
+        rgba8(22, 26, 32, 0.94)
+    } else {
+        rgba8(26, 37, 52, 0.92)
+    }
+}
 
 /// `--spacing-unit` (0.25rem)
 pub const SPACING_UNIT: f32 = 4.0;
@@ -243,4 +267,5 @@ pub const fn spacing(n: f32) -> f32 {
     SPACING_UNIT * n
 }
 /// `--big-picture-header-height`
-pub const HEADER_HEIGHT: f32 = 56.0;
+pub const HEADER_HEIGHT: f32 = 76.0;
+pub const BOTTOM_BAR_HEIGHT: f32 = 44.0;

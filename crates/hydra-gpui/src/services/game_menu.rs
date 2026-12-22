@@ -372,7 +372,18 @@ fn items(open: &Open, cx: &App) -> Vec<Item> {
     );
     // Remove files: the Hydra download, else the Steam uninstall
     // (probed only without a Hydra target)
-    let hydra_available = remove_files_target(group).is_some() || download_path.is_some();
+    let recomp_slug = crate::game::option_actions::installed_recomp_slug(
+        &app::db(),
+        game.shop(),
+        game.object_id(),
+    );
+    let local_folder = game
+        .executable_path()
+        .and_then(crate::game::option_actions::safe_local_game_folder);
+    let hydra_available = remove_files_target(group).is_some()
+        || download_path.is_some()
+        || recomp_slug.is_some()
+        || local_folder.is_some();
     // the Hydra target's own removal
     let remove_target_deleting = remove_files_target(group)
         .is_some_and(|(shop, id)| super::deleting::is_deleting(&format!("{shop}:{id}")));
@@ -754,60 +765,156 @@ fn activated(id: &str, window: &mut Window, cx: &mut App) {
             }
         }
         "remove-files" => {
-            let Some((shop, object_id)) = remove_files_target(&group) else {
-                // the Steam uninstall confirmation, then the uninstall
-                if let Ok(Some((app_id, title))) = steam_uninstall_target(&group) {
-                    context_menu::force_submenu("manage", cx);
-                    let (shop, object_id) = (
-                        group.game.shop().to_string(),
-                        group.game.object_id().to_string(),
-                    );
-                    let mut confirm = Confirm::new(
-                        tr("game_details.steam_uninstall_title"),
-                        tr_with(
-                            "game_details.steam_uninstall_description",
-                            &[("game", title.into())],
-                        ),
-                        tr("game_details.steam_uninstall_confirm"),
-                        tr("game_details.cancel"),
-                        true,
-                        move |_, cx| {
-                            context_menu::force_submenu("", cx);
-                            context_menu::close(cx);
-                            // the live target: the same Steam app, still Steam's
-                            let live = app::find_library_game(&shop, &object_id)
-                                .and_then(|g| steam_uninstall_target(&g).ok().flatten());
-                            if live.as_ref().map(|(id, _)| id) != Some(&app_id) {
-                                toast::error(tr("game_details.remove_files_target_changed"), cx);
-                                return;
-                            }
-                            crate::game::option_actions::request_steam_uninstall(&app_id, cx);
-                        },
-                    );
-                    confirm.delete_layout = true;
-                    modal::confirm(confirm, cx);
-                    modal::on_closed(|_, cx| context_menu::force_submenu("", cx), cx);
-                }
+            if let Some(slug) = crate::game::option_actions::installed_recomp_slug(
+                &app::db(),
+                group.game.shop(),
+                group.game.object_id(),
+            ) {
+                context_menu::force_submenu("manage", cx);
+                let object_id = group.game.object_id().to_string();
+                let mut confirm = Confirm::new(
+                    tr("recompilation.uninstall_title"),
+                    tr("recompilation.uninstall_description"),
+                    tr("recompilation.uninstall"),
+                    tr("game_details.cancel"),
+                    true,
+                    move |_, cx| {
+                        context_menu::force_submenu("", cx);
+                        context_menu::close(cx);
+                        let (slug, object_id) = (slug.clone(), object_id.clone());
+                        ui_thread::spawn(
+                            "recomp-menu-uninstall",
+                            move || {
+                                crate::game::option_actions::uninstall_recomp_game(
+                                    &app::db(),
+                                    &slug,
+                                    &object_id,
+                                )
+                            },
+                            |res, cx| {
+                                match res {
+                                    Ok(()) => toast::success(tr("recompilation.uninstall"), cx),
+                                    Err(err) => {
+                                        log::error!("Failed to uninstall recomp port: {err}");
+                                        toast::error(tr("recompilation.uninstall_failed"), cx);
+                                    }
+                                }
+                                crate::shell::reload_library(cx);
+                            },
+                        );
+                    },
+                );
+                confirm.delete_layout = true;
+                modal::confirm(confirm, cx);
+                modal::on_closed(|_, cx| context_menu::force_submenu("", cx), cx);
                 return;
-            };
-            context_menu::force_submenu("manage", cx);
-            let key = format!("{shop}:{object_id}");
-            let has_archive = hydra_downloads::removal::has_source_archive(&app::db(), &key);
-            let mut confirm = Confirm::new(
-                tr("downloads.delete_modal_title"),
-                tr("downloads.delete_modal_description"),
-                tr("downloads.delete"),
-                tr("downloads.cancel"),
-                true,
-                |_, _| {},
-            );
-            confirm.delete_layout = true;
-            confirm.checkbox = has_archive.then(|| tr("downloads.delete_source_archive"));
-            confirm.on_confirm = Box::new(move |checked, _, cx| {
-                remove_files(&shop, &object_id, has_archive && checked, cx)
-            });
-            modal::confirm(confirm, cx);
-            modal::on_closed(|_, cx| context_menu::force_submenu("", cx), cx);
+            }
+            if let Some((shop, object_id)) = remove_files_target(&group) {
+                context_menu::force_submenu("manage", cx);
+                let key = format!("{shop}:{object_id}");
+                let has_archive = hydra_downloads::removal::has_source_archive(&app::db(), &key);
+                let mut confirm = Confirm::new(
+                    tr("downloads.delete_modal_title"),
+                    tr("downloads.delete_modal_description"),
+                    tr("downloads.delete"),
+                    tr("downloads.cancel"),
+                    true,
+                    |_, _| {},
+                );
+                confirm.delete_layout = true;
+                confirm.checkbox = has_archive.then(|| tr("downloads.delete_source_archive"));
+                confirm.on_confirm = Box::new(move |checked, _, cx| {
+                    remove_files(&shop, &object_id, has_archive && checked, cx)
+                });
+                modal::confirm(confirm, cx);
+                modal::on_closed(|_, cx| context_menu::force_submenu("", cx), cx);
+                return;
+            }
+            if let Some(folder) = group
+                .game
+                .executable_path()
+                .and_then(crate::game::option_actions::safe_local_game_folder)
+            {
+                context_menu::force_submenu("manage", cx);
+                let (shop, object_id) = (
+                    group.game.shop().to_string(),
+                    group.game.object_id().to_string(),
+                );
+                let folder_disp = folder.display().to_string();
+                let mut confirm = Confirm::new(
+                    tr("downloads.delete_modal_title"),
+                    gpui::SharedString::from(folder_disp),
+                    tr("downloads.delete"),
+                    tr("downloads.cancel"),
+                    true,
+                    move |_, cx| {
+                        context_menu::force_submenu("", cx);
+                        context_menu::close(cx);
+                        let (shop, object_id, folder) =
+                            (shop.clone(), object_id.clone(), folder.clone());
+                        ui_thread::spawn(
+                            "local-menu-remove-files",
+                            move || {
+                                crate::game::option_actions::remove_local_game_folder(
+                                    &app::db(),
+                                    &shop,
+                                    &object_id,
+                                    &folder,
+                                )
+                            },
+                            |res, cx| {
+                                match res {
+                                    Ok(()) => {
+                                        toast::success(tr("game_details.files_removed_success"), cx)
+                                    }
+                                    Err(err) => {
+                                        log::error!("Failed to delete local game folder: {err}");
+                                        toast::error(tr("game_details.failed_remove_files"), cx);
+                                    }
+                                }
+                                crate::shell::reload_library(cx);
+                            },
+                        );
+                    },
+                );
+                confirm.delete_layout = true;
+                modal::confirm(confirm, cx);
+                modal::on_closed(|_, cx| context_menu::force_submenu("", cx), cx);
+                return;
+            }
+            // the Steam uninstall confirmation, then the uninstall
+            if let Ok(Some((app_id, title))) = steam_uninstall_target(&group) {
+                context_menu::force_submenu("manage", cx);
+                let (shop, object_id) = (
+                    group.game.shop().to_string(),
+                    group.game.object_id().to_string(),
+                );
+                let mut confirm = Confirm::new(
+                    tr("game_details.steam_uninstall_title"),
+                    tr_with(
+                        "game_details.steam_uninstall_description",
+                        &[("game", title.into())],
+                    ),
+                    tr("game_details.steam_uninstall_confirm"),
+                    tr("game_details.cancel"),
+                    true,
+                    move |_, cx| {
+                        context_menu::force_submenu("", cx);
+                        context_menu::close(cx);
+                        // the live target: the same Steam app, still Steam's
+                        let live = app::find_library_game(&shop, &object_id)
+                            .and_then(|g| steam_uninstall_target(&g).ok().flatten());
+                        if live.as_ref().map(|(id, _)| id) != Some(&app_id) {
+                            toast::error(tr("game_details.remove_files_target_changed"), cx);
+                            return;
+                        }
+                        crate::game::option_actions::request_steam_uninstall(&app_id, cx);
+                    },
+                );
+                confirm.delete_layout = true;
+                modal::confirm(confirm, cx);
+                modal::on_closed(|_, cx| context_menu::force_submenu("", cx), cx);
+            }
         }
         "remove-library" => {
             context_menu::force_submenu("manage", cx);

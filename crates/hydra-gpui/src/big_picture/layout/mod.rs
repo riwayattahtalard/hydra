@@ -4,6 +4,7 @@
 //! Both are parts of the root view (`impl BigPicture`), built inside the
 //! root's render so their focus items register in tree order.
 
+pub mod bottom_bar;
 pub mod header;
 pub mod notifications_dropdown;
 pub mod power_menu;

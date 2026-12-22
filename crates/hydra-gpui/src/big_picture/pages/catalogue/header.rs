@@ -1,44 +1,41 @@
-//! The catalogue's header: the summary line ("Sorted by" / "Showing search
-//! results for"), the active filter chips (at most two rows, the rest
-//! behind a "+N" chip, then "Clear all"), the PC / Classics segmented tabs,
-//! the Filters button and the sort select, in the header controls' grid
-//! group.
+//! The catalogue's header: title, subtitle, active search indicator, and
+//! Recompilations-style horizontal filter pills (Search, Sort & Filter, All,
+//! quick category pills, plus removable active filter chips).
 
 use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, App, InteractiveElement, IntoElement, ParentElement, SharedString,
+    AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
 };
-use hydra_bp_nav::FocusOverrides;
+use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 
-use super::data::{FilterType, Metadata, Mode, SORT_OPTIONS, Values, js_number};
-use super::geometry::{self, Position};
-use crate::big_picture::components::chip::Chip;
-use crate::big_picture::components::dropdown_select::{DropdownOption, DropdownSelect};
-use crate::big_picture::components::tabs::{Tabs, TabsItem, Variant};
-use crate::big_picture::components::{css, exact, fx, icon, outline};
+use super::data::{FilterType, Metadata, Mode, Values, js_number};
+use super::geometry::Position;
+use crate::big_picture::components::icon;
 use crate::big_picture::nav::{self, Handler, elements::FocusItem, elements::Group};
 use crate::big_picture::theme;
 use crate::theme::{rgba8, white};
 
 pub const HEADER_CONTROLS_REGION_ID: &str = "catalogue-header-controls";
+pub const SEARCH_PILL_ID: &str = "catalogue-pill-search";
 pub const FILTERS_BUTTON_ID: &str = "catalogue-filters-button";
-pub const SORT_SELECT_ID: &str = "catalogue-sort-select";
 pub const CLEAR_FILTERS_ID: &str = "catalogue-clear-filters";
 pub const HIDDEN_FILTERS_BUTTON_ID: &str = "catalogue-hidden-filters-button";
-pub const MODE_MODERN_ID: &str = "catalogue-mode-modern";
-pub const MODE_CLASSICS_ID: &str = "catalogue-mode-classics";
+const QUICK_PILL_PREFIX: &str = "catalogue-quick-pill:";
 const CHIP_PREFIX: &str = "catalogue-filter-chip:";
-const MAX_ROWS: usize = 2;
+
+fn is_fr() -> bool {
+    crate::app::i18n().language().starts_with("fr")
+}
+
+fn t<'a>(en: &'a str, fr: &'a str) -> &'a str {
+    if is_fr() { fr } else { en }
+}
 
 /// The focus id of an active filter's chip.
 pub fn chip_focus_id(filter: FilterType, value: &str) -> String {
     format!("{CHIP_PREFIX}{}:{value}", filter.key())
-}
-
-fn is_chip_id(id: &str) -> bool {
-    id.starts_with(CHIP_PREFIX)
 }
 
 /// The colour a filter chip's colour name stands for.
@@ -63,37 +60,42 @@ pub struct FilterItem {
     pub label: String,
 }
 
-impl FilterItem {
-    fn key(&self) -> String {
-        format!("{}:{}", self.filter.key(), self.value)
-    }
-}
-
-/// The active filters, from the values and the metadata.
+/// Resolves every active filter to its label from `meta`.
 pub fn active_filters(values: &Values, meta: &Metadata) -> Vec<FilterItem> {
-    let mut list = Vec::new();
-    let label_of = |filter: FilterType, value: &str| {
-        meta.entries(filter, values.mode)
-            .into_iter()
-            .find(|(_, v)| v == value)
-            .map(|(label, _)| label)
-            .unwrap_or_else(|| value.to_string())
+    let label_of = |filter: FilterType, value: &str| -> String {
+        match filter {
+            FilterType::Platforms => meta
+                .launchbox_platforms
+                .iter()
+                .find(|(k, _)| k == value)
+                .map(|(_, l)| l.clone())
+                .unwrap_or_else(|| value.to_string()),
+            FilterType::Genres => value.to_string(),
+            FilterType::Tags => meta
+                .steam_tags
+                .iter()
+                .find(|(_, id)| js_number(*id) == value)
+                .map(|(l, _)| l.clone())
+                .unwrap_or_else(|| value.to_string()),
+            FilterType::DownloadSourceFingerprints => meta
+                .download_sources
+                .iter()
+                .find(|(_, _, fp)| fp == value)
+                .map(|(_, l, _)| l.clone())
+                .unwrap_or_else(|| value.to_string()),
+            FilterType::Publishers | FilterType::Developers => value.to_string(),
+        }
     };
-    if values.mode == Mode::Classics {
-        for value in &values.platforms {
+
+    let mut list = Vec::new();
+    for filter in [FilterType::Platforms, FilterType::Genres] {
+        for value in values.strings(filter) {
             list.push(FilterItem {
-                filter: FilterType::Platforms,
-                label: label_of(FilterType::Platforms, value),
+                filter,
+                label: label_of(filter, &value),
                 value: value.clone(),
             });
         }
-    }
-    for value in &values.genres {
-        list.push(FilterItem {
-            filter: FilterType::Genres,
-            label: value.clone(),
-            value: value.clone(),
-        });
     }
     if values.mode == Mode::Modern {
         for tag in &values.tags {
@@ -127,93 +129,10 @@ pub fn active_filters(values: &Values, meta: &Metadata) -> Vec<FilterItem> {
     list
 }
 
-/// What the hidden measuring row's probes measured.
-struct Measurements {
-    container_width: f32,
-    gap: f32,
-    chips: HashMap<String, f32>,
-    hidden: HashMap<usize, f32>,
-    clear_all: f32,
-}
-
-fn measure_key(kind: &str, key: &str) -> String {
-    format!("catalogue-measure-{kind}-{key}")
-}
-
-fn measurements(filters: &[FilterItem]) -> Measurements {
-    let width = |key: String| fx::bounds(&key).map(|b| f32::from(b.size.width));
-    Measurements {
-        container_width: width("catalogue-filters-container".into()).unwrap_or(0.),
-        gap: theme::spacing(2.),
-        chips: filters
-            .iter()
-            .filter_map(|f| Some((f.key(), width(measure_key("chip", &f.key()))?)))
-            .collect(),
-        hidden: (1..=filters.len())
-            .filter_map(|n| Some((n, width(measure_key("hidden", &n.to_string()))?)))
-            .collect(),
-        clear_all: width(measure_key("clear", "all")).unwrap_or(0.),
-    }
-}
-
-/// Whether the widths fit in `max_rows` rows of `container`.
-fn fits_within_rows(widths: &[f32], container: f32, gap: f32, max_rows: usize) -> bool {
-    let mut rows = 1;
-    let mut current = 0.;
-    for &w in widths {
-        if current == 0. {
-            current = w;
-            continue;
-        }
-        if current + gap + w <= container {
-            current += gap + w;
-            continue;
-        }
-        rows += 1;
-        current = w;
-        if rows > max_rows {
-            return false;
-        }
-    }
-    true
-}
-
-/// How many chips show and how many hide behind "+N": (visible, hidden).
-fn visible_layout(filters: &[FilterItem], m: &Measurements) -> (usize, usize) {
-    if filters.is_empty() {
-        return (0, 0);
-    }
-    if m.container_width <= 0. || m.clear_all <= 0. {
-        return (0, filters.len());
-    }
-    let widths: Vec<f32> = filters
-        .iter()
-        .map(|f| m.chips.get(&f.key()).copied().unwrap_or(0.))
-        .collect();
-    if widths.iter().any(|w| *w <= 0.) || m.hidden.len() < filters.len() {
-        return (0, filters.len());
-    }
-    for visible in (0..=filters.len()).rev() {
-        let hidden = filters.len() - visible;
-        let mut items: Vec<f32> = widths[..visible].to_vec();
-        if hidden > 0 {
-            match m.hidden.get(&hidden) {
-                Some(w) if *w > 0. => items.push(*w),
-                _ => return (0, filters.len()),
-            }
-        }
-        items.push(m.clear_all);
-        if fits_within_rows(&items, m.container_width, m.gap, MAX_ROWS) {
-            return (visible, hidden);
-        }
-    }
-    (0, filters.len())
-}
-
 /// What the header hands back to the page.
 pub enum HeaderEvent {
-    Mode(Mode),
-    Sort(usize),
+    ToggleSearch,
+    ToggleQuickFilter(FilterType, String),
     Remove(FilterItem, usize),
     RemoveAll,
     OpenFilters,
@@ -221,7 +140,7 @@ pub enum HeaderEvent {
 
 pub type OnEvent = std::rc::Rc<dyn Fn(HeaderEvent, &mut Window, &mut App)>;
 
-/// The header's state between frames: the overrides measured last frame.
+/// The header's state between frames.
 #[derive(Default)]
 pub struct HeaderState {
     pub overrides: HashMap<String, FocusOverrides>,
@@ -232,6 +151,9 @@ pub struct HeaderState {
 pub struct HeaderProps<'a> {
     pub values: &'a Values,
     pub meta: &'a Metadata,
+    pub count: usize,
+    pub search_open: bool,
+    pub filters_open: bool,
     pub grid_ids: &'a [String],
     pub suppress_auto_scroll: bool,
     pub on_event: OnEvent,
@@ -257,57 +179,222 @@ pub fn positions(ids: &[String]) -> Vec<Position> {
         .collect()
 }
 
+pub(super) fn localized_sort_label(value: &str) -> &'static str {
+    match value {
+        "popularity:desc" => t("Popular", "Populaires"),
+        "releaseDate:desc" => t("Newest", "Plus récents"),
+        "releaseDate:asc" => t("Oldest", "Plus anciens"),
+        "alphabetical:asc" => t("Title (A-Z)", "Titre (A-Z)"),
+        "alphabetical:desc" => t("Title (Z-A)", "Titre (Z-A)"),
+        "hydraScore:desc" => t("Highest rating", "Mieux notés"),
+        "hydraScore:asc" => t("Lowest rating", "Moins bien notés"),
+        _ => t("Popular", "Populaires"),
+    }
+}
+
+fn filter_pill(
+    id: impl Into<String>,
+    label: SharedString,
+    leading_icon: Option<&'static str>,
+    active: bool,
+    overrides: FocusOverrides,
+    suppress_auto_scroll: bool,
+    handler: Handler,
+) -> AnyElement {
+    let id = id.into();
+    let focused = nav::is_focus_visible(&id);
+    let pointer = nav::pointer_events();
+
+    let bg = if active {
+        theme::primary()
+    } else if focused {
+        theme::glass_strong()
+    } else {
+        theme::glass()
+    };
+    let fg = if active {
+        theme::background()
+    } else {
+        theme::text()
+    };
+    let border = if focused || active {
+        theme::primary()
+    } else {
+        white(0.10)
+    };
+
+    FocusItem::new(id.clone())
+        .label(label.to_string())
+        .primary(handler.clone())
+        .on_click(handler)
+        .accept_mouse_in_gamepad_mode()
+        .suppress_auto_scroll(suppress_auto_scroll)
+        .navigation_overrides(overrides)
+        .wrap(
+            div()
+                .id(SharedString::from(id))
+                .h(px(38.))
+                .px(px(16.))
+                .rounded_full()
+                .bg(bg)
+                .border(px(if focused { 2. } else { 1. }))
+                .border_color(border)
+                .text_color(fg)
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(8.))
+                .whitespace_nowrap()
+                .cursor_pointer()
+                .when(pointer, |d| d.hover(|s| s.opacity(0.92)))
+                .children(leading_icon.map(|ic| icon(ic, 15., fg)))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .font_weight(if active {
+                            FontWeight::BOLD
+                        } else {
+                            FontWeight::SEMIBOLD
+                        })
+                        .child(label),
+                ),
+        )
+        .into_any_element()
+}
+
 pub fn render(
     state: &mut HeaderState,
     props: HeaderProps,
-    window: &mut Window,
-    cx: &mut App,
+    _window: &mut Window,
+    _cx: &mut App,
 ) -> AnyElement {
-    // every control is declared inside the header's grid group
-    Group::grid(HEADER_CONTROLS_REGION_ID).scope(|| render_controls(state, props, window, cx))
+    Group::horizontal(HEADER_CONTROLS_REGION_ID).scope(|| render_controls(state, props))
 }
 
-fn render_controls(
-    state: &mut HeaderState,
-    props: HeaderProps,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
+struct QuickFilter {
+    filter: FilterType,
+    value: String,
+    label: String,
+    icon: Option<&'static str>,
+}
+
+fn quick_filters_for(mode: Mode, meta: &Metadata) -> Vec<QuickFilter> {
+    match mode {
+        Mode::Modern => [
+            ("Action", t("Action", "Action"), Some("fire-bold")),
+            ("Adventure", t("Adventure", "Aventure"), Some("compass")),
+            ("RPG", "RPG", Some("sparkle")),
+            ("Indie", t("Indie", "Indé"), Some("heart")),
+            ("Strategy", t("Strategy", "Stratégie"), Some("squares-four")),
+        ]
+        .into_iter()
+        .map(|(value, label, ic)| QuickFilter {
+            filter: FilterType::Genres,
+            value: value.to_string(),
+            label: label.to_string(),
+            icon: ic.filter(|name| *name != "compass"),
+        })
+        .collect(),
+        Mode::Classics => {
+            let targets: &[(&[&str], &str)] = &[
+                (&["playstation 2", "ps2"], "PS2"),
+                (&["playstation", "ps1", "psx"], "PS1"),
+                (&["psp", "playstation portable"], "PSP"),
+                (&["gamecube"], "GameCube"),
+                (&["nintendo 64", "n64"], "N64"),
+                (&["super nintendo", "snes"], "SNES"),
+            ];
+            let mut list = Vec::new();
+            for (aliases, short_label) in targets {
+                if let Some((key, _name)) = meta.launchbox_platforms.iter().find(|(k, n)| {
+                    let kl = k.to_ascii_lowercase();
+                    let nl = n.to_ascii_lowercase();
+                    aliases.iter().any(|a| kl == *a || nl == *a || nl.contains(a))
+                }) {
+                    list.push(QuickFilter {
+                        filter: FilterType::Platforms,
+                        value: key.clone(),
+                        label: (*short_label).to_string(),
+                        icon: Some("game-controller"),
+                    });
+                }
+            }
+            list
+        }
+    }
+}
+
+fn render_controls(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
     let values = props.values;
     let filters = active_filters(values, props.meta);
-    let m = measurements(&filters);
-    let (visible_count, hidden_count) = visible_layout(&filters, &m);
-    let visible: Vec<FilterItem> = filters[..visible_count].to_vec();
+    let current_sort = values.sort_option();
+    let quick_list = quick_filters_for(values.mode, props.meta);
 
-    // the header's focus ids
-    let mut ids = vec![MODE_MODERN_ID.to_string(), MODE_CLASSICS_ID.to_string()];
-    ids.extend(visible.iter().map(|f| chip_focus_id(f.filter, &f.value)));
-    if hidden_count > 0 {
-        ids.push(HIDDEN_FILTERS_BUTTON_ID.into());
+    let active_count = filters.len() + usize::from(values.sort != 0);
+    let all_active = filters.is_empty() && values.title.is_empty() && values.sort == 0;
+
+    // Exclude active chips already represented directly by a quick pill
+    let visible_chips: Vec<FilterItem> = filters
+        .iter()
+        .filter(|f| {
+            !quick_list
+                .iter()
+                .any(|q| q.filter == f.filter && q.value == f.value)
+        })
+        .take(3)
+        .cloned()
+        .collect();
+
+    let mut pill_ids: Vec<String> = vec![
+        SEARCH_PILL_ID.to_string(),
+        FILTERS_BUTTON_ID.to_string(),
+        CLEAR_FILTERS_ID.to_string(),
+    ];
+    for q in &quick_list {
+        pill_ids.push(format!("{QUICK_PILL_PREFIX}{}:{}", q.filter.key(), q.value));
     }
-    if !filters.is_empty() {
-        ids.push(CLEAR_FILTERS_ID.into());
+    for chip in &visible_chips {
+        pill_ids.push(chip_focus_id(chip.filter, &chip.value));
     }
-    ids.push(FILTERS_BUTTON_ID.into());
-    ids.push(SORT_SELECT_ID.into());
-    let header_positions = positions(&ids);
-    let grid_positions = positions(props.grid_ids);
-    state.overrides = geometry::header_overrides(
-        &ids,
-        &header_positions,
-        &grid_positions,
-        &geometry::HeaderIds {
-            modern: MODE_MODERN_ID,
-            classics: MODE_CLASSICS_ID,
-            hidden: HIDDEN_FILTERS_BUTTON_ID,
-            clear: CLEAR_FILTERS_ID,
-            filters: FILTERS_BUTTON_ID,
-            sort: SORT_SELECT_ID,
-            is_chip: is_chip_id,
-        },
-    );
-    state.ids = ids;
-    let overrides = |id: &str| state.overrides.get(id).cloned();
+
+    let header_up = FocusOverrideTarget::Region {
+        region_id: crate::big_picture::nav::layout::BIG_PICTURE_HEADER_REGION_ID.into(),
+        entry_direction: Some(FocusDirection::Down),
+        initial_focus_id: None,
+        prefer_remembered_focus: None,
+    };
+    let pill_down = props
+        .grid_ids
+        .first()
+        .cloned()
+        .map(FocusOverrideTarget::item)
+        .unwrap_or(FocusOverrideTarget::Region {
+            region_id: crate::big_picture::nav::layout::CATALOGUE_GRID_REGION_ID.into(),
+            entry_direction: Some(FocusDirection::Down),
+            initial_focus_id: None,
+            prefer_remembered_focus: None,
+        });
+
+    let overrides_for = |idx: usize| -> FocusOverrides {
+        let mut o = FocusOverrides::new()
+            .with(FocusDirection::Up, header_up.clone())
+            .with(FocusDirection::Down, pill_down.clone());
+        if idx > 0 {
+            o = o.with(
+                FocusDirection::Left,
+                FocusOverrideTarget::item(&pill_ids[idx - 1]),
+            );
+        }
+        if idx + 1 < pill_ids.len() {
+            o = o.with(
+                FocusDirection::Right,
+                FocusOverrideTarget::item(&pill_ids[idx + 1]),
+            );
+        }
+        o
+    };
+
+    state.ids = pill_ids.clone();
 
     let on_event = props.on_event.clone();
     let emit = move |event: fn() -> HeaderEvent| {
@@ -315,345 +402,151 @@ fn render_controls(
         Handler::new(move |window, cx| on_event(event(), window, cx))
     };
 
-    // the summary line
-    let has_active = !values.title.is_empty() || !filters.is_empty();
-    let summary_text: SharedString = if has_active {
-        if values.title.is_empty() {
-            "Showing search results for ".into()
-        } else {
-            // the title in English curly quotes
-            format!(
-                "Showing search results for \u{201c}{}\u{201d}",
-                values.title
-            )
-            .into()
-        }
+    let page_title = if values.mode == Mode::Classics {
+        t("Emulation Games", "Jeux Émulation")
     } else {
-        format!("Sorted by: {}", exact(values.sort_option().label)).into()
+        t("PC Games", "Jeux PC")
     };
-    let chips_row = (!filters.is_empty()).then(|| {
-        let mut row = div()
-            .relative()
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .items_start()
-            .gap(px(theme::spacing(2.)))
-            .min_w_0()
-            .child(fx::probe("catalogue-filters-container"));
-        for (index, filter) in visible.iter().enumerate() {
-            let focus_id = chip_focus_id(filter.filter, &filter.value);
-            let on_event = props.on_event.clone();
-            let item = filter.clone();
-            let mut chip = Chip::new(focus_id.clone(), filter.label.clone())
-                .color(chip_color(filter.filter.color()))
-                .focus_id(focus_id.clone())
-                .on_remove(Handler::new(move |window, cx| {
-                    on_event(HeaderEvent::Remove(item.clone(), index), window, cx)
-                }));
-            if let Some(o) = overrides(&focus_id) {
-                chip = chip.navigation_overrides(o);
-            }
-            row = row.child(chip.render());
-        }
-        if hidden_count > 0 {
-            let mut chip = Chip::new(HIDDEN_FILTERS_BUTTON_ID, format!("+{hidden_count}"))
-                .focus_id(HIDDEN_FILTERS_BUTTON_ID)
-                .on_click(emit(|| HeaderEvent::OpenFilters));
-            if let Some(o) = overrides(HIDDEN_FILTERS_BUTTON_ID) {
-                chip = chip.navigation_overrides(o);
-            }
-            row = row.child(chip.render());
-        }
-        row.child(clear_button(
-            Some(CLEAR_FILTERS_ID),
-            overrides(CLEAR_FILTERS_ID),
-            Some(emit(|| HeaderEvent::RemoveAll)),
-        ))
-    });
-    // the hidden measuring row: every chip, every "+N", "Clear all", laid
-    // out but never seen
-    let measuring = (!filters.is_empty()).then(|| {
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .h(px(0.))
-            .overflow_hidden()
-            .flex()
-            .flex_row()
-            .items_start()
-            .gap(px(theme::spacing(2.)))
-            .children(filters.iter().map(|f| {
-                div()
-                    .flex_none()
-                    .relative()
-                    .child(fx::probe(measure_key("chip", &f.key())))
-                    .child(
-                        Chip::new(format!("measure-{}", f.key()), f.label.clone())
-                            .color(chip_color(f.filter.color()))
-                            .on_remove(Handler::new(|_, _| {}))
-                            .render(),
-                    )
-            }))
-            .children((1..=filters.len()).map(|n| {
-                div()
-                    .flex_none()
-                    .relative()
-                    .child(fx::probe(measure_key("hidden", &n.to_string())))
-                    .child(Chip::new(format!("measure-hidden-{n}"), format!("+{n}")).render())
-            }))
-            .child(
-                div()
-                    .flex_none()
-                    .relative()
-                    .child(fx::probe(measure_key("clear", "all")))
-                    .child(clear_button(None, None, None)),
-            )
-    });
-    let summary = div()
-        .flex()
-        .flex_1()
-        .flex_col()
-        .gap(px(theme::spacing(2.)))
-        .min_w_0()
-        .child(
-            div().child(
-                div()
-                    .text_size(px(18.))
-                    .font_weight(gpui::FontWeight::MEDIUM)
-                    .line_height(theme::normal_line_height(18.))
-                    .text_color(white(0.8))
-                    .child(summary_text),
-            ),
+
+    let scope_desc = if values.mode == Mode::Classics {
+        t("Classics & retro console games", "Classiques & jeux consoles rétro")
+    } else {
+        t("PC & Steam games catalog", "Catalogue de jeux PC & Steam")
+    };
+
+    let subtitle = if !values.title.is_empty() {
+        format!(
+            "{} “{}” · {}: {}",
+            t("Search:", "Recherche :"),
+            values.title,
+            t("Sort", "Tri"),
+            localized_sort_label(current_sort.value)
         )
-        .child(
-            div()
-                .relative()
-                .min_w_0()
-                .children(chips_row)
-                .children(measuring),
-        );
+    } else if props.count > 0 {
+        format!(
+            "{} {} · {} · {}: {}",
+            props.count,
+            t("games", "jeux"),
+            scope_desc,
+            t("Sort", "Tri"),
+            localized_sort_label(current_sort.value)
+        )
+    } else {
+        format!(
+            "{} · {}: {}",
+            scope_desc,
+            t("Sort", "Tri"),
+            localized_sort_label(current_sort.value)
+        )
+    };
 
-    // the mode tabs (in the header's group, not a focus region of their own)
-    let modern_overrides = overrides(MODE_MODERN_ID);
-    let classics_overrides = overrides(MODE_CLASSICS_ID);
-    let mut modern = TabsItem::new("modern", "PC")
-        .id(MODE_MODERN_ID)
-        .label_element(|state, _| mode_label("PC", None, state.color));
-    modern.navigation_overrides = modern_overrides;
-    let mut classics = TabsItem::new("classics", "Classics")
-        .id(MODE_CLASSICS_ID)
-        .label_element(|state, _| mode_label("Classics", Some(()), state.color));
-    classics.navigation_overrides = classics_overrides;
-    let on_mode = props.on_event.clone();
-    let mut tabs = Tabs::new(
-        "catalogue-mode",
-        vec![modern, classics],
-        values.mode.as_str(),
-        move |value, window, cx| {
-            let mode = if value == "classics" {
-                Mode::Classics
-            } else {
-                Mode::Modern
-            };
-            on_mode(HeaderEvent::Mode(mode), window, cx);
-        },
-    )
-    .variant(Variant::Segmented)
-    .select_on_focus(false)
-    .manage_focus_region(false)
-    .content_width(true);
-    tabs.ignore_initial_focus_selection = true;
-    let tabs = tabs.render(window, cx);
-
-    let filters_button = filters_button(
-        overrides(FILTERS_BUTTON_ID),
-        emit(|| HeaderEvent::OpenFilters),
+    let mut pills = Vec::with_capacity(pill_ids.len());
+    pills.push(filter_pill(
+        SEARCH_PILL_ID,
+        t("Search", "Rechercher").into(),
+        Some("magnifying-glass"),
+        props.search_open || !values.title.is_empty(),
+        overrides_for(0),
         props.suppress_auto_scroll,
-    );
-
-    let on_sort = props.on_event.clone();
-    let mut sort = DropdownSelect::new(
-        SORT_SELECT_ID,
-        values.sort_option().value,
-        SORT_OPTIONS
-            .iter()
-            .map(|o| DropdownOption::new(o.value, o.label))
-            .collect(),
-        move |value, window, cx| {
-            let index = SORT_OPTIONS
-                .iter()
-                .position(|o| o.value == value)
-                .unwrap_or(0);
-            on_sort(HeaderEvent::Sort(index), window, cx);
-        },
-    )
-    .label("Sort by")
-    .hide_label(true)
-    .leading_icon("sort-ascending", 22.)
-    .width(260.);
-    if let Some(o) = overrides(SORT_SELECT_ID) {
-        sort = sort.navigation_overrides(o);
-    }
-
-    let actions = div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(px(theme::spacing(3.)))
-        .children(tabs)
-        .child(filters_button)
-        .child(div().flex_none().w(px(260.)).child(sort.render(window)));
-
-    div()
-        .relative()
-        .flex()
-        .flex_row()
-        .items_center()
-        .justify_between()
-        .gap(px(theme::spacing(8.)))
-        .child(nav::elements::region_probe(HEADER_CONTROLS_REGION_ID))
-        .child(summary)
-        .child(actions)
-        .into_any_element()
-}
-
-/// A mode tab's content: the 16px icon, 8px, the label.
-fn mode_label(label: &'static str, classics: Option<()>, color: gpui::Rgba) -> AnyElement {
-    let glyph = if classics.is_some() {
-        // the classics icon keeps its gradient stroke
-        gpui::img(crate::assets::icon("classics"))
-            .size(px(16.))
-            .flex_none()
-            .into_any_element()
-    } else {
-        // the desktop icon (octicon, 16)
-        gpui::svg()
-            .path(crate::assets::icon("device-desktop"))
-            .pixel_exact()
-            .size(px(16.))
-            .flex_none()
-            .text_color(color)
-            .into_any_element()
-    };
-    div()
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(px(theme::spacing(2.)))
-        .min_w_0()
-        .child(glyph)
-        .child(label)
-        .into_any_element()
-}
-
-/// The "Clear all" button, underlined.
-fn clear_button(
-    focus_id: Option<&str>,
-    overrides: Option<FocusOverrides>,
-    on_click: Option<Handler>,
-) -> AnyElement {
-    let pointer = nav::pointer_events();
-    let focus_visible = focus_id.is_some_and(nav::is_focus_visible);
-    let id: SharedString = focus_id.unwrap_or("catalogue-clear-measure").into();
-    let button = div()
-        .id(id.clone())
-        .relative()
-        .flex_none()
-        .p(px(theme::spacing(2.)))
-        .rounded(px(theme::spacing(2.)))
-        .text_size(px(14.))
-        .line_height(theme::normal_line_height(14.))
-        .text_color(theme::text())
-        .transitions(|t| t.opacity(css(200, crate::theme::ease_in_out)))
-        .when(pointer && on_click.is_some(), |d| {
-            d.cursor_pointer().hover(|s| s.opacity(0.8))
-        })
-        .child(div().underline().child(exact("Clear all")))
-        .when(focus_visible, |d| {
-            d.child(outline(1., 2., theme::spacing(2.), theme::primary()))
-        });
-    match (focus_id, on_click) {
-        (Some(focus_id), Some(click)) => {
-            let mut item = FocusItem::new(focus_id)
-                .primary(click.clone())
-                .on_click(click);
-            if let Some(o) = overrides {
-                item = item.navigation_overrides(o);
-            }
-            item.wrap(button).into_any_element()
-        }
-        _ => button.into_any_element(),
-    }
-}
-
-/// The rounded Filters button with its 20px funnel icon.
-fn filters_button(
-    overrides: Option<FocusOverrides>,
-    on_click: Handler,
-    suppress_auto_scroll: bool,
-) -> AnyElement {
-    let pointer = nav::pointer_events();
-    let focus_visible = nav::is_focus_visible(FILTERS_BUTTON_ID);
-    let ease = || css(200, crate::theme::ease_in_out);
-    let button = div()
-        .id(FILTERS_BUTTON_ID)
-        .relative()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .gap(px(theme::spacing(2.)))
-        .h(px(44.))
-        .px(px(theme::spacing(4.)))
-        .rounded(px(theme::spacing(2.)))
-        .border_1()
-        // primary mixed 45% into the secondary border
-        .border_color(if focus_visible {
-            white(0.505)
+        emit(|| HeaderEvent::ToggleSearch),
+    ));
+    pills.push(filter_pill(
+        FILTERS_BUTTON_ID,
+        if active_count == 0 {
+            t("Sort & filter", "Trier et filtrer").into()
         } else {
-            theme::secondary_border()
-        })
-        .bg(theme::background())
-        .text_size(px(14.))
-        .line_height(px(16.59))
-        .text_color(theme::text())
-        .transitions(|t| t.border_color(ease()).bg(ease()))
-        .when(pointer && !focus_visible, |d| {
-            // primary mixed 2% into the background
-            d.cursor_pointer().hover(|s| {
-                s.border_color(theme::secondary_hover())
-                    .bg(rgba8(13, 13, 13, 1.))
-            })
-        })
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_center()
-                .h_full()
-                .child(icon("funnel", 20., theme::text_secondary())),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .h_full()
-                .whitespace_nowrap()
-                .child(exact("Filters")),
-        )
-        // a 1px ring of the primary at 35%
-        .when(focus_visible, |d| {
-            d.child(outline(1., 0., theme::spacing(2.), white(0.35)))
-        });
-    let mut item = FocusItem::new(FILTERS_BUTTON_ID)
-        .label("Filters")
-        .primary(on_click.clone())
-        .on_click(on_click)
-        .suppress_auto_scroll(suppress_auto_scroll);
-    if let Some(o) = overrides {
-        item = item.navigation_overrides(o);
+            format!("{} ({})", t("Sort & filter", "Trier et filtrer"), active_count).into()
+        },
+        Some("funnel"),
+        props.filters_open || active_count > 0,
+        overrides_for(1),
+        props.suppress_auto_scroll,
+        emit(|| HeaderEvent::OpenFilters),
+    ));
+    pills.push(filter_pill(
+        CLEAR_FILTERS_ID,
+        t("All", "Tout").into(),
+        None,
+        all_active,
+        overrides_for(2),
+        props.suppress_auto_scroll,
+        emit(|| HeaderEvent::RemoveAll),
+    ));
+
+    let mut next_idx = 3;
+    for q in quick_list {
+        let idx = next_idx;
+        next_idx += 1;
+        let is_selected = values.strings(q.filter).iter().any(|v| v == &q.value);
+        let on_toggle = props.on_event.clone();
+        let filter = q.filter;
+        let val = q.value.clone();
+        let pill_id = pill_ids[idx].clone();
+        pills.push(filter_pill(
+            pill_id,
+            q.label.into(),
+            q.icon,
+            is_selected,
+            overrides_for(idx),
+            props.suppress_auto_scroll,
+            Handler::new(move |window, cx| {
+                on_toggle(HeaderEvent::ToggleQuickFilter(filter, val.clone()), window, cx)
+            }),
+        ));
     }
-    item.wrap(button).into_any_element()
+
+    for (chip_i, chip) in visible_chips.into_iter().enumerate() {
+        let idx = next_idx + chip_i;
+        let on_remove = props.on_event.clone();
+        let chip_id = chip_focus_id(chip.filter, &chip.value);
+        let label = format!("{} ×", chip.label);
+        pills.push(filter_pill(
+            chip_id,
+            label.into(),
+            None,
+            true,
+            overrides_for(idx),
+            props.suppress_auto_scroll,
+            Handler::new(move |window, cx| {
+                on_remove(HeaderEvent::Remove(chip.clone(), chip_i), window, cx)
+            }),
+        ));
+    }
+
+    div()
+        .relative()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(px(16.))
+        .child(nav::elements::region_probe(HEADER_CONTROLS_REGION_ID))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(
+                    div()
+                        .text_size(px(30.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(theme::text())
+                        .child(page_title),
+                )
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .text_color(theme::text_secondary())
+                        .child(subtitle),
+                ),
+        )
+        .child(
+            div()
+                .w_full()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(10.))
+                .children(pills),
+        )
+        .into_any_element()
 }

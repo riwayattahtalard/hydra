@@ -580,8 +580,8 @@ impl HomePage {
             self.mount(cx);
         }
         let viewport = window.viewport_size();
-        // the content area (the window less the sidebar spacer)
-        let page_w = (f32::from(viewport.width) - 88.).max(1.);
+        // the full-width content area
+        let page_w = f32::from(viewport.width).max(1.);
         // the carousels and the challenge section: 64px sides
         let inner_w = (page_w - 2. * theme::spacing(16.)).max(1.);
         let library = crate::big_picture::library::games();
