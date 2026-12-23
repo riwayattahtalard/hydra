@@ -1,0 +1,34 @@
+[Unit]
+Description=Marelle server
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=@DATA@
+
+[Service]
+User=marelle
+Group=marelle
+WorkingDirectory=/opt/marelle-server
+Environment=NODE_ENV=production
+ExecStart=@NODE@ --disable-warning=ExperimentalWarning src/main.ts
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+
+# It may write its data folder, and nothing else
+ReadWritePaths=@DATA@
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

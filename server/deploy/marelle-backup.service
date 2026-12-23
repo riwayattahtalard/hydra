@@ -1,0 +1,18 @@
+[Unit]
+Description=Marelle server: copy of the accounts and libraries
+RequiresMountsFor=@DATA@
+
+[Service]
+Type=oneshot
+User=marelle
+Group=marelle
+WorkingDirectory=/opt/marelle-server
+ExecStart=@NODE@ --disable-warning=ExperimentalWarning src/cli.ts backup-daily @DATA@/backups
+ReadWritePaths=@DATA@
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+UMask=0077
+Nice=10

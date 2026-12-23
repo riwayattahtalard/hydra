@@ -1,0 +1,17 @@
+{
+  "name": "marelle-server",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Marelle's own backend: accounts, library, saves, friends and catalogue on a Raspberry Pi",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/main.ts",
+    "cli": "node --disable-warning=ExperimentalWarning src/cli.ts",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
+    "check": "tsc -p ."
+  },
+  "dependencies": { "ws": "^8.18.0" },
+  "devDependencies": { "@types/node": "^22.10.0", "@types/ws": "^8.5.13", "typescript": "^5.8.0" }
+}
