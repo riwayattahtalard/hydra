@@ -128,6 +128,8 @@ pub struct CataloguePage {
     pub(super) year_focus: [gpui::FocusHandle; 2],
     adding: HashSet<String>,
     filters_open: bool,
+    /// Dev-OS fork: « Plus » shows every console.
+    consoles_open: bool,
     jump: Option<Entity<EditableTextState>>,
     started: Instant,
     retired: Vec<Arc<RenderImage>>,
@@ -238,6 +240,7 @@ impl CataloguePage {
             year_focus: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
             adding: HashSet::new(),
             filters_open: false,
+            consoles_open: false,
             jump: None,
             started: Instant::now(),
             retired: Vec::new(),

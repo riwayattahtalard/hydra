@@ -95,6 +95,42 @@ fn colors(system: &str) -> (u32, u32) {
     }
 }
 
+/// An emulator among covers: its colours, its console in the middle.
+pub fn cover(system: &str, width: f32, height: f32, radius: f32) -> gpui::Div {
+    let (from, to) = colors(system);
+    let picture = |name: &str, w: f32| {
+        img(SharedString::from(format!("images/emulation/{name}.png")))
+            .w(px(w))
+            .h(px(w * 0.8))
+            .object_fit(ObjectFit::Contain)
+            .into_any_element()
+    };
+    let consoles: Vec<AnyElement> = match system {
+        "dolphin" => vec![
+            picture("gamecube", width * 0.6),
+            picture("wii", width * 0.5),
+        ],
+        "ps1" | "ps2" | "ps3" | "ps4" | "psp" => vec![picture(system, width * 0.84)],
+        _ => vec![picture("retroarch", width * 0.84)],
+    };
+    div()
+        .w(px(width))
+        .h(px(height))
+        .flex_none()
+        .overflow_hidden()
+        .rounded(px(radius))
+        .bg(linear_gradient(
+            160.,
+            linear_color_stop(hex(from), 0.),
+            linear_color_stop(hex(to), 1.),
+        ))
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .children(consoles)
+}
+
 /// The coloured banner, its console at the right; `radius` rounds its top.
 pub fn banner(system: &str, height: f32, radius: f32) -> gpui::Div {
     let (from, to) = colors(system);

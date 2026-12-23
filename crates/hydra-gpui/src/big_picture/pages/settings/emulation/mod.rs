@@ -729,6 +729,12 @@ fn open_card(system: &str, cx: &mut App) {
     });
 }
 
+/// Dev-OS fork: an emulator's page, from the recomps' list.
+pub fn open_system(system: &str, cx: &mut App) {
+    crate::big_picture::navigate("/emulators", cx);
+    open_card(system, cx);
+}
+
 /// The cards' left / right chain.
 fn card_overrides(index: usize, order: &[&str]) -> FocusOverrides {
     let left = match index {

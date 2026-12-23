@@ -126,8 +126,8 @@ impl CataloguePage {
             )
     }
 
-    /// The consoles: all of them, the best known, then the filters for the
-    /// others.
+    /// The consoles: all of them, the best known, then « Plus » for the
+    /// others, on more lines.
     pub(super) fn consoles(&self, cx: &mut Context<Self>) -> Option<Div> {
         if self.mode != Mode::Classics {
             return None;
@@ -145,10 +145,9 @@ impl CataloguePage {
         let picked = &self.filters.platforms;
         // beside « Toutes » and « Plus »
         let width = crate::shell::container_width() - 9. - 2. * SIDE;
-        let room = marelle::tiles(width, CONSOLE, 12.)
-            .0
-            .saturating_sub(2)
-            .clamp(1, 8);
+        let columns = marelle::tiles(width, CONSOLE, 12.).0;
+        let few = columns.saturating_sub(2).clamp(1, 8);
+        let room = if self.consoles_open { order.len() } else { few };
         // a console picked in the filters takes the last cell
         let mut shown: Vec<&(String, String)> = order.iter().copied().take(room).collect();
         if let Some(other) = order
@@ -184,21 +183,47 @@ impl CataloguePage {
             )
             .on_click(cx.listener(move |page, _, _, cx| page.pick_console(Some(id.clone()), cx)))
         }));
-        if more > 0 {
+        if platforms.len() > few {
+            let (name, line) = if self.consoles_open {
+                (say("Less", "Moins"), say("Fewer consoles", "Réduire"))
+            } else {
+                (say("More", "Plus"), "")
+            };
+            let line = if line.is_empty() {
+                format!("{more} consoles")
+            } else {
+                line.to_string()
+            };
             cells.push(
-                cell(
-                    "console-more".into(),
-                    say("More", "Plus").into(),
-                    format!("{more} consoles").into(),
-                    false,
-                )
-                .on_click(cx.listener(|page, _, _, cx| {
-                    page.filters_open = !page.filters_open;
-                    cx.notify();
-                })),
+                cell("console-more".into(), name.into(), line.into(), false).on_click(cx.listener(
+                    |page, _, _, cx| {
+                        page.consoles_open = !page.consoles_open;
+                        cx.notify();
+                    },
+                )),
             );
         }
-        Some(div().flex().gap(px(12.)).children(cells))
+        // the row's own cells, repeated under it when all of them show
+        let per_line = if self.consoles_open {
+            columns.clamp(3, 10)
+        } else {
+            cells.len()
+        };
+        let mut lines = Vec::new();
+        let mut cells = cells.into_iter().peekable();
+        while cells.peek().is_some() {
+            let line: Vec<_> = cells.by_ref().take(per_line).collect();
+            let empty = per_line - line.len();
+            lines.push(
+                div()
+                    .flex()
+                    .gap(px(12.))
+                    .children(line)
+                    // as wide as a cell, its padding too
+                    .children((0..empty).map(|_| div().flex_1().min_w_0().p(px(12.)))),
+            );
+        }
+        Some(div().flex().flex_col().gap(px(12.)).children(lines))
     }
 
     fn pick_console(&mut self, key: Option<String>, cx: &mut Context<Self>) {

@@ -364,3 +364,72 @@ fn folder_matcher_ids_programs_and_names() {
     // a generic id is not found inside a longer program name
     assert!(crate::folder_matcher::is_generic("launcher"));
 }
+
+#[test]
+fn emulators_join_the_ports_by_date() {
+    use crate::emulators::{Release, join, newest_tag};
+    use crate::query::Kind;
+    let ports = parse(&sample(), false);
+    let release = |system: &str, date: &str| Release {
+        system: system.into(),
+        version: "1".into(),
+        released_at: date.into(),
+    };
+    let catalog = join(
+        &ports,
+        &[
+            release("ps2", "2027-01-01T10:00:00Z"),
+            release("psp", "1999-01-01T10:00:00Z"),
+        ],
+    );
+    let q = |kind, sort_by| {
+        let query = Query {
+            kind,
+            sort_by,
+            ..Query::default()
+        };
+        run(&catalog, &HashMap::new(), &query, now())
+    };
+    let all = q(Kind::All, SortBy::Fresh);
+    assert_eq!((all.total, all.emulators), (ports.items.len() + 7, 7));
+    assert_eq!(all.items[0].item.emulator.as_deref(), Some("ps2"));
+    let dates: Vec<&str> = all
+        .items
+        .iter()
+        .map(|row| crate::query::freshness(&row.item))
+        .collect();
+    assert!(dates.is_sorted_by(|a, b| a >= b));
+    assert_eq!(q(Kind::Games, SortBy::Fresh).total, ports.items.len());
+    assert_eq!(q(Kind::Emulators, SortBy::Name).total, 7);
+    // the shared catalog itself stays as it is
+    assert!(ports.items.iter().all(|item| item.emulator.is_none()));
+
+    let tags = ["nJoy", "2606", "2609", "2609b", "2609a", "5.0"];
+    assert_eq!(newest_tag(tags.into_iter()), Some("2609b"));
+}
+
+#[test]
+fn every_match_is_listed_and_announced_ports_too() {
+    let mut raw = sample();
+    let model = raw.apps.as_ref().unwrap()[0].clone();
+    raw.apps = Some(
+        (0..700)
+            .map(|n| {
+                let mut app = model.clone();
+                app.id = Some(format!("port-{n}"));
+                if n == 0 {
+                    app.systems = None;
+                    app.soon = Some(true);
+                }
+                app
+            })
+            .collect(),
+    );
+    let query = Query {
+        os: Some(crate::model::RecompOs::Windows),
+        limit: Some(crate::query::MAX_LIMIT),
+        ..Query::default()
+    };
+    let result = run(&parse(&raw, false), &HashMap::new(), &query, now());
+    assert_eq!((result.total, result.items.len()), (700, 700));
+}

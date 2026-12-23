@@ -190,12 +190,14 @@ pub struct PackGame {
     pub cover_url: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct CatalogItem {
     pub id: String,
     pub slug: String,
     /// Hydra object id: `ext_<slug>`.
     pub object_id: String,
+    /// An emulator and not a port: the app's id for it (`emulators`).
+    pub emulator: Option<String>,
     pub name: String,
     pub game_title: String,
     pub origin: Option<String>,
@@ -399,6 +401,7 @@ pub fn parse(raw: &RawCatalog, offline: bool) -> Catalog {
 
         items.push(CatalogItem {
             object_id: object_id(&slug),
+            emulator: None,
             slug,
             game_title: non_empty(&app.game).unwrap_or_else(|| name.clone()),
             name,

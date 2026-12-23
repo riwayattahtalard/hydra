@@ -2,27 +2,32 @@
 //!
 //! The catalog from `hydra-recomp` as Marelle draws it: the sorts beside the
 //! title, a panel of filters on the left, covers on the right. A cover opens
-//! the port's page, which installs and plays it. Strings are in this file
-//! (French and English) so upstream locale files stay untouched.
+//! the port's page, which installs and plays it, or the emulator's. Only the
+//! rows on screen are drawn, and only their covers stay in memory. Strings
+//! are in this file (French and English) so upstream locale files stay
+//! untouched.
 
-use std::collections::HashMap;
+use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
+use futures::StreamExt;
 use gpui::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::*, px, svg,
+    SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::*, px, svg,
 };
-use hydra_emulators::recompilation as recomp;
 use hydra_recomp::filters::RecompFeatureId;
-use hydra_recomp::model::Catalog;
-use hydra_recomp::query::{InstallInfo, MAX_LIMIT, Query, QueryResult, SortBy};
+use hydra_recomp::model::{Catalog, CatalogItem};
+use hydra_recomp::query::{InstallInfo, Kind, MAX_LIMIT, Query, QueryResult, SortBy};
 
 use super::home::marelle_view::{chip, cover_tile};
-use super::recomp_words as words;
+use super::{recomp_shelf as shelf, recomp_words as words};
 use crate::app;
 use crate::components::checkbox::checkbox_colored;
 use crate::components::{ButtonTheme, ScrollArea, button};
+use crate::images::{ImageCache, Recipe};
 use crate::marelle;
 use crate::nav::NavEvent;
 use crate::theme::hex;
@@ -32,7 +37,11 @@ use crate::ui_thread;
 const SIDE: f32 = 28.0;
 const GAP: f32 = 18.0;
 const PANEL_WIDTH: f32 = 236.0;
-const PAGE_SIZE: usize = 60;
+/// A row is its covers, their two lines and the gap under them.
+const LINES: f32 = 10.0 + 38.0;
+const ROW_GAP: f32 = 22.0;
+/// The covers kept decoded once off screen, to scroll back at once.
+const KEPT_COVERS: usize = 64 * 1024 * 1024;
 
 fn fr() -> bool {
     app::i18n().language().starts_with("fr")
@@ -54,17 +63,20 @@ fn t(key: &str) -> &'static str {
         "offline" => ("Offline: cached catalog", "Hors ligne : catalogue en cache"),
         "refresh" => ("Refresh", "Actualiser"),
         "search" => ("Search…", "Rechercher…"),
-        "more" => ("Show more", "Afficher plus"),
         "empty" => (
             "No port matches these filters",
             "Aucun portage ne correspond à ces filtres",
         ),
         "clear" => ("Clear the filters", "Effacer les filtres"),
+        "sort_fresh" => ("New & updated", "Nouveautés"),
         "sort_popular" => ("Popular", "Populaires"),
-        "sort_added" => ("New", "Ajouts récents"),
+        "sort_added" => ("Added", "Ajouts récents"),
         "sort_recent" => ("Updated", "Mis à jour"),
         "sort_stars" => ("Stars", "Étoiles"),
         "sort_name" => ("A to Z", "A à Z"),
+        "group_kind" => ("Type", "Type"),
+        "games" => ("Games", "Jeux"),
+        "emulators" => ("Emulators", "Émulateurs"),
         "group_origin" => ("Original console", "Console d'origine"),
         "group_comfort" => ("Comfort", "Confort"),
         "group_state" => ("Show", "Afficher"),
@@ -108,7 +120,8 @@ fn feature_key(id: RecompFeatureId) -> String {
     format!("feature_{name}")
 }
 
-const SORTS: [(SortBy, &str); 5] = [
+const SORTS: [(SortBy, &str); 6] = [
+    (SortBy::Fresh, "sort_fresh"),
     (SortBy::Popular, "sort_popular"),
     (SortBy::Added, "sort_added"),
     (SortBy::Recent, "sort_recent"),
@@ -141,10 +154,11 @@ pub struct RecompCatalogPage {
     all_origins: bool,
     installed: HashMap<String, InstallInfo>,
     /// The last query's result and what it was computed for: the filters
-    /// run over ~2900 ports, so not on every frame.
-    cached: Option<(String, QueryResult)>,
-    /// Cover thumbnails by URL (`None`: loading or failed).
-    images: HashMap<String, Option<Arc<gpui::RenderImage>>>,
+    /// run over ~3000 ports, so not on every frame.
+    cached: Option<(String, Rc<QueryResult>)>,
+    covers: ImageCache,
+    /// The top of the covers in the page's content (last frame).
+    grid_top: Rc<Cell<f32>>,
     scroll: ScrollArea,
     search: gpui::Entity<gpui_elements::editable_text::EditableTextState>,
     _search_sub: gpui::Subscription,
@@ -165,31 +179,6 @@ pub fn open_with_search(search: &str, cx: &mut gpui::App) {
     crate::shell::navigate("/recomp-catalog", cx);
 }
 
-/// The catalog ports installed by this app, keyed by slug. Only the
-/// ports in the installs list are read from disk. Worker thread.
-fn read_installed() -> HashMap<String, InstallInfo> {
-    let db = app::db();
-    let downloads = super::recompilation::downloads_path();
-    db.entries::<String>(hydra_db::keys::RECOMPILATION_INSTALLS)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(slug, _)| {
-            let object_id = format!("{}{slug}", hydra_recomp::OBJECT_ID_PREFIX);
-            let r = recomp::Ref::parse(&object_id, &slug)?;
-            let state = recomp::install_state(&db, &r, &downloads);
-            state.installed.then(|| {
-                (
-                    slug,
-                    InstallInfo {
-                        version: state.version,
-                        adopted: false,
-                    },
-                )
-            })
-        })
-        .collect()
-}
-
 impl RecompCatalogPage {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let search = crate::components::text_field::text_state(cx);
@@ -199,22 +188,39 @@ impl RecompCatalogPage {
                 let text = state.read(cx).as_str().to_string();
                 if text != page.query.search {
                     page.query.search = text;
-                    page.query.limit = Some(PAGE_SIZE);
                     cx.notify();
                 }
             },
         );
+        let (tx, mut rx) = futures::channel::mpsc::unbounded();
+        cx.spawn(async move |this, cx| {
+            while let Some(done) = rx.next().await {
+                let alive = this.update(cx, |page: &mut Self, cx| {
+                    if page.covers.finish(done) {
+                        cx.notify();
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        let mut covers = ImageCache::new(app::loader(), tx).with_failed_retry();
+        covers.set_retained(KEPT_COVERS);
         let mut page = RecompCatalogPage {
             load: Load::Loading,
             query: Query {
-                limit: Some(PAGE_SIZE),
+                sort_by: SortBy::Fresh,
+                limit: Some(MAX_LIMIT),
                 ..Query::default()
             },
             this_pc_only: true,
             all_origins: false,
             installed: HashMap::new(),
             cached: None,
-            images: HashMap::new(),
+            covers,
+            grid_top: Rc::new(Cell::new(120.)),
             scroll: ScrollArea::new(),
             search,
             _search_sub: search_sub,
@@ -233,7 +239,6 @@ impl RecompCatalogPage {
     fn take_pending_search(&mut self, cx: &mut Context<Self>) {
         if let Some(text) = PENDING_SEARCH.with(|p| p.borrow_mut().take()) {
             self.query.search = text.clone();
-            self.query.limit = Some(PAGE_SIZE);
             self.search.update(cx, |state, cx| state.emplace(&text, cx));
             cx.notify();
         }
@@ -244,7 +249,7 @@ impl RecompCatalogPage {
         let page = cx.entity().downgrade();
         ui_thread::spawn(
             "recomp-catalog-installed",
-            read_installed,
+            shelf::installed,
             move |installed, cx| {
                 let _ = page.update(cx, |page, cx| {
                     page.installed = installed;
@@ -272,26 +277,16 @@ impl RecompCatalogPage {
             Load::Ready(catalog) => self.result(catalog),
             _ => return,
         };
-        self.cached = Some((key, result));
+        self.cached = Some((key, Rc::new(result)));
     }
 
-    /// Starts loading the covers of the rows shown.
-    fn request_images(&mut self, urls: Vec<String>, cx: &mut Context<Self>) {
+    /// Asks for the covers of these rows and lets go of the others.
+    fn request_covers(&mut self, urls: HashSet<String>) {
+        // a cover at its widest tile
+        let px = (230.0 * app::scale()).ceil() as u32;
+        self.covers.set_wanted(urls.clone());
         for url in urls {
-            if self.images.contains_key(&url) {
-                continue;
-            }
-            self.images.insert(url.clone(), None);
-            let page = cx.entity().downgrade();
-            let key = url.clone();
-            // a cover at its widest tile
-            let device_w = (230.0 * crate::app::scale()).ceil() as u32;
-            crate::images::load_max_width(url, device_w, move |image, cx| {
-                let _ = page.update(cx, |page, cx| {
-                    page.images.insert(key, Some(image));
-                    cx.notify();
-                });
-            });
+            self.covers.request(&url, Recipe::Width { px }, px);
         }
     }
 
@@ -307,26 +302,14 @@ impl RecompCatalogPage {
         ui_thread::spawn(
             "recomp-catalog",
             move || {
-                let dir = hydra_recomp::default_cache_dir();
-                let local = hydra_recomp::fetch::shared_or_disk(&dir);
-                let needs_download = force || local.as_ref().is_none_or(|(_, stale)| *stale);
-                if let Some((catalog, _)) = &local {
-                    let (catalog, installed) = (catalog.clone(), read_installed());
+                if let Some((catalog, _)) = shelf::local() {
+                    let installed = shelf::installed();
                     let page = early.clone();
                     ui_thread::invoke(move |cx| {
                         let _ = page.update(cx, |page, cx| page.show(Ok(catalog), installed, cx));
                     });
                 }
-                if !needs_download {
-                    return None;
-                }
-                let client = hydra_store::http_client();
-                let fresh = hydra_recomp::fetch::refresh_shared(&client, &dir);
-                if let Ok(catalog) = &fresh {
-                    super::recomp_adopt::adopt_launcher_library(catalog);
-                }
-                // a failed refresh keeps the cached catalog on screen
-                (local.is_none() || fresh.is_ok()).then(|| (fresh, read_installed()))
+                shelf::refresh(force).map(|fresh| (fresh, shelf::installed()))
             },
             move |result, cx| {
                 if let Some((fresh, installed)) = result {
@@ -365,7 +348,6 @@ impl RecompCatalogPage {
 
     fn set(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Self)) {
         f(self);
-        self.query.limit = Some(PAGE_SIZE);
         cx.notify();
     }
 }
@@ -393,13 +375,29 @@ impl RecompCatalogPage {
     fn header(&self, cx: &mut Context<Self>) -> Div {
         let line = match &self.cached {
             Some((_, result)) => {
-                let total = app::i18n().format_number(result.total as f64);
-                let text = if fr() {
+                let ports = result.total - result.emulators;
+                let ports = app::i18n().format_number(ports as f64);
+                let emulators = match (result.emulators, fr()) {
+                    (0, _) => String::new(),
+                    (1, true) => " et 1 émulateur".into(),
+                    (n, true) => format!(" et {n} émulateurs"),
+                    (1, false) => " and 1 emulator".into(),
+                    (n, false) => format!(" and {n} emulators"),
+                };
+                let text = if result.emulators > 0 && result.emulators == result.total {
+                    match (result.total, fr()) {
+                        (1, true) => "1 émulateur pour PC.".to_string(),
+                        (n, true) => format!("{n} émulateurs pour PC."),
+                        (1, false) => "1 PC emulator.".to_string(),
+                        (n, false) => format!("{n} PC emulators."),
+                    }
+                } else if fr() {
                     format!(
-                        "{total} portages natifs. Vous apportez votre propre copie de chaque jeu."
+                        "{ports} portages natifs{emulators}. Vous apportez votre propre copie de \
+                         chaque jeu."
                     )
                 } else {
-                    format!("{total} native ports. Bring your own copy of each game.")
+                    format!("{ports} native ports{emulators}. Bring your own copy of each game.")
                 };
                 if result.offline {
                     format!("{text} {}.", t("offline"))
@@ -464,6 +462,15 @@ impl RecompCatalogPage {
         };
         let one = |key: &str, on: bool| (key.to_string(), t(key).to_string(), on);
         vec![
+            FilterGroup {
+                key: "kind",
+                title: t("group_kind"),
+                boxes: vec![
+                    one("games", q.kind == Kind::Games),
+                    one("emulators", q.kind == Kind::Emulators),
+                ],
+                more: None,
+            },
             FilterGroup {
                 key: "origin",
                 title: t("group_origin"),
@@ -539,7 +546,12 @@ impl RecompCatalogPage {
     fn toggle_filter(&mut self, group: &str, key: &str, cx: &mut Context<Self>) {
         self.set(cx, |page| {
             let q = &mut page.query;
+            let kind = |q: &mut Query, kind| {
+                q.kind = if q.kind == kind { Kind::All } else { kind };
+            };
             match (group, key) {
+                ("kind", "games") => kind(q, Kind::Games),
+                ("kind", _) => kind(q, Kind::Emulators),
                 ("origin", id) => flip(&mut q.origins, id.to_string()),
                 ("genre", id) => flip(&mut q.genres, id.to_string()),
                 ("features", id) => {
@@ -564,6 +576,7 @@ impl RecompCatalogPage {
     fn filtered(&self) -> bool {
         let q = &self.query;
         !q.search.is_empty()
+            || q.kind != Kind::All
             || !q.origins.is_empty()
             || !q.genres.is_empty()
             || !q.features.is_empty()
@@ -582,6 +595,7 @@ impl RecompCatalogPage {
         self.set(cx, |page| {
             page.query = Query {
                 sort_by: page.query.sort_by,
+                limit: Some(MAX_LIMIT),
                 ..Query::default()
             };
             page.this_pc_only = true;
@@ -698,12 +712,18 @@ impl RecompCatalogPage {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let item = &row.item;
-        let path = format!("/recompilation/{}/{}", item.object_id, item.slug);
-        let image = item
-            .cover_url
-            .as_ref()
-            .or(item.icon_url.as_ref())
-            .and_then(|url| self.images.get(url).cloned().flatten());
+        let path = match &item.emulator {
+            Some(system) => format!("/emulators?system={system}"),
+            None => format!("/recompilation/{}/{}", item.object_id, item.slug),
+        };
+        let image = cover_url(item)
+            .and_then(|url| self.covers.get(url))
+            .map(|art| art.image.clone());
+        let line = match self.query.sort_by {
+            SortBy::Fresh | SortBy::Added | SortBy::Recent => shelf::news(item),
+            _ => None,
+        };
+        let height = (width * 4. / 3.).round();
         let badge = words::badge(item, row.installed, row.update_available);
         cover_tile(
             gpui::ElementId::Name(format!("recomp-tile-{}", item.slug).into()),
@@ -711,9 +731,18 @@ impl RecompCatalogPage {
             [image, None],
             marelle::Kind::Recomp,
             item.name.clone().into(),
-            words::under_cover(item).into(),
+            line.unwrap_or_else(|| words::under_cover(item)).into(),
         )
         .relative()
+        .children(item.emulator.as_ref().map(|system| {
+            crate::emulator_face::cover(system, width, height, 14.)
+                .absolute()
+                .top_0()
+                .left_0()
+                .border_3()
+                .border_color(crate::theme::rgba8(255, 162, 124, 0.))
+                .hover(|s| s.border_color(hex(marelle::PEACH)))
+        }))
         .children(badge.map(|(label, color)| {
             div()
                 .absolute()
@@ -727,7 +756,7 @@ impl RecompCatalogPage {
         .into_any_element()
     }
 
-    fn grid(&self, result: &QueryResult, width: f32, cx: &mut Context<Self>) -> Div {
+    fn grid(&self, result: &QueryResult, width: f32, now: Instant, cx: &mut Context<Self>) -> Div {
         if result.items.is_empty() {
             return div()
                 .flex()
@@ -743,59 +772,98 @@ impl RecompCatalogPage {
                         .on_click(cx.listener(|page, _, _, cx| page.clear_filters(cx))),
                 );
         }
-        let (_, tile) = marelle::tiles(width, 144., GAP);
-        let limit = self.query.limit.unwrap_or(PAGE_SIZE);
+        let place = self.place(result, width, now);
+        let grid_top = self.grid_top.clone();
+        let (top, offset) = (self.scroll.viewport_top(), self.scroll.offset(now));
+        let shown = place.items.clone();
         div()
-            .flex()
-            .flex_col()
-            .gap(px(24.))
+            .relative()
+            .w_full()
+            .h(px(place.rows as f32 * place.pitch - ROW_GAP))
+            .child(
+                canvas(
+                    move |b, _, _| grid_top.set(f32::from(b.origin.y) - top + offset),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            )
             .child(
                 div()
+                    .absolute()
+                    .left_0()
+                    .top(px(place.first_row as f32 * place.pitch))
+                    .w_full()
                     .flex()
                     .flex_wrap()
                     .gap_x(px(GAP))
-                    .gap_y(px(22.))
-                    .children(result.items.iter().map(|row| self.tile(row, tile, cx))),
-            )
-            .when(
-                result.items.len() < result.total && limit < MAX_LIMIT,
-                |d| {
-                    d.child(
-                        div().flex().justify_center().child(
-                            button("recomp-more", ButtonTheme::Outline)
-                                .label(t("more"))
-                                .on_click(cx.listener(move |page, _, _, cx| {
-                                    page.query.limit = Some(limit + PAGE_SIZE);
-                                    cx.notify();
-                                })),
-                        ),
-                    )
-                },
+                    .gap_y(px(ROW_GAP))
+                    .children(
+                        result.items[shown]
+                            .iter()
+                            .map(|row| self.tile(row, place.tile, cx)),
+                    ),
             )
     }
+
+    /// Where the covers stand, and which ones are on screen.
+    fn place(&self, result: &QueryResult, width: f32, now: Instant) -> Place {
+        let (columns, tile) = marelle::tiles(width, 144., GAP);
+        let pitch = (tile * 4. / 3.).round() + LINES + ROW_GAP;
+        let rows = result.items.len().div_ceil(columns);
+        let viewport = match self.scroll.viewport_height() {
+            h if h > 0. => h,
+            _ => 1200.,
+        };
+        let top = self.grid_top.get() - self.scroll.offset(now);
+        let shown = shelf::rows_shown(rows, pitch, top, viewport, 2);
+        Place {
+            tile,
+            pitch,
+            rows,
+            first_row: shown.start,
+            items: shown.start * columns..(shown.end * columns).min(result.items.len()),
+        }
+    }
+}
+
+struct Place {
+    tile: f32,
+    pitch: f32,
+    rows: usize,
+    first_row: usize,
+    items: std::ops::Range<usize>,
+}
+
+fn cover_url(item: &CatalogItem) -> Option<&String> {
+    item.cover_url.as_ref().or(item.icon_url.as_ref())
 }
 
 impl Render for RecompCatalogPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.ensure_result();
+        self.covers.drop_evicted(window);
+        let now = Instant::now();
+        self.scroll.settle(now);
         let body = match (&self.load, self.cached.clone()) {
             (Load::Ready(_), Some((_, result))) => {
-                let urls = result
-                    .items
-                    .iter()
-                    .filter_map(|row| row.item.cover_url.clone().or(row.item.icon_url.clone()))
-                    .collect();
-                self.request_images(urls, cx);
                 // the page's scrollbar gutter
                 let page = crate::shell::container_width() - 9. - 2. * SIDE;
                 let width = page - PANEL_WIDTH - 24.;
+                let shown = self.place(&result, width, now).items;
+                self.request_covers(
+                    result.items[shown]
+                        .iter()
+                        .filter_map(|row| cover_url(&row.item).cloned())
+                        .collect(),
+                );
                 let panel = self.filter_panel(&result, cx);
                 div()
                     .flex()
                     .items_start()
                     .gap(px(24.))
                     .child(panel)
-                    .child(div().w(px(width)).child(self.grid(&result, width, cx)))
+                    .child(div().w(px(width)).child(self.grid(&result, width, now, cx)))
                     .into_any_element()
             }
             (Load::Failed(error), _) => div()
@@ -811,7 +879,6 @@ impl Render for RecompCatalogPage {
                 .child(t("loading"))
                 .into_any_element(),
         };
-        let now = Instant::now();
         if self.scroll.animating(now) {
             window.request_animation_frame();
         }

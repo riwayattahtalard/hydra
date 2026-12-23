@@ -8,7 +8,9 @@
 //! - [`filters`]: feature buckets, status, "new" and "update available".
 //! - [`query`]: filters, counts, sort and paging for the catalog page.
 //! - [`fetch`]: download with disk cache and offline fallback.
+//! - [`emulators`]: the PC emulators listed next to the ports.
 
+pub mod emulators;
 pub mod fetch;
 pub mod filters;
 pub mod folder_matcher;

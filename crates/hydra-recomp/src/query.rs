@@ -11,17 +11,37 @@ use crate::model::{Catalog, CatalogItem, Origin, RecompOs};
 pub enum SortBy {
     #[default]
     Popular,
+    /// Added or updated last ([`freshness`]).
+    Fresh,
     Stars,
     Recent,
     Added,
     Name,
 }
 
-/// The most rows one query gives.
-pub const MAX_LIMIT: usize = 600;
+/// Ports, emulators or both.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Kind {
+    #[default]
+    All,
+    Games,
+    Emulators,
+}
+
+/// The most rows one query gives: the whole catalog (3000 ports) and room.
+pub const MAX_LIMIT: usize = 20_000;
+
+/// When an item last changed: its last release, or its arrival in the
+/// catalog when that came after. ISO dates, so they compare as text.
+pub fn freshness(item: &CatalogItem) -> &str {
+    item.released_at.as_str().max(item.added_at.as_str())
+}
 
 /// Ports that ask for nothing, or are marked easy.
 pub fn is_easy_setup(item: &CatalogItem) -> bool {
+    if item.emulator.is_some() {
+        return false;
+    }
     item.needs
         .as_deref()
         .is_none_or(|n| n.trim().is_empty() || n.to_lowercase().contains("nothing"))
@@ -31,6 +51,7 @@ pub fn is_easy_setup(item: &CatalogItem) -> bool {
 #[derive(Debug, Clone, Default)]
 pub struct Query {
     pub search: String,
+    pub kind: Kind,
     pub origin: Option<String>,
     /// Any of these consoles, genres (nothing: all), and all of these
     /// features, next to the single `origin`, `genre` and `feature`.
@@ -81,6 +102,8 @@ pub struct Count {
 pub struct QueryResult {
     pub items: Vec<ResultItem>,
     pub total: usize,
+    /// The emulators among `total`.
+    pub emulators: usize,
     pub all_count: usize,
     pub origins: Vec<Origin>,
     pub genres: Vec<Count>,
@@ -125,10 +148,18 @@ pub fn run(
         .items
         .iter()
         .filter(|item| {
-            if query
-                .os
-                .as_ref()
-                .is_some_and(|os| !item.systems.contains(os))
+            match query.kind {
+                Kind::Games if item.emulator.is_some() => return false,
+                Kind::Emulators if item.emulator.is_none() => return false,
+                _ => {}
+            }
+            // an announced port has no system yet
+            let announced = item.systems.is_empty() && item.status == Some(RecompStatus::Soon);
+            if !announced
+                && query
+                    .os
+                    .as_ref()
+                    .is_some_and(|os| !item.systems.contains(os))
             {
                 return false;
             }
@@ -253,6 +284,9 @@ pub fn run(
             }
         }
         match query.sort_by {
+            SortBy::Fresh => freshness(b)
+                .cmp(freshness(a))
+                .then_with(|| b.downloads.cmp(&a.downloads)),
             SortBy::Stars => b.stars.cmp(&a.stars),
             SortBy::Recent => b.released_at.cmp(&a.released_at),
             SortBy::Added => b
@@ -265,6 +299,10 @@ pub fn run(
     });
 
     let total = filtered.len();
+    let emulators = filtered
+        .iter()
+        .filter(|item| item.emulator.is_some())
+        .count();
     let limit = query.limit.unwrap_or(60).clamp(1, MAX_LIMIT);
     let items = filtered
         .into_iter()
@@ -285,6 +323,7 @@ pub fn run(
     QueryResult {
         items,
         total,
+        emulators,
         all_count: base.len(),
         origins,
         genres: to_counts(genre_counts),

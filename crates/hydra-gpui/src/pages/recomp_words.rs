@@ -82,6 +82,26 @@ pub fn date(iso: &str) -> Option<String> {
     })
 }
 
+/// "le 22 déc." / "Dec 22"; "en nov. 2025" / "Nov 2025" for another year.
+pub fn day(iso: &str) -> Option<String> {
+    use chrono::Datelike;
+    let text = date(iso)?;
+    let year = chrono::Utc::now().year().to_string();
+    if let Some(short) = text.strip_suffix(&year) {
+        return Some(format!(
+            "{}{}",
+            say("", "le "),
+            short.trim_end_matches([' ', ','])
+        ));
+    }
+    let words: Vec<&str> = text.split(' ').collect();
+    Some(match words[..] {
+        [_, month, year] if french() => format!("en {month} {year}"),
+        [month, _, year] => format!("{month} {year}"),
+        _ => text,
+    })
+}
+
 /// The catalog's genres, in the filter's order.
 pub const GENRES: [&str; 9] = [
     "action",
@@ -139,6 +159,9 @@ pub fn badge(item: &CatalogItem, installed: bool, update: bool) -> Option<(&'sta
     }
     if installed {
         return Some((say("Installed", "Installé"), citron));
+    }
+    if item.emulator.is_some() {
+        return Some((say("Emulator", "Émulateur"), hex(marelle::PEACH)));
     }
     match item.status {
         Some(RecompStatus::Soon) => return Some((say("Soon", "Bientôt"), quiet)),

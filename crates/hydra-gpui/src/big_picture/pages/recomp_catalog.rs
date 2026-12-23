@@ -6,13 +6,15 @@
 //! panel.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::mem::ManuallyDrop;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use futures::StreamExt;
 use gpui::{
-    AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderImage,
-    ScrollHandle, StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 use hydra_bp_data::toast::{FallbackVisual, ToastOptions, ToastType};
 use hydra_bp_nav::layout::RECOMP_CATALOG_REGION_ID;
@@ -20,7 +22,7 @@ use hydra_bp_nav::screen_actions::ScreenActionDefinition;
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use hydra_emulators::recompilation as recomp;
 use hydra_recomp::model::Catalog;
-use hydra_recomp::query::{InstallInfo, Query, QueryResult, ResultItem, SortBy};
+use hydra_recomp::query::{InstallInfo, Kind, MAX_LIMIT, Query, QueryResult, ResultItem, SortBy};
 
 use crate::big_picture::components::input::{Input, InputState};
 use crate::big_picture::components::{
@@ -32,10 +34,15 @@ use crate::big_picture::nav::{
     elements::{FocusItem, Group, Layer},
 };
 use crate::big_picture::theme;
+use crate::images::{ImageCache, Recipe};
 use crate::marelle;
-use crate::pages::recomp_words as words;
+use crate::pages::{recomp_shelf as shelf, recomp_words as words};
 
-const PAGE_SIZE: usize = 70;
+/// The gap between two rows, and the two lines under a cover with theirs.
+const ROW_GAP: f32 = 22.;
+const LINES: f32 = 8. + 38.;
+/// The covers kept decoded once off screen.
+const KEPT_COVERS: usize = 64 * 1024 * 1024;
 const SCROLL_ID: &str = "recomp-catalog-scroll";
 const SEARCH_PILL_ID: &str = "recomp-pill-search";
 const FILTER_PILL_ID: &str = "recomp-pill-filters";
@@ -43,6 +50,7 @@ const ALL_PILL_ID: &str = "recomp-pill-all";
 const EASY_PILL_ID: &str = "recomp-pill-easy";
 const MP_PILL_ID: &str = "recomp-pill-mp";
 const HANDHELD_PILL_ID: &str = "recomp-pill-handheld";
+const EMULATORS_PILL_ID: &str = "recomp-pill-emulators";
 const INSTALLED_PILL_ID: &str = "recomp-pill-installed";
 const DRAWER_SORT_ID: &str = "recomp-drawer-sort";
 const DRAWER_ORIGIN_ID: &str = "recomp-drawer-origin";
@@ -92,6 +100,8 @@ impl Picker {
 
 struct State {
     load: Load,
+    /// The catalog was asked for.
+    asked: bool,
     installed: HashMap<String, InstallInfo>,
     query: Query,
     search_open: bool,
@@ -100,7 +110,11 @@ struct State {
     picker: Option<Picker>,
     panel_scroll: ScrollHandle,
     search_input: Option<Rc<InputState>>,
-    images: HashMap<String, Option<Arc<RenderImage>>>,
+    /// Never dropped: its worker pool can't end with the thread's own data
+    /// when the app quits.
+    covers: Option<ManuallyDrop<ImageCache>>,
+    /// The last query's result and what it was computed for.
+    cached: Option<(String, Rc<QueryResult>)>,
     scroll: ScrollHandle,
     needs_entry_focus: bool,
 }
@@ -109,10 +123,12 @@ impl Default for State {
     fn default() -> Self {
         Self {
             load: Load::Loading,
+            asked: false,
             installed: HashMap::new(),
             query: Query {
                 os: Some(hydra_recomp::release::current_os()),
-                limit: Some(PAGE_SIZE),
+                limit: Some(MAX_LIMIT),
+                sort_by: SortBy::Fresh,
                 ..Query::default()
             },
             search_open: false,
@@ -120,7 +136,8 @@ impl Default for State {
             picker: None,
             panel_scroll: ScrollHandle::new(),
             search_input: None,
-            images: HashMap::new(),
+            covers: None,
+            cached: None,
             scroll: ScrollHandle::new(),
             needs_entry_focus: true,
         }
@@ -137,89 +154,36 @@ fn notify_bp(cx: &mut App) {
     }
 }
 
-fn installed_map() -> HashMap<String, InstallInfo> {
-    let db = crate::app::db();
-    let downloads = crate::pages::recompilation::downloads_path();
-    let entries: Vec<(String, String)> = db
-        .entries(hydra_db::keys::RECOMPILATION_INSTALLS)
-        .unwrap_or_default();
-    entries
-        .into_iter()
-        .filter_map(|(slug, _)| {
-            let object_id = format!("{}{slug}", hydra_recomp::OBJECT_ID_PREFIX);
-            let r = recomp::Ref::parse(&object_id, &slug)?;
-            let state = recomp::install_state(&db, &r, &downloads);
-            state.installed.then(|| {
-                (
-                    slug,
-                    InstallInfo {
-                        version: state.version,
-                        adopted: false,
-                    },
-                )
-            })
-        })
-        .collect()
-}
-
 fn ensure_loaded() {
-    let start = STATE.with(|s| {
-        let s = s.borrow();
-        matches!(s.load, Load::Loading)
-    });
+    let start = STATE.with(|s| !std::mem::replace(&mut s.borrow_mut().asked, true));
     if !start {
         return;
     }
-    let map = installed_map();
+    let installed = shelf::installed();
     STATE.with(|s| {
-        s.borrow_mut().installed = map;
+        s.borrow_mut().installed = installed;
     });
 
     std::thread::spawn(move || {
-        let dir = hydra_recomp::default_cache_dir();
-        if let Some((local_arc, _)) = hydra_recomp::fetch::shared_or_disk(&dir) {
+        let show = |load: Load| {
             crate::ui_thread::invoke(move |cx| {
-                STATE.with(|s| {
-                    s.borrow_mut().load = Load::Ready(local_arc);
-                });
+                STATE.with(|s| s.borrow_mut().load = load);
                 notify_bp(cx);
             });
-            if let Ok(fresh_arc) =
-                hydra_recomp::fetch::refresh_shared(&hydra_store::http_client(), &dir)
-            {
-                crate::ui_thread::invoke(move |cx| {
-                    STATE.with(|s| {
-                        s.borrow_mut().load = Load::Ready(fresh_arc);
-                    });
-                    notify_bp(cx);
-                });
-            }
-            return;
+        };
+        if let Some((catalog, _)) = shelf::local() {
+            show(Load::Ready(catalog));
         }
-
-        match hydra_recomp::fetch::refresh_shared(&hydra_store::http_client(), &dir) {
-            Ok(fresh_arc) => {
-                crate::ui_thread::invoke(move |cx| {
-                    STATE.with(|s| {
-                        s.borrow_mut().load = Load::Ready(fresh_arc);
-                    });
-                    notify_bp(cx);
-                });
-            }
-            Err(err) => {
-                crate::ui_thread::invoke(move |cx| {
-                    STATE.with(|s| {
-                        s.borrow_mut().load = Load::Error(err);
-                    });
-                    notify_bp(cx);
-                });
-            }
+        match shelf::refresh(false) {
+            Some(Ok(catalog)) => show(Load::Ready(catalog)),
+            Some(Err(error)) => show(Load::Error(error)),
+            None => {}
         }
     });
 }
 
 fn refresh_installed_flags() {
-    let map = installed_map();
+    let map = shelf::installed();
     STATE.with(|s| {
         s.borrow_mut().installed = map;
     });
@@ -227,32 +191,66 @@ fn refresh_installed_flags() {
 
 fn retry_load() {
     STATE.with(|s| {
-        s.borrow_mut().load = Load::Loading;
+        let mut s = s.borrow_mut();
+        s.load = Load::Loading;
+        s.asked = false;
     });
     ensure_loaded();
 }
 
-fn ensure_image(url: &str, max_width: u32) -> Option<Arc<RenderImage>> {
-    if url.trim().is_empty() {
-        return None;
-    }
-    let key = format!("{max_width}:{url}");
-    let cached = STATE.with(|s| s.borrow().images.get(&key).cloned());
-    if let Some(hit) = cached {
-        return hit;
-    }
+/// Asks for these covers and lets go of the others.
+fn request_covers(urls: HashSet<String>, device_w: u32, window: &mut Window, cx: &mut App) {
     STATE.with(|s| {
-        s.borrow_mut().images.insert(key.clone(), None);
-    });
-    let owned_url = url.to_string();
-    crate::images::load_max_width(owned_url, max_width, move |image, cx| {
-        let loaded = Some(image);
-        STATE.with(|s| {
-            s.borrow_mut().images.insert(key, loaded);
+        let mut s = s.borrow_mut();
+        let covers = s.covers.get_or_insert_with(|| {
+            let (tx, mut rx) = futures::channel::mpsc::unbounded();
+            cx.spawn(async move |cx| {
+                while let Some(done) = rx.next().await {
+                    let kept = STATE.with(|s| {
+                        let mut s = s.borrow_mut();
+                        s.covers.as_mut().is_some_and(|c| c.finish(done))
+                    });
+                    if kept {
+                        cx.update(notify_bp);
+                    }
+                }
+            })
+            .detach();
+            let mut covers = ImageCache::new(crate::app::loader(), tx).with_failed_retry();
+            covers.set_retained(KEPT_COVERS);
+            ManuallyDrop::new(covers)
         });
-        notify_bp(cx);
+        covers.drop_evicted(window);
+        covers.set_wanted(urls.clone());
+        for url in urls {
+            covers.request(&url, Recipe::Width { px: device_w }, device_w);
+        }
     });
-    None
+}
+
+fn cover_url(row: &ResultItem) -> Option<&String> {
+    row.item.cover_url.as_ref().or(row.item.hero_url.as_ref())
+}
+
+/// The query's result, worked out again only when something changed.
+fn result_of(
+    catalog: &Arc<Catalog>,
+    installed: &HashMap<String, InstallInfo>,
+    query: &Query,
+) -> Rc<QueryResult> {
+    let key = format!("{:p}|{query:?}|{installed:?}", Arc::as_ptr(catalog));
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        if let Some((k, result)) = &s.cached
+            && *k == key
+        {
+            return result.clone();
+        }
+        let now = chrono::Utc::now();
+        let result = Rc::new(hydra_recomp::query::run(catalog, installed, query, now));
+        s.cached = Some((key, result.clone()));
+        result
+    })
 }
 
 fn quick_install_or_play(row: &ResultItem, cx: &mut App) {
@@ -303,6 +301,7 @@ fn quick_install_or_play(row: &ResultItem, cx: &mut App) {
 
 fn sort_label(sort: SortBy) -> &'static str {
     match sort {
+        SortBy::Fresh => t("New & updated", "Nouveautés et mises à jour"),
         SortBy::Popular => t("Popular", "Populaires"),
         SortBy::Stars => t("Stars", "Étoiles GitHub"),
         SortBy::Recent => t("Recently updated", "Mis à jour récemment"),
@@ -334,7 +333,6 @@ fn edit_query(edit: impl FnOnce(&mut Query), cx: &mut App) {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         edit(&mut s.query);
-        s.query.limit = Some(PAGE_SIZE);
         s.scroll.set_offset(gpui::point(px(0.), px(0.)));
     });
     notify_bp(cx);
@@ -350,7 +348,7 @@ fn clear_filters(cx: &mut App) {
         |query| {
             *query = Query {
                 os: query.os.clone(),
-                limit: Some(PAGE_SIZE),
+                limit: Some(MAX_LIMIT),
                 sort_by: query.sort_by,
                 ..Query::default()
             };
@@ -439,6 +437,7 @@ fn panel_rows(
         Some(Picker::Sort) => {
             let mut rows = vec![filter_panel::title(t("Sort by", "Trier")).into_any_element()];
             for (i, sort) in [
+                SortBy::Fresh,
                 SortBy::Popular,
                 SortBy::Stars,
                 SortBy::Recent,
@@ -517,9 +516,9 @@ fn panel_rows(
             };
             let count = result.map_or(0, |r| r.total);
             let see = match count {
-                0 => t("No port matches", "Aucune recomp ne correspond").to_string(),
-                1 => t("See 1 recomp", "Voir 1 recomp").to_string(),
-                n => format!("{} {n} recomps", t("See", "Voir")),
+                0 => t("Nothing matches", "Aucun résultat").to_string(),
+                1 => t("See 1 result", "Voir 1 résultat").to_string(),
+                n => format!("{} {n} {}", t("See", "Voir"), t("results", "résultats")),
             };
             vec![
                 filter_panel::title(t("Sort and filter", "Trier et filtrer")).into_any_element(),
@@ -528,7 +527,7 @@ fn panel_rows(
                     "sort-ascending",
                     t("Sort by", "Trier"),
                     sort_label(query.sort_by).into(),
-                    query.sort_by != SortBy::Popular,
+                    query.sort_by != SortBy::Fresh,
                     Picker::Sort,
                 ),
                 opens(
@@ -601,30 +600,39 @@ fn panel_rows(
 fn cover_card(
     row: &ResultItem,
     size: (f32, f32),
-    device_w: u32,
+    sort: SortBy,
     overrides: FocusOverrides,
 ) -> AnyElement {
     let focus_id = format!("recomp-card:{}", row.item.slug);
-    let cover_src = row
-        .item
-        .cover_url
-        .as_deref()
-        .or(row.item.hero_url.as_deref())
-        .unwrap_or("");
-    let cover_img = ensure_image(cover_src, device_w);
+    let image = cover_url(row).and_then(|url| {
+        STATE.with(|s| {
+            let s = s.borrow();
+            Some(s.covers.as_ref()?.get(url)?.image.clone())
+        })
+    });
+    let line = match sort {
+        SortBy::Fresh | SortBy::Added | SortBy::Recent => shelf::news(&row.item),
+        _ => None,
+    }
+    .unwrap_or_else(|| words::under_cover(&row.item));
+    let emulator = row.item.emulator.clone();
 
     let obj = row.item.object_id.clone();
     let slug = row.item.slug.clone();
-    let open = Handler::new(move |_, cx| {
-        open_details(&obj, &slug, cx);
+    let system = emulator.clone();
+    let open = Handler::new(move |_, cx| match &system {
+        Some(system) => super::settings::emulation::open_system(system, cx),
+        None => open_details(&obj, &slug, cx),
     });
 
-    let row_x = row.clone();
-
     let mut card_actions = ItemActions::default();
-    card_actions.press.x = Some(Handler::new(move |_, cx| {
-        quick_install_or_play(&row_x, cx);
-    }));
+    let row_x = row.clone();
+    // an emulator is installed from its own page
+    card_actions.press.x = Some(if emulator.is_some() {
+        open.clone()
+    } else {
+        Handler::new(move |_, cx| quick_install_or_play(&row_x, cx))
+    });
 
     FocusItem::new(focus_id.clone())
         .label(row.item.name.clone())
@@ -632,14 +640,15 @@ fn cover_card(
         .accept_mouse_in_gamepad_mode()
         .navigation_overrides(overrides)
         .actions(card_actions)
-        .wrap(catalogue_tile::cover(
+        .wrap(catalogue_tile::cover_or(
             &focus_id,
             size,
-            cover_img,
+            image,
+            emulator.map(|system| crate::emulator_face::cover(&system, size.0, size.1, 14.)),
             words::badge(&row.item, row.installed, row.update_available)
                 .map(|(label, color)| (label, color, words::badge_ink(color))),
             row.item.name.clone(),
-            words::under_cover(&row.item),
+            line,
         ))
         .into_any_element()
 }
@@ -660,7 +669,7 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
 struct Panel {
     query: Query,
     picker: Option<Picker>,
-    result: Option<QueryResult>,
+    result: Option<Rc<QueryResult>>,
 }
 
 fn render_panel(panel: Panel, window: &mut Window) -> AnyElement {
@@ -678,7 +687,7 @@ fn render_panel(panel: Panel, window: &mut Window) -> AnyElement {
                             PANEL_SCROLL_ID,
                             &scroll,
                             Handler::new(|_, cx| close_drawer(cx)),
-                            panel_rows(&panel.query, panel.picker, panel.result.as_ref()),
+                            panel_rows(&panel.query, panel.picker, panel.result.as_deref()),
                             window,
                         )
                     })
@@ -707,7 +716,6 @@ fn render_page(window: &mut Window, cx: &mut App) -> (AnyElement, Option<Panel>)
                     let mut s = s.borrow_mut();
                     if s.query.search != value {
                         s.query.search = value;
-                        s.query.limit = Some(PAGE_SIZE);
                     }
                 });
                 notify_bp(cx);
@@ -763,42 +771,48 @@ fn render_page(window: &mut Window, cx: &mut App) -> (AnyElement, Option<Panel>)
     let (card_w, cover_h) = catalogue_tile::cover_size(grid_w, cols, window.scale_factor());
     let device_w = ((card_w * window.scale_factor()).round() as u32).max(200);
 
-    let (result_opt, load_error): (Option<QueryResult>, Option<String>) = match catalog_res {
+    let (result_opt, load_error): (Option<Rc<QueryResult>>, Option<String>) = match catalog_res {
         None => (None, None),
         Some(Err(e)) => (None, Some(e)),
-        Some(Ok(catalog)) => {
-            let now = chrono::Utc::now();
-            let qr = hydra_recomp::query::run(&catalog, &installed, &query, now);
-            (Some(qr), None)
-        }
+        Some(Ok(catalog)) => (Some(result_of(&catalog, &installed, &query)), None),
     };
 
-    let visible_items = result_opt
-        .as_ref()
-        .map(|r| r.items.clone())
-        .unwrap_or_default();
-    let total = result_opt.as_ref().map_or(0, |r| r.total);
-    let capped =
-        visible_items.len() < total && visible_items.len() >= hydra_recomp::query::MAX_LIMIT;
-    // the next ones come before the end is reached
-    if visible_items.len() < total && !capped {
-        let last_rows = visible_items.len().saturating_sub(cols * 3);
-        let near = nav::current_focus_id().is_some_and(|id| {
-            visible_items[last_rows..]
-                .iter()
-                .any(|r| id.strip_prefix("recomp-card:") == Some(r.item.slug.as_str()))
-        });
-        let left = f32::from(scroll.max_offset().y) + f32::from(scroll.offset().y);
-        let scrolled = f32::from(scroll.offset().y) < 0. && left < cover_h * 2.;
-        if near || scrolled {
-            STATE.with(|s| {
-                let query = &mut s.borrow_mut().query;
-                let next = visible_items.len() + PAGE_SIZE;
-                query.limit = Some(next.min(hydra_recomp::query::MAX_LIMIT));
-            });
-            window.request_animation_frame();
-        }
+    let items: &[ResultItem] = result_opt.as_ref().map_or(&[], |r| r.items.as_slice());
+    // only the rows on screen are drawn, and the one with the focus
+    let pitch = cover_h + LINES + ROW_GAP;
+    let rows = items.len().div_ceil(cols);
+    let grid_top = 16. + 44. + 18. + if search_open { 62. } else { 0. };
+    let top = grid_top + f32::from(scroll.offset().y);
+    let mut shown = shelf::rows_shown(rows, pitch, top, f32::from(viewport.height), 3);
+    let focused = nav::current_focus_id()
+        .and_then(|id| {
+            let slug = id.strip_prefix("recomp-card:")?;
+            items.iter().position(|row| row.item.slug == slug)
+        })
+        .map(|at| at / cols);
+    if let Some(row) = focused
+        && !shown.contains(&row)
+    {
+        // its neighbours too: the next press goes to one of them
+        let around = row.saturating_sub(3)..(row + 4).min(rows);
+        // held down, the focus runs ahead of the scroll
+        let near = row + 12 > shown.start && row < shown.end + 12;
+        shown = if near {
+            shown.start.min(around.start)..shown.end.max(around.end)
+        } else {
+            around
+        };
     }
+    let drawn = shown.start * cols..(shown.end * cols).min(items.len());
+    request_covers(
+        items[drawn.clone()]
+            .iter()
+            .filter_map(|row| cover_url(row).cloned())
+            .collect(),
+        device_w,
+        window,
+        cx,
+    );
     let header_up = FocusOverrideTarget::Region {
         region_id: crate::big_picture::nav::layout::BIG_PICTURE_HEADER_REGION_ID.into(),
         entry_direction: Some(FocusDirection::Down),
@@ -806,7 +820,7 @@ fn render_page(window: &mut Window, cx: &mut App) -> (AnyElement, Option<Panel>)
         prefer_remembered_focus: None,
     };
 
-    let first_card_id = visible_items
+    let first_card_id = items
         .first()
         .map(|r| format!("recomp-card:{}", r.item.slug));
     let pill_down = first_card_id
@@ -823,6 +837,7 @@ fn render_page(window: &mut Window, cx: &mut App) -> (AnyElement, Option<Panel>)
         && !query.multiplayer_only
         && !query.handheld_only
         && !query.installed_only
+        && query.kind == Kind::All
         && !in_panel(&query);
 
     let pills_row = div()
@@ -948,18 +963,45 @@ fn render_page(window: &mut Window, cx: &mut App) -> (AnyElement, Option<Panel>)
             Face::Words(t("Installed", "Installés").into()),
             query.installed_only,
             FocusOverrides::new()
-                .with(FocusDirection::Up, header_up)
+                .with(FocusDirection::Up, header_up.clone())
                 .with(
                     FocusDirection::Left,
                     FocusOverrideTarget::item(HANDHELD_PILL_ID),
                 )
-                .with(FocusDirection::Down, pill_down),
+                .with(
+                    FocusDirection::Right,
+                    FocusOverrideTarget::item(EMULATORS_PILL_ID),
+                )
+                .with(FocusDirection::Down, pill_down.clone()),
             Handler::new(|_, cx| {
                 STATE.with(|s| {
                     let mut s = s.borrow_mut();
                     s.query.installed_only = !s.query.installed_only;
                 });
                 notify_bp(cx);
+            }),
+        ))
+        .child(pill(
+            EMULATORS_PILL_ID,
+            Face::Words(t("Emulators", "Émulateurs").into()),
+            query.kind == Kind::Emulators,
+            FocusOverrides::new()
+                .with(FocusDirection::Up, header_up)
+                .with(
+                    FocusDirection::Left,
+                    FocusOverrideTarget::item(INSTALLED_PILL_ID),
+                )
+                .with(FocusDirection::Down, pill_down),
+            Handler::new(|_, cx| {
+                edit_query(
+                    |q| {
+                        q.kind = match q.kind {
+                            Kind::Emulators => Kind::All,
+                            _ => Kind::Emulators,
+                        }
+                    },
+                    cx,
+                )
             }),
         ));
 
@@ -1021,7 +1063,7 @@ fn render_page(window: &mut Window, cx: &mut App) -> (AnyElement, Option<Panel>)
                 "Chargement des recompilations...",
             ))
             .into_any_element()
-    } else if visible_items.is_empty() {
+    } else if items.is_empty() {
         div()
             .w_full()
             .py(px(64.))
@@ -1048,51 +1090,61 @@ fn render_page(window: &mut Window, cx: &mut App) -> (AnyElement, Option<Panel>)
             ))
             .into_any_element()
     } else {
-        let mut cards = Vec::with_capacity(visible_items.len());
-        let len = visible_items.len();
-        for (i, row) in visible_items.iter().enumerate() {
+        let mut cards = Vec::with_capacity(drawn.len());
+        let len = items.len();
+        for (i, row) in items.iter().enumerate().take(drawn.end).skip(drawn.start) {
             let mut overrides = FocusOverrides::new();
             if i < cols {
                 overrides =
                     overrides.with(FocusDirection::Up, FocusOverrideTarget::item(ALL_PILL_ID));
             } else {
-                let up_slug = &visible_items[i - cols].item.slug;
+                let up_slug = &items[i - cols].item.slug;
                 overrides = overrides.with(
                     FocusDirection::Up,
                     FocusOverrideTarget::item(&format!("recomp-card:{up_slug}")),
                 );
             }
             if i + cols < len {
-                let down_slug = &visible_items[i + cols].item.slug;
+                let down_slug = &items[i + cols].item.slug;
                 overrides = overrides.with(
                     FocusDirection::Down,
                     FocusOverrideTarget::item(&format!("recomp-card:{down_slug}")),
                 );
             }
             if i > 0 {
-                let left_slug = &visible_items[i - 1].item.slug;
+                let left_slug = &items[i - 1].item.slug;
                 overrides = overrides.with(
                     FocusDirection::Left,
                     FocusOverrideTarget::item(&format!("recomp-card:{left_slug}")),
                 );
             }
             if i + 1 < len {
-                let right_slug = &visible_items[i + 1].item.slug;
+                let right_slug = &items[i + 1].item.slug;
                 overrides = overrides.with(
                     FocusDirection::Right,
                     FocusOverrideTarget::item(&format!("recomp-card:{right_slug}")),
                 );
             }
-            cards.push(cover_card(row, (card_w, cover_h), device_w, overrides));
+            cards.push(cover_card(row, (card_w, cover_h), query.sort_by, overrides));
         }
 
         div()
+            .relative()
             .w_full()
-            .flex()
-            .flex_wrap()
-            .gap_x(px(catalogue_tile::GAP))
-            .gap_y(px(22.))
-            .children(cards)
+            .flex_none()
+            .h(px(rows as f32 * pitch - ROW_GAP))
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top(px(shown.start as f32 * pitch))
+                    .w_full()
+                    .flex()
+                    .flex_wrap()
+                    .gap_x(px(catalogue_tile::GAP))
+                    .gap_y(px(ROW_GAP))
+                    .children(cards),
+            )
             .into_any_element()
     };
 
@@ -1142,16 +1194,7 @@ fn render_page(window: &mut Window, cx: &mut App) -> (AnyElement, Option<Panel>)
                         .child(pills_row),
                 )
                 .children(search_bar)
-                .child(body)
-                .children(capped.then(|| {
-                    div()
-                        .text_size(px(15.))
-                        .text_color(theme::text_secondary())
-                        .child(t(
-                            "Search or filter to see the others.",
-                            "Cherchez ou filtrez pour voir les autres.",
-                        ))
-                })),
+                .child(body),
         )
         .into_any_element();
     let panel = drawer_open.then_some(Panel {

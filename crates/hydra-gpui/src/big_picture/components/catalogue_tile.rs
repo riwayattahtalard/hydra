@@ -128,8 +128,21 @@ pub fn cover(
     name: impl Into<SharedString>,
     line: impl Into<SharedString>,
 ) -> gpui::Stateful<gpui::Div> {
+    cover_or(id, (width, height), image, None, badge, name, line)
+}
+
+/// [`cover`], with `art` drawn in place of the picture (an emulator's).
+pub fn cover_or(
+    id: &str,
+    (width, height): (f32, f32),
+    image: Option<Arc<RenderImage>>,
+    art: Option<gpui::Div>,
+    badge: Option<(&'static str, Rgba, Rgba)>,
+    name: impl Into<SharedString>,
+    line: impl Into<SharedString>,
+) -> gpui::Stateful<gpui::Div> {
     let focused = nav::is_focus_visible(id);
-    let empty = image.is_none();
+    let empty = image.is_none() && art.is_none();
     div()
         .id(SharedString::from(id.to_string()))
         .w(px(width))
@@ -155,6 +168,7 @@ pub fn cover(
                         .children(
                             image.map(|image| crate::components::cover::cover_rounded(image, 14.)),
                         )
+                        .children(art)
                         .when(empty, |d| {
                             d.child(marelle::mark(44., crate::theme::hex(marelle::RAISED)))
                         }),
