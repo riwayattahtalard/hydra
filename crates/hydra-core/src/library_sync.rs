@@ -342,6 +342,8 @@ fn merge_existing_game(
         "isPinned",
         coalesce(remote, "isPinned", local.get("isPinned")),
     );
+    // Dev-OS fork
+    crate::play_status::merge(&mut game, local, remote);
     game.insert("collectionIds".into(), collection_ids);
     merge_achievement_totals(&mut game, str_of(remote, "shop"), local, remote);
     assign(
@@ -435,6 +437,8 @@ fn create_local_game(remote: &Obj, collection_ids: Value, added: Value) -> Obj {
                 .unwrap_or(Value::Bool(false)),
         );
     }
+    // Dev-OS fork
+    crate::play_status::merge(&mut game, &Obj::new(), remote);
     game.insert("collectionIds".into(), collection_ids);
     merge_achievement_totals(&mut game, str_of(remote, "shop"), &Obj::new(), remote);
     game.insert(
@@ -1395,6 +1399,8 @@ pub fn upload_item(game: &Obj) -> Value {
         "isPinned".into(),
         nn(game, "isPinned").cloned().unwrap_or(Value::Bool(false)),
     );
+    // Dev-OS fork
+    crate::play_status::upload(&mut item, game);
     Value::Object(item)
 }
 
@@ -1547,6 +1553,8 @@ pub fn merge_imported_profile_game(
             coalesce(remote, remote_key, local.get(local_key)),
         );
     }
+    // Dev-OS fork
+    crate::play_status::merge(&mut game, local, remote);
     // The remote positions when the row has the field, else the local ones,
     // for the game's collections (the remote list, else the local one)
     let collection_ids = library_actions::collection_id_list(

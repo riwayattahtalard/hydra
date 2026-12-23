@@ -1049,6 +1049,10 @@ pub fn route(route: crate::nav::RouteName) -> &'static str {
         RouteName::Shop => "shop",
         RouteName::RecompCatalog => "recomp_catalog",
         RouteName::Emulators => "emulators",
+        RouteName::Bilan => "bilan",
+        RouteName::Cleanup => "cleanup",
+        RouteName::Performance => "performance",
+        RouteName::Mods => "mods",
         RouteName::Leaderboards => "leaderboards",
     }
 }
@@ -1086,6 +1090,10 @@ pub fn big_picture_route(route: &crate::big_picture::router::Route) -> &'static 
         Route::GameAchievements { .. } => "bp.achievements",
         Route::RecompCatalog => "bp.recomp_catalog",
         Route::Emulators => "bp.emulators",
+        Route::Bilan => "bp.bilan",
+        Route::Cleanup => "bp.cleanup",
+        Route::Performance { .. } => "bp.performance",
+        Route::Mods { .. } => "bp.mods",
         Route::Recompilation { .. } => "bp.recompilation",
         Route::ComponentLab | Route::NotFound => OTHER,
     }

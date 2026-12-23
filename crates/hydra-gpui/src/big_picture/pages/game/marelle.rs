@@ -61,6 +61,12 @@ impl Facts {
                     marelle::say("Not played yet", "Pas encore joué").into()
                 },
             ));
+            if let Some(status) = hydra_core::play_status::of(game) {
+                rows.push((
+                    marelle::say("Status", "Statut").into(),
+                    crate::services::play_status::label(status).into(),
+                ));
+            }
             if running {
                 rows.push((
                     marelle::say("Right now", "En ce moment").into(),
@@ -164,9 +170,10 @@ fn cell() -> gpui::Div {
 }
 
 /// What the game is and where it comes from.
-pub fn tags(shop: &str, object_id: &str, platform: Option<&str>) -> AnyElement {
+pub fn tags(shop: &str, object_id: &str, platform: Option<&str>, gog: bool) -> AnyElement {
     let kind = Kind::of(shop, object_id);
     let from: Option<String> = match shop {
+        _ if gog => Some("GOG".into()),
         "steam" => Some("Steam".into()),
         "epic" => Some("Epic Games".into()),
         "launchbox" => platform.map(str::to_string),

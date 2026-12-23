@@ -32,6 +32,7 @@ pub mod apply;
 pub mod download;
 pub mod health;
 pub mod manifest;
+pub mod ours;
 pub mod pr_builds;
 pub mod releases;
 pub mod stage;
@@ -61,6 +62,8 @@ impl Config {
             "HYDRA_UPDATE_FEED_URL",
             env!("HYDRA_BUILD_HYDRA_UPDATE_FEED_URL"),
         );
+        // Dev-OS fork: Marelle's own releases
+        let feed_url = ours::feed(feed_url);
         let key = configured(
             "HYDRA_UPDATE_PUBLIC_KEY",
             env!("HYDRA_BUILD_HYDRA_UPDATE_PUBLIC_KEY"),
@@ -103,7 +106,8 @@ impl Config {
 /// electron-builder publishes.
 pub fn channel_file() -> &'static str {
     if cfg!(windows) {
-        "latest.yml"
+        // Dev-OS fork: not `latest.yml`, the Electron app reads it
+        ours::CHANNEL_FILE
     } else if cfg!(target_os = "macos") {
         "latest-mac.yml"
     } else if cfg!(target_arch = "aarch64") {

@@ -13,4 +13,8 @@ serde_json.workspace = true
 chrono.workspace = true
 log.workspace = true
 regex = "1"
+md5 = { package = "md-5", version = "0.10" }
 dirs.workspace = true
+
+[dev-dependencies]
+rustls.workspace = true

@@ -947,6 +947,29 @@ pub(crate) fn uninstall_recomp_game(
     }
 }
 
+/// Dev-OS fork: the folder a game's program belongs to: out of `bin`,
+/// `Binaries\\Win64` and the like, and over an Unreal project's folder to the
+/// one that also holds `Engine`.
+fn own_folder(executable: &Path) -> Option<PathBuf> {
+    const INNER: [&str; 9] = [
+        "bin", "bin32", "bin64", "binaries", "win32", "win64", "wingdk", "x64", "x86",
+    ];
+    let mut folder = executable.parent()?;
+    while folder
+        .file_name()
+        .is_some_and(|name| INNER.iter().any(|inner| name.eq_ignore_ascii_case(inner)))
+    {
+        folder = folder.parent()?;
+    }
+    if folder != executable.parent()?
+        && let Some(up) = folder.parent()
+        && up.join("Engine").is_dir()
+    {
+        folder = up;
+    }
+    Some(folder.to_path_buf())
+}
+
 /// Dev-OS fork: validates that a local PC game executable sits inside its own
 /// dedicated folder (never a root, user home, Desktop/Downloads, or OS folder)
 /// so deleting the game's files cannot harm user or system directories.
@@ -955,8 +978,16 @@ pub(crate) fn safe_local_game_folder(executable: &str) -> Option<PathBuf> {
     if trimmed.is_empty() {
         return None;
     }
-    let folder = Path::new(trimmed).parent()?.to_path_buf();
+    let folder = own_folder(Path::new(trimmed))?;
     if !folder.is_dir() {
+        return None;
+    }
+    // Steam removes its own games: a folder deleted behind its back stays
+    // "installed" there
+    if folder
+        .components()
+        .any(|c| c.as_os_str().eq_ignore_ascii_case("steamapps"))
+    {
         return None;
     }
     // Require at least `<root>/<parent>/<game_folder>` (depth >= 3) on Windows/Unix
@@ -1012,6 +1043,9 @@ pub(crate) fn remove_local_game_folder(
     object_id: &str,
     folder: &Path,
 ) -> Result<(), String> {
+    if let Some(started) = crate::services::gog::uninstall(folder) {
+        return started;
+    }
     if folder.is_dir() {
         std::fs::remove_dir_all(folder).map_err(|e| e.to_string())?;
     }
@@ -1038,6 +1072,24 @@ mod tests {
         assert!(safe_local_game_folder(&desktop_like.join("game.exe").to_string_lossy()).is_none());
         let accepted = safe_local_game_folder(&game_dir.join("HollowKnight.exe").to_string_lossy());
         assert_eq!(accepted.as_deref(), Some(game_dir.as_path()));
+
+        // Unreal's layout: the whole game, not the program's folder
+        let unreal = tmp.join("MyGames").join("Unreal One");
+        let program = unreal.join("Project").join("Binaries").join("Win64");
+        let _ = std::fs::create_dir_all(unreal.join("Engine"));
+        let _ = std::fs::create_dir_all(&program);
+        assert_eq!(
+            safe_local_game_folder(&program.join("one.exe").to_string_lossy()).as_deref(),
+            Some(unreal.as_path())
+        );
+        // never out of the game: `Games\\bin` has nothing of its own
+        let shared = tmp.join("Games").join("bin");
+        let _ = std::fs::create_dir_all(&shared);
+        assert!(safe_local_game_folder(&shared.join("a.exe").to_string_lossy()).is_none());
+        // Steam's games are Steam's to remove
+        let steam = tmp.join("steamapps").join("common").join("Portal");
+        let _ = std::fs::create_dir_all(&steam);
+        assert!(safe_local_game_folder(&steam.join("a.exe").to_string_lossy()).is_none());
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

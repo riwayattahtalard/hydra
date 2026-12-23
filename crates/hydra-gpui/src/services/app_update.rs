@@ -102,6 +102,8 @@ static RESTART_HIDDEN: AtomicBool = AtomicBool::new(false);
 /// The tray's idle restart is being watched for.
 static IDLE_WATCH: AtomicBool = AtomicBool::new(false);
 static BUSY: AtomicBool = AtomicBool::new(false);
+/// Dev-OS fork: the user asked for this check and waits for its answer.
+static BY_HAND: AtomicBool = AtomicBool::new(false);
 /// The "update ready" notification shows once per run.
 static NOTIFIED: AtomicBool = AtomicBool::new(false);
 
@@ -409,8 +411,52 @@ pub fn check(_cx: &mut App) {
         .spawn(move || {
             run(config, early_access, dir, current);
             BUSY.store(false, Ordering::SeqCst);
+            // Dev-OS fork: also when nothing was found
+            BY_HAND.store(false, Ordering::SeqCst);
+            ui_thread::invoke(refresh);
         })
         .ok();
+}
+
+/// Dev-OS fork: the settings' button. Says it when there is nothing new.
+pub fn check_by_hand(cx: &mut App) {
+    BY_HAND.store(true, Ordering::SeqCst);
+    check(cx);
+    if !checking() {
+        BY_HAND.store(false, Ordering::SeqCst);
+    }
+}
+
+pub fn checking() -> bool {
+    BUSY.load(Ordering::SeqCst)
+}
+
+/// Dev-OS fork: draws again what shows [`checking`].
+fn refresh(cx: &mut App) {
+    if let Some(entity) = entity(cx) {
+        entity.update(cx, |_, cx| cx.notify());
+    }
+}
+
+/// Dev-OS fork: the answer to [`check_by_hand`] when there is no update.
+fn answer(found: Result<(), ()>) {
+    if !BY_HAND.swap(false, Ordering::SeqCst) {
+        return;
+    }
+    ui_thread::invoke(move |cx| {
+        use crate::components::toast;
+        use crate::marelle::say;
+        match found {
+            Ok(()) => toast::success(say("Marelle is up to date", "Marelle est à jour"), cx),
+            Err(()) => toast::error(
+                say(
+                    "The updates couldn't be checked. Try again later.",
+                    "Impossible de vérifier les mises à jour. Réessayez plus tard.",
+                ),
+                cx,
+            ),
+        }
+    });
 }
 
 /// "Get updates early": prereleases, and stable releases before the
@@ -519,10 +565,11 @@ fn run(config: Config, early_access: bool, dir: PathBuf, current: String) {
     let (release, page) =
         match find_release(&client, &config, &target, early_access, &dir, &current) {
             Ok(Some(found)) => found,
-            Ok(None) => return,
+            Ok(None) => return answer(Ok(())),
             Err(e) => {
                 // the failed check is only logged; the indicator stays hidden
                 log::error!("Check for updates failed: {e}");
+                answer(Err(()));
                 return;
             }
         };

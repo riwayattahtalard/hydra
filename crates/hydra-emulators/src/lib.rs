@@ -72,6 +72,7 @@ pub mod souvenir_config;
 pub mod souvenir_watcher;
 pub mod trophy_file_watcher;
 pub mod trophy_merge;
+pub mod updates;
 
 /// `HYDRA_CLASSICS_DRY_RUN=1`: profile writes (the import's batch sync,
 /// emulator playtime and presence pings) are logged instead of sent, so test

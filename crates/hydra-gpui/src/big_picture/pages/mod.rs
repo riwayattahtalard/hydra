@@ -9,6 +9,8 @@ use gpui::{
 
 mod catalogue;
 // Dev-OS fork: the RecompLauncher catalog
+mod bilan; // Dev-OS fork
+mod cleanup; // Dev-OS fork
 mod component_lab;
 mod downloads;
 mod emulators;
@@ -16,6 +18,8 @@ mod game;
 mod game_achievements;
 pub mod home;
 pub(in crate::big_picture) mod library;
+mod mods; // Dev-OS fork
+mod performance; // Dev-OS fork
 mod profile;
 mod recomp_catalog;
 mod recomp_detail;
@@ -38,6 +42,10 @@ pub struct Pages {
     game_achievements: game_achievements::GameAchievementsPage,
     home: home::HomePage,
     emulators: emulators::EmulatorsPage,
+    bilan: bilan::BilanPage,
+    cleanup: cleanup::CleanupPage,
+    performance: performance::PerformancePage,
+    mods: mods::ModsPage,
     settings: settings::SettingsPage,
     pub(in crate::big_picture) profile: profile::ProfilePage,
     catalogue: catalogue::CataloguePage,
@@ -70,6 +78,10 @@ impl Pages {
             game_achievements: game_achievements::GameAchievementsPage::new(root.clone()),
             home: home::HomePage::new(root.clone()),
             emulators: emulators::EmulatorsPage::new(),
+            bilan: bilan::BilanPage::new(),
+            cleanup: cleanup::CleanupPage::new(),
+            performance: performance::PerformancePage::new(),
+            mods: mods::ModsPage::default(),
             settings: settings::SettingsPage::new(root.clone()),
             profile: profile::ProfilePage::new(root.clone()),
             catalogue: catalogue::CataloguePage::new(root.clone()),
@@ -148,6 +160,8 @@ impl Pages {
             }
             _ => {}
         }
+        self.cleanup.left(); // Dev-OS fork
+        self.mods.left();
         self.catalogue.location_changed(
             matches!(location.route(), Route::Catalogue | Route::EmulationGames),
             location.route() == Route::EmulationGames,
@@ -191,6 +205,12 @@ impl Pages {
                 return Some(self.game_achievements.render(shop, object_id, window, cx));
             }
             Route::RecompCatalog => return Some(recomp_catalog::render(window, cx)),
+            Route::Bilan => return Some(self.bilan.render(window, cx)),
+            Route::Performance { shop, object_id } => {
+                return Some(self.performance.render(shop, object_id, window, cx));
+            }
+            Route::Mods { slug } => return Some(self.mods.render(slug, window, cx)),
+            Route::Cleanup => return Some(self.cleanup.render(window, cx)),
             Route::Emulators => {
                 return Some(
                     self.emulators

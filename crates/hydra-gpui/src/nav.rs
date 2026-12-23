@@ -63,6 +63,10 @@ impl Location {
             // Dev-OS fork
             "recomp-catalog" => RouteName::RecompCatalog,
             "emulators" => RouteName::Emulators,
+            "bilan" => RouteName::Bilan,
+            "cleanup" => RouteName::Cleanup,
+            "performance" => RouteName::Performance,
+            "mods" => RouteName::Mods,
             "settings" => RouteName::Settings,
             "profile" => RouteName::Profile,
             "achievements" => RouteName::Achievements,
@@ -127,6 +131,13 @@ pub enum RouteName {
     RecompCatalog,
     /// Dev-OS fork: standalone Emulators section.
     Emulators,
+    /// Dev-OS fork: the look back at a month or a year.
+    Bilan,
+    /// Dev-OS fork: the disk cleanup.
+    Cleanup,
+    /// Dev-OS fork: what a game changes on the machine.
+    Performance,
+    Mods,
     Settings,
     Profile,
     Achievements,

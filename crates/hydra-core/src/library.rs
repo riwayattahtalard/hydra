@@ -109,6 +109,7 @@ impl LibraryGame {
             "playTimeInMilliseconds",
             "steamPlayTimeInMilliseconds",
             "epicPlayTimeInMilliseconds",
+            "gogPlayTimeInMilliseconds", // Dev-OS fork
         ]
         .iter()
         .map(|k| self.number(k).unwrap_or(0.0).max(0.0))
@@ -269,6 +270,8 @@ pub fn load_library(
     let assets: HashMap<String, Obj> = db.entries(keys::GAME_SHOP_ASSETS)?.into_iter().collect();
     let selections: HashMap<String, Obj> =
         db.entries(keys::ARTWORK_SELECTION)?.into_iter().collect();
+    // Dev-OS fork
+    let pads: HashMap<String, Value> = db.entries(keys::PAD_SUPPORT)?.into_iter().collect();
 
     let mut shop_cache_platforms: Option<HashMap<String, String>> = None;
     let mut steam_libraries: Option<Vec<PathBuf>> = None;
@@ -409,6 +412,10 @@ pub fn load_library(
             "customCoverImageUrl",
         ] {
             row.set_opt(field, game.get(field).cloned());
+        }
+        // Dev-OS fork
+        if let Some(support) = pads.get(&catalogue_key) {
+            row.set("controllerSupport", support.clone());
         }
         library.push(row);
     }
@@ -844,6 +851,7 @@ fn project_group(members: Vec<LibraryGame>, running: &HashSet<String>) -> Presen
         "playTimeInMilliseconds",
         "steamPlayTimeInMilliseconds",
         "epicPlayTimeInMilliseconds",
+        "gogPlayTimeInMilliseconds", // Dev-OS fork
     ] {
         let total: f64 = members
             .iter()
@@ -889,6 +897,11 @@ fn project_group(members: Vec<LibraryGame>, running: &HashSet<String>) -> Presen
         "addedToLibraryAt",
         pick_date(members.iter().map(|m| m.0.get("addedToLibraryAt")), false),
     );
+    // Dev-OS fork
+    crate::play_status::group(&mut game, &members);
+    if let Some(full) = members.iter().find_map(|m| m.get("controllerSupport")) {
+        game.set("controllerSupport", full.clone());
+    }
 
     Presentation {
         game,
@@ -1148,6 +1161,8 @@ pub fn game_source(game: &LibraryGame) -> &'static str {
         "epic"
     } else if game.0.get("hasActiveSteamImport") == Some(&Value::Bool(true)) {
         "steam"
+    } else if game.str("gogId").is_some() {
+        "gog" // Dev-OS fork
     } else {
         "hydra"
     }
@@ -1207,13 +1222,14 @@ pub fn available_sources(games: &[Presentation]) -> (Vec<&'static str>, bool) {
             set.insert(game_source(member));
             if member.0.get("hasActiveSteamImport") == Some(&Value::Bool(true))
                 || (member.shop() == "epic" && member.flag("hasActiveEpicImport"))
+                || member.str("gogId").is_some()
             {
                 imported = true;
             }
         }
     }
     (
-        ["hydra", "steam", "epic"]
+        ["hydra", "steam", "epic", "gog"]
             .into_iter()
             .filter(|s| set.contains(s))
             .collect(),

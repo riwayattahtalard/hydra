@@ -150,6 +150,20 @@ impl RecompilationPage {
                     .into_any_element(),
             );
         }
+        if self.state.installed
+            && self.catalog("/mods").is_some()
+            && let Some(slug) = self.catalog_text("/slug")
+        {
+            let at = actions.len().saturating_sub(1);
+            actions.insert(
+                at,
+                button("recomp-mods", ButtonTheme::Outline)
+                    .glyph("bp-puzzle-piece", 18.)
+                    .label("Mods")
+                    .on_click(move |_, _, cx| crate::shell::navigate(&format!("/mods/{slug}"), cx))
+                    .into_any_element(),
+            );
+        }
         let name = self.detail("/name");
         let size = match name.chars().count() {
             0..=18 => 56.,

@@ -22,6 +22,9 @@ pub(crate) mod header {
     pub const HOST_PID: usize = 16;
     pub const HOST_HEARTBEAT: usize = 20;
     pub const VISIBLE: usize = 24;
+    /// Dev-OS fork: frames a second, 0 without a limit (an older library
+    /// never reads it)
+    pub const FPS_LIMIT: usize = 28;
     pub const FRAME_SEQ: usize = 32;
     pub const FRAME_SLOTS: usize = 40;
     pub const FRAME_SLOT_STRIDE: usize = 48;

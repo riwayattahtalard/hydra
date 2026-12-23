@@ -166,9 +166,33 @@ impl LibraryPage {
                 crate::components::tooltip::Place::Bottom,
             )
         };
+        let cleanup = crate::components::tooltip::attach(
+            div()
+                .id("library-cleanup")
+                .size(px(40.))
+                .rounded(px(12.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .map(crate::components::focus::keyboard_button)
+                .bg(hex(marelle::PANEL))
+                .hover(|s| s.bg(hex(marelle::RAISED)))
+                .on_click(|_, _, cx| crate::shell::navigate("/cleanup", cx))
+                .child(
+                    svg()
+                        .path(icon("hard-drive-18"))
+                        .size(px(18.))
+                        .text_color(hex(marelle::INK)),
+                ),
+            "library-cleanup",
+            say("Disk cleanup", "Ménage du disque"),
+            crate::components::tooltip::Place::Bottom,
+        );
         div()
             .flex()
             .gap(px(8.))
+            .child(cleanup)
             .child(one(
                 "library-view-grid",
                 "apps",
@@ -206,6 +230,16 @@ impl LibraryPage {
                 move |page, _, _, cx| page.select_collection((!on).then(|| id.clone()), cx),
             ))
         };
+        // the ones the library fills by itself, while they hold something
+        let mut shelves = hydra_core::smart_shelves::filled(self.groups.iter().map(|g| &**g));
+        if let Some(open) = f
+            .collection
+            .as_deref()
+            .and_then(hydra_core::smart_shelves::Shelf::parse)
+            && !shelves.iter().any(|(shelf, _)| *shelf == open)
+        {
+            shelves.push((open, 0));
+        }
         div()
             .flex()
             .gap(px(8.))
@@ -254,6 +288,13 @@ impl LibraryPage {
                     .into_iter()
                     .map(|(id, name)| collection(id, name.into(), cx)),
             )
+            .children(shelves.into_iter().map(|(shelf, count)| {
+                collection(
+                    shelf.id().to_string(),
+                    format!("{} · {count}", crate::services::play_status::shelf(shelf)).into(),
+                    cx,
+                )
+            }))
             .child(
                 chip(
                     "choice-new-collection",

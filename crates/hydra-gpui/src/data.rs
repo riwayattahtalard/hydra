@@ -189,13 +189,14 @@ fn available_sources_rc(groups: &[Rc<Presentation>]) -> (Vec<&'static str>, bool
             set.insert(library::game_source(member));
             if member.0.get("hasActiveSteamImport") == Some(&Value::Bool(true))
                 || (member.shop() == "epic" && member.flag("hasActiveEpicImport"))
+                || member.str("gogId").is_some()
             {
                 imported = true;
             }
         }
     }
     (
-        ["hydra", "steam", "epic"]
+        ["hydra", "steam", "epic", "gog"]
             .into_iter()
             .filter(|s| set.contains(s))
             .collect(),
@@ -278,9 +279,14 @@ pub fn filter_ordered(groups: &[Rc<Presentation>], f: &PageFilters) -> Vec<Rc<Pr
     match f.collection.as_deref() {
         Some(FAVORITES_COLLECTION_ID) => base.retain(|g| g.game.flag("favorite")),
         Some(HIDDEN_COLLECTION_ID) | None => {}
-        Some(collection) => {
-            base.retain(|g| g.game.collection_ids().iter().any(|id| id == collection))
-        }
+        Some(collection) => match hydra_core::smart_shelves::Shelf::parse(collection) {
+            // Dev-OS fork: a shelf the library fills by itself
+            Some(shelf) => {
+                let now = hydra_core::smart_shelves::now();
+                base.retain(|g| shelf.holds(&g.game, now))
+            }
+            None => base.retain(|g| g.game.collection_ids().iter().any(|id| id == collection)),
+        },
     }
     let mut out = filter_rc(&base, f.category, &effective_sources, &platforms);
     if f.installed_only {
@@ -650,6 +656,7 @@ pub fn card_info(group: &Presentation, prefs: &Value, i18n: &I18n) -> CardInfo {
         "playTimeInMilliseconds",
         "steamPlayTimeInMilliseconds",
         "epicPlayTimeInMilliseconds",
+        "gogPlayTimeInMilliseconds", // Dev-OS fork
     ]
     .iter()
     .map(|k| game.number(k).unwrap_or(0.0).max(0.0))

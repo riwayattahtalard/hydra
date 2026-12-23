@@ -25,6 +25,10 @@ pub fn library_game_items(
     handlers: LibraryMenuHandlers,
     favorite_loading: bool,
 ) -> Vec<ContextMenuItem> {
+    // Dev-OS fork: "Status" was picked: its choices stand in for the rows
+    if choosing_status(game) {
+        return status_items(game);
+    }
     let playable = hydra_bp_data::library_page::is_playable(game);
     let favorite = game.flag("favorite");
     let mut items = vec![
@@ -56,7 +60,34 @@ pub fn library_game_items(
         .icon(if favorite { "heart-fill" } else { "heart" }, 18.)
         .disabled(favorite_loading)
         .on_select(handlers.toggle_favorite),
+        status_row(game),
     ];
+    // Dev-OS fork: the PCs that can send this game here, and GOG
+    for (i, offer) in crate::services::elsewhere::offers(game)
+        .into_iter()
+        .enumerate()
+    {
+        items.push(
+            ContextMenuItem::new(format!("elsewhere-{i}"), offer.label())
+                .icon(offer.icons().1, 18.)
+                .on_select(Handler::new(move |_, cx| offer.clone().take(cx))),
+        );
+    }
+    // Dev-OS fork: what the game changes on the machine
+    if cfg!(windows) && game.is_installed() {
+        let path = format!("/performance/{}/{}", game.shop(), game.object_id());
+        items.push(
+            ContextMenuItem::new(
+                "performance",
+                crate::marelle::say("Performance", "Performances"),
+            )
+            .icon("gauge-duotone", 18.)
+            .restore_focus_on_close(false)
+            .on_select(Handler::new(move |_, cx| {
+                crate::big_picture::navigate(&path, cx);
+            })),
+        );
+    }
     if game.number("achievementCount").unwrap_or(0.) > 0.
         && let Some(view) = handlers.view_achievements
     {
@@ -114,6 +145,71 @@ pub fn library_game_items(
                 .danger(true)
                 .restore_focus_on_close(false)
                 .on_select(remove),
+        );
+    }
+    items
+}
+
+thread_local! {
+    /// Dev-OS fork: the game whose menu shows the statuses.
+    static STATUS_OF: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// A menu just opened: it starts with the usual rows.
+pub fn menu_opened() {
+    STATUS_OF.with(|s| s.borrow_mut().clear());
+}
+
+fn choosing_status(game: &LibraryGame) -> bool {
+    STATUS_OF.with(|s| *s.borrow() == game.id())
+}
+
+fn status_row(game: &LibraryGame) -> ContextMenuItem {
+    use crate::marelle::say;
+    let label = match hydra_core::play_status::of(game) {
+        Some(status) => format!(
+            "{}{}",
+            say("Status: ", "Statut : "),
+            crate::services::play_status::label(status)
+        ),
+        None => say("Set a status", "Donner un statut").into(),
+    };
+    let id = game.id().to_string();
+    ContextMenuItem::new("status", label)
+        .icon("flag", 18.)
+        .swap_to("status-todo")
+        .on_select(Handler::new(move |_, _| {
+            STATUS_OF.with(|s| s.borrow_mut().clone_from(&id))
+        }))
+}
+
+fn status_items(game: &LibraryGame) -> Vec<ContextMenuItem> {
+    use hydra_core::play_status::PlayStatus;
+    let now = hydra_core::play_status::of(game);
+    let pick = |status: Option<PlayStatus>| {
+        let game = game.clone();
+        Handler::new(move |_, cx| crate::services::play_status::set_for(&game, status, cx))
+    };
+    let mut items: Vec<ContextMenuItem> = PlayStatus::ALL
+        .into_iter()
+        .map(|status| {
+            let on = now == Some(status);
+            ContextMenuItem::new(
+                format!("status-{}", status.as_str()),
+                crate::services::play_status::label(status),
+            )
+            .icon(if on { "check-circle-fill" } else { "circle" }, 18.)
+            .on_select(pick(Some(status)))
+        })
+        .collect();
+    if now.is_some() {
+        items.push(
+            ContextMenuItem::new(
+                "status-none",
+                crate::marelle::say("No status", "Aucun statut"),
+            )
+            .icon("x-circle", 18.)
+            .on_select(pick(None)),
         );
     }
     items

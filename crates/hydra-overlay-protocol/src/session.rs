@@ -145,6 +145,15 @@ impl SessionView {
         self.region.store(header::VISIBLE, u32::from(visible));
     }
 
+    /// Dev-OS fork: the most frames a second, 0 without a limit.
+    pub fn fps_limit(&self) -> u32 {
+        self.region.load(header::FPS_LIMIT)
+    }
+
+    pub fn set_fps_limit(&self, fps: u32) {
+        self.region.store(header::FPS_LIMIT, fps);
+    }
+
     pub fn frame_seq(&self) -> u32 {
         self.region.load(header::FRAME_SEQ) >> 1
     }

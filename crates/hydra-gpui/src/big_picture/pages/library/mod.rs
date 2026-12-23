@@ -345,6 +345,8 @@ impl LibraryPage {
     /// The tab shown: a collection that failed to load falls back to "all".
     fn active_tab(&self) -> String {
         let available = data::is_builtin_tab(&self.tab)
+            // Dev-OS fork
+            || hydra_core::smart_shelves::Shelf::parse(&self.tab).is_some()
             || self
                 .collections
                 .collections

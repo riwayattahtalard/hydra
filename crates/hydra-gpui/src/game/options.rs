@@ -1556,6 +1556,7 @@ impl GamePage {
                         "playTimeInMilliseconds",
                         "steamPlayTimeInMilliseconds",
                         "epicPlayTimeInMilliseconds",
+                        "gogPlayTimeInMilliseconds", // Dev-OS fork
                     ]
                     .iter()
                     .map(|k| game.get(*k).and_then(Value::as_f64).unwrap_or(0.0).max(0.0))

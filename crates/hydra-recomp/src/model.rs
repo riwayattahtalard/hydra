@@ -145,6 +145,29 @@ pub struct RawApp {
     pub games: Option<Vec<RawPackGame>>,
     #[serde(default, deserialize_with = "lenient")]
     pub about: Option<RawAbout>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub ours: Option<RawOurs>,
+}
+
+/// RecompLauncher's own profile of a port: what is read of it, its mods.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct RawOurs {
+    #[serde(default, deserialize_with = "lenient")]
+    pub profile: Option<RawProfile>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct RawProfile {
+    #[serde(default)]
+    pub mods: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub folders: Option<RawFolders>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct RawFolders {
+    #[serde(default)]
+    pub mods: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -231,6 +254,8 @@ pub struct CatalogItem {
     pub status_note: Option<String>,
     pub feature_ids: Vec<RecompFeatureId>,
     pub games: Vec<PackGame>,
+    /// Where its mods go and come from
+    pub mods: Option<crate::mods::Plan>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -458,6 +483,16 @@ pub fn parse(raw: &RawCatalog, offline: bool) -> Catalog {
             multiplayer: non_empty(&app.multiplayer),
             status: resolve_status(app),
             status_note: non_empty(&app.status_note),
+            mods: app
+                .ours
+                .as_ref()
+                .and_then(|o| o.profile.as_ref())
+                .and_then(|p| {
+                    crate::mods::Plan::read(
+                        p.mods.as_ref(),
+                        p.folders.as_ref().and_then(|f| f.mods.as_ref()),
+                    )
+                }),
             games: app
                 .games
                 .iter()

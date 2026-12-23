@@ -16,7 +16,9 @@ pub mod filters;
 pub mod folder_matcher;
 pub mod launcher_library;
 pub mod manifest;
+pub mod mod_stores;
 pub mod model;
+pub mod mods;
 pub mod query;
 
 pub mod release;

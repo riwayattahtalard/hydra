@@ -110,6 +110,7 @@ pub fn init(cx: &mut App) {
         }
         return;
     }
+    super::device_profile::recover(); // Dev-OS fork
     let core = app::core();
     let watcher = Watcher::new(
         core.db.clone(),
@@ -157,6 +158,7 @@ fn on_running(running: Vec<Running>, cx: &mut App) {
     let ids: HashSet<String> = running.into_iter().map(|r| r.id).collect();
     // screenshot capture follows the running games
     crate::screenshots::on_running_games(&ids);
+    super::device_profile::on_running(&ids); // Dev-OS fork
     let (changed, started, shown_changed) = entity.update(cx, |g, cx| {
         g.session_ms = session;
         let shown_changed = g.shown != shown.as_ref().map(|(id, ..)| id.clone());
@@ -348,6 +350,8 @@ pub fn play_member(
                     );
                     super::achievement_export::run_for_launch(&db, &keys::game(&shop, &object_id));
                     std::thread::sleep(LAUNCH_DELAY);
+                    // Dev-OS fork: power and refresh rate
+                    super::device_profile::before_launch(&keys::game(&shop, &object_id));
                     outcome = Some(launch());
                 });
                 outcome
@@ -477,6 +481,7 @@ pub fn refresh_running() {
 
 /// At quit: every running session closes as if its game had exited.
 pub fn close_all_for_quit(timeout: std::time::Duration) {
+    super::device_profile::quit(); // Dev-OS fork
     if let Some(watcher) = WATCHER.get() {
         watcher.close_all_for_quit(timeout);
     }

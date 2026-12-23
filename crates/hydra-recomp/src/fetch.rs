@@ -12,9 +12,21 @@ pub const CATALOG_URL: &str = "https://recomplauncher.com/pc-catalog.json";
 pub const WEB_CATALOG_URL: &str = "https://recomplauncher.com/pc-catalog-web.json";
 pub const CATALOG_TTL: Duration = Duration::from_secs(60 * 60);
 
+/// What the kept catalog holds. Raise it when [`RawCatalog`] keeps more of
+/// the published file: a copy written before that is then out of date.
+const SHAPE: u32 = 1;
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct CacheMeta {
     fetched_at: u64,
+    #[serde(default)]
+    shape: u32,
+}
+
+impl CacheMeta {
+    fn fresh(&self) -> bool {
+        self.shape == SHAPE && now_secs().saturating_sub(self.fetched_at) < CATALOG_TTL.as_secs()
+    }
 }
 
 pub(crate) fn now_secs() -> u64 {
@@ -64,7 +76,7 @@ pub fn load_catalog(
     let meta: Option<CacheMeta> = read_json(&meta_file);
 
     if let (false, Some(raw), Some(meta)) = (force_refresh, &disk, &meta)
-        && now_secs().saturating_sub(meta.fetched_at) < CATALOG_TTL.as_secs()
+        && meta.fresh()
     {
         return Ok(parse(raw, false));
     }
@@ -87,6 +99,7 @@ pub fn load_catalog(
             &meta_file,
             &CacheMeta {
                 fetched_at: now_secs(),
+                shape: SHAPE,
             },
         )
     }) {
@@ -100,8 +113,7 @@ pub fn load_catalog(
 pub fn load_disk(cache_dir: &Path) -> Option<(Catalog, bool)> {
     let raw: RawCatalog = read_json(&cache_dir.join("pc-catalog.json"))?;
     let meta: Option<CacheMeta> = read_json(&cache_dir.join("pc-catalog.meta.json"));
-    let stale =
-        meta.is_none_or(|m| now_secs().saturating_sub(m.fetched_at) >= CATALOG_TTL.as_secs());
+    let stale = !meta.is_some_and(|m| m.fresh());
     Some((parse(&raw, false), stale))
 }
 
@@ -155,4 +167,21 @@ pub fn refresh_shared(
     );
     set_shared(catalog.clone(), catalog.offline);
     Ok(catalog)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_written_by_an_older_version_is_out_of_date() {
+        let now = now_secs();
+        let kept = |text: String| serde_json::from_str::<CacheMeta>(&text).unwrap().fresh();
+        assert!(!kept(format!(r#"{{"fetched_at":{now}}}"#)));
+        assert!(kept(format!(r#"{{"fetched_at":{now},"shape":{SHAPE}}}"#)));
+        assert!(!kept(format!(
+            r#"{{"fetched_at":{},"shape":{SHAPE}}}"#,
+            now - 3600
+        )));
+    }
 }

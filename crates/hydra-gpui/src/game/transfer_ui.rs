@@ -102,6 +102,25 @@ fn failure_toast(failure: &Failure) -> (SharedString, Option<SharedString>) {
     }
 }
 
+/// Dev-OS fork: the end of a move started from the disk cleanup.
+pub(crate) fn transfer_done(title: &str, result: Result<(), Failure>, cx: &mut gpui::App) {
+    let (kind, head, text) = match &result {
+        Ok(()) => (
+            toast::Kind::Success,
+            tr("game_details.transfer_complete"),
+            Some(tr_with(
+                "game_details.transfer_complete_description",
+                &[("game", title.to_string().into())],
+            )),
+        ),
+        Err(failure) => {
+            let (head, text) = failure_toast(failure);
+            (toast::Kind::Error, head, text)
+        }
+    };
+    toast::show(kind, head, text, toast::DEFAULT_MS, cx);
+}
+
 impl GamePage {
     /// Starts the transfer (from the section, then the modal)
     fn start_transfer(&mut self, cx: &mut Context<Self>) {

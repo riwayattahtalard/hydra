@@ -420,13 +420,14 @@ impl Sidebar {
                 let glyph = match id {
                     "steam" => Glyph::Mono("bi-steam"),
                     "epic" => Glyph::Mono("epic-integration-logo"),
+                    "gog" => Glyph::Mono("gog-integration-logo"), // Dev-OS fork
                     _ => Glyph::Hydra,
                 };
                 group = group.child(item(
                     &mut nav,
                     format!("filter-source-{id}"),
                     glyph,
-                    tr(&format!("library.library_{id}")),
+                    crate::services::gog::source_name(id),
                     effective_sources.iter().any(|e| e == id),
                     move |s, _| {
                         // the available sources' order is kept

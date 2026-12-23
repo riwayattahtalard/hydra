@@ -84,13 +84,43 @@ fn everything_moves_and_the_session_goes_on() {
     )
     .unwrap();
 
+    // A copy of the accounts, one more game, and back: still signed in
+    let server = concat!(env!("CARGO_MANIFEST_DIR"), "/../../server");
+    let data = dir.join("local-server");
+    let made = Command::new("node")
+        .current_dir(server)
+        .args(["src/cli.ts", "backup-daily"])
+        .arg(data.join("backups"))
+        .env("DATA_DIR", &data)
+        .stdout(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(made.success());
+    api.post(
+        "/profile/games",
+        &json!({ "shop": "steam", "objectId": "620" }),
+        auth,
+    )
+    .unwrap();
+    let has = |id: &str| {
+        let games = api.get("/profile/games", &[], auth).unwrap();
+        games.to_string().contains(&format!("\"{id}\""))
+    };
+    assert!(has("400") && has("620"));
+    let copies = local_server::backups(&dir);
+    assert_eq!(copies.len(), 1);
+    assert!(local_server::restore(&dir, "main-2020-01-01.db").is_err());
+    assert!(has("620"));
+    local_server::restore(&dir, &copies[0].file).unwrap();
+    assert!(has("400") && !has("620"));
+    assert_eq!(local_server::backups(&dir).len(), 2);
+
     // The "Raspberry Pi"
     let port = std::net::TcpListener::bind(("127.0.0.1", 0))
         .unwrap()
         .local_addr()
         .unwrap()
         .port();
-    let server = concat!(env!("CARGO_MANIFEST_DIR"), "/../../server");
     let _pi = Pi(Command::new("node")
         .current_dir(server)
         .args(["--disable-warning=ExperimentalWarning", "src/main.ts"])

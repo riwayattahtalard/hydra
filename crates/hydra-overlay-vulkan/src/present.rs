@@ -103,7 +103,7 @@ pub(crate) unsafe extern "system" fn queue_present(
         let overlay = entry.overlay.as_ref()?;
         guarded(|| overlay.draw(entry, queue, unsafe { &*info })).flatten()
     });
-    match drawn {
+    let shown = match drawn {
         Some(semaphore) => {
             let waits = [semaphore];
             let patched = vk::PresentInfoKHR {
@@ -114,5 +114,12 @@ pub(crate) unsafe extern "system" fn queue_present(
             unsafe { next(queue, &patched) }
         }
         None => unsafe { next(queue, info) },
-    }
+    };
+    // Dev-OS fork: the frame limit
+    guarded(|| {
+        if let Some(link) = link::current() {
+            link.hold_frame();
+        }
+    });
+    shown
 }

@@ -5,6 +5,7 @@ pub mod achievement_export;
 pub mod achievement_setup;
 pub mod achievements;
 // Dev-OS fork
+pub mod ally_power; // Dev-OS fork
 pub mod analytics;
 pub mod app_update;
 pub mod auth;
@@ -12,6 +13,7 @@ pub mod auth;
 pub mod auth_gtk;
 pub mod auth_window;
 pub mod autolaunch;
+pub mod bilan; // Dev-OS fork
 pub mod chat;
 pub mod checkout;
 pub mod classics;
@@ -23,9 +25,12 @@ pub mod common_redist;
 pub mod decky;
 pub mod deeplink;
 pub mod deleting;
+pub mod device_profile; // Dev-OS fork
+pub mod disk_cleanup; // Dev-OS fork
 pub mod download_indicator;
 pub mod downloads;
 pub mod electron_cleanup;
+pub mod elsewhere; // Dev-OS fork
 pub mod epic;
 pub mod epic_artwork_queue;
 pub mod epic_auth_window;
@@ -44,6 +49,8 @@ pub mod game_shortcuts;
 pub mod game_transfer;
 pub mod games;
 pub mod gamification;
+pub mod gog; // Dev-OS fork
+pub mod gog_auth_window; // Dev-OS fork
 pub mod help;
 #[cfg_attr(target_os = "linux", path = "hoster_browser/linux.rs")]
 pub mod hoster_browser;
@@ -59,10 +66,16 @@ pub mod notifications;
 pub mod notify;
 pub mod offline_cache;
 pub mod package_probe;
+pub mod port_mods; // Dev-OS fork
+pub mod port_updates;
 pub mod power_save;
 pub mod pr_builds;
 pub mod prefs;
 pub mod ps4_pkg;
+pub mod screen_rate; // Dev-OS fork
+// Dev-OS fork
+pub mod pad_support;
+pub mod play_status;
 pub mod quit;
 pub mod realtime;
 pub mod rendering;
@@ -79,9 +92,11 @@ pub mod steam_page_helper;
 pub mod steam_sessions;
 pub mod steam_shortcuts;
 pub mod steam_sync;
+pub mod streaming; // Dev-OS fork
 pub mod support;
 pub mod taskbar_badge;
 pub mod taskbar_identity;
+pub mod to_finish;
 pub mod torrent;
 pub mod tray;
 #[cfg(windows)]

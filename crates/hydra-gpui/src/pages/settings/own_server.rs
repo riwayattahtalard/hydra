@@ -6,6 +6,7 @@ use gpui::{Context, Entity, ParentElement, SharedString, Styled, div, prelude::*
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::local_server;
 use hydra_core::own_server::{self, CheckError, Found, Server};
+use hydra_core::server_finder::{self, Nearby};
 
 use super::{Group, SettingsPage, group};
 use crate::app::tr;
@@ -25,6 +26,9 @@ pub struct Form {
     moving: bool,
     /// Whether this PC can run the server; asked once, on a worker
     available: Option<bool>,
+    /// The servers of the network; asked when the section first shows
+    nearby: Option<Vec<Nearby>>,
+    looking: bool,
 }
 
 fn save_failed(cx: &mut gpui::App) {
@@ -56,7 +60,19 @@ fn switch_to(server: Option<Server>, cx: &mut gpui::App) {
 }
 
 fn ask(server: Option<Server>, cx: &mut gpui::App) {
+    let same = |server: &Server| own_server::saved().is_some_and(|now| now.id == server.id);
     let (title, description) = match &server {
+        Some(server) if same(server) => (
+            say("Follow your server?", "Suivre votre serveur ?").to_string(),
+            format!(
+                "{}\n\n{}",
+                server.address,
+                say(
+                    "It is the same server at another address. Marelle restarts on it, still signed in.",
+                    "C'est le même serveur, à une autre adresse. Marelle redémarre dessus, toujours connectée.",
+                )
+            ),
+        ),
         Some(server) if server.local => (
             say("Use this PC?", "Utiliser ce PC ?").to_string(),
             say(
@@ -322,6 +338,148 @@ impl SettingsPage {
         );
     }
 
+    /// Looks for servers on the network, the first time on its own.
+    fn look_nearby(&mut self, cx: &mut Context<Self>) {
+        if self.own_server.looking {
+            return;
+        }
+        self.own_server.looking = true;
+        cx.notify();
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "own-server-nearby",
+            || server_finder::find(&hydra_store::http_client()),
+            move |nearby, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.own_server.looking = false;
+                    page.own_server.nearby = Some(nearby);
+                    cx.notify();
+                });
+            },
+        );
+    }
+
+    /// Picked in the list: as if its address had been typed.
+    fn pick_nearby(&mut self, nearby: Nearby, cx: &mut Context<Self>) {
+        if self.own_server.busy || self.own_server.moving {
+            return;
+        }
+        let address = nearby.found.server.address.clone();
+        self.own_server_field(cx)
+            .update(cx, |state, cx| state.emplace(&address, cx));
+        self.found(nearby.found, cx);
+    }
+
+    /// The servers found, without the one in use.
+    fn nearby_rows(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        if self.own_server.nearby.is_none() {
+            self.look_nearby(cx);
+        }
+        let current = own_server::saved();
+        let others: Vec<Nearby> = self
+            .own_server
+            .nearby
+            .iter()
+            .flatten()
+            .filter(|n| {
+                current.is_none_or(|now| {
+                    now.id != n.found.server.id || now.address != n.found.server.address
+                })
+            })
+            .cloned()
+            .collect();
+        let looking = self.own_server.looking;
+        let words = if looking {
+            say(
+                "Looking for a server on your network…",
+                "Recherche d'un serveur sur votre réseau…",
+            )
+        } else if others.is_empty() {
+            say(
+                "No other server found on your network.",
+                "Aucun autre serveur trouvé sur votre réseau.",
+            )
+        } else {
+            say("Found on your network", "Trouvé sur votre réseau")
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .text_color(hex(theme::MUTED))
+                    .child(words)
+                    .when(!looking, |d| {
+                        d.child(
+                            button("own-server-look", ButtonTheme::Outline)
+                                .label(say("Look again", "Chercher à nouveau"))
+                                .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| {
+                                    page.look_nearby(cx)
+                                })),
+                        )
+                    }),
+            )
+            .children(others.into_iter().enumerate().map(|(i, nearby)| {
+                let same = current.is_some_and(|now| now.id == nearby.found.server.id);
+                let state = if same {
+                    say(
+                        "Your server, at a new address",
+                        "Votre serveur, à une nouvelle adresse",
+                    )
+                } else if nearby.found.empty {
+                    say("Ready, no account yet", "Prêt, encore sans compte")
+                } else {
+                    say("Has accounts already", "A déjà des comptes")
+                };
+                let address = nearby.found.server.address.clone();
+                let name = if nearby.host.is_empty() {
+                    "Marelle".to_string()
+                } else {
+                    nearby.host.clone()
+                };
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(16.))
+                    .px(px(16.))
+                    .py(px(12.))
+                    .rounded(px(13.))
+                    .bg(hex(crate::marelle::RAISED))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().text_color(hex(crate::marelle::INK)).child(name))
+                            .child(
+                                div()
+                                    .text_color(hex(theme::MUTED))
+                                    .child(format!("{state} ({})", address.replace("http://", ""))),
+                            ),
+                    )
+                    .child(
+                        button(
+                            SharedString::from(format!("own-server-nearby-{i}")),
+                            ButtonTheme::Primary,
+                        )
+                        .label(if same {
+                            say("Follow", "Suivre")
+                        } else {
+                            say("Use", "Utiliser")
+                        })
+                        .on_click(cx.listener(
+                            move |page: &mut SettingsPage, _, _, cx| {
+                                page.pick_nearby(nearby.clone(), cx)
+                            },
+                        )),
+                    )
+            }))
+            .into_any_element()
+    }
+
     pub(super) fn own_server_section(&mut self, cx: &mut Context<Self>) -> Option<Group> {
         if own_server::overridden() {
             return None;
@@ -330,8 +488,8 @@ impl SettingsPage {
         let local = current.is_some_and(|server| server.local);
         let note = match current {
             Some(server) if server.local => say(
-                "Marelle runs its own server on this PC. Everything stays here, and works while Marelle is open. The day your Raspberry Pi is ready, type its address and its invitation code: your account, library and saves move there.",
-                "Marelle fait tourner son propre serveur sur ce PC. Tout reste ici, et fonctionne tant que Marelle est ouverte. Le jour où votre Raspberry Pi est prêt, tapez son adresse et son code d'invitation : votre compte, votre bibliothèque et vos sauvegardes y sont transférés.",
+                "Marelle runs its own server on this PC. Everything stays here, and works while Marelle is open. The day your Raspberry Pi is ready, pick it below or type its address, with its invitation code: your account, library and saves move there.",
+                "Marelle fait tourner son propre serveur sur ce PC. Tout reste ici, et fonctionne tant que Marelle est ouverte. Le jour où votre Raspberry Pi est prêt, choisissez-le ci-dessous ou tapez son adresse, avec son code d'invitation : votre compte, votre bibliothèque et vos sauvegardes y sont transférés.",
             )
             .to_string(),
             Some(server) => format!(
@@ -349,7 +507,9 @@ impl SettingsPage {
         let empty = state.read(cx).as_str().trim().is_empty();
         let (busy, moving) = (self.own_server.busy, self.own_server.moving);
         let code = local.then(|| self.own_server_code(cx));
+        let copies = local.then(|| self.copies_section(cx));
         let offer_this_pc = !local && self.this_pc_available(cx);
+        let nearby = self.nearby_rows(cx);
         Some(
             group(say("My server", "Mon serveur").into())
                 .child(
@@ -374,6 +534,7 @@ impl SettingsPage {
                         ),
                     )
                 })
+                .child(nearby)
                 .child(
                     div()
                         .flex()
@@ -415,6 +576,7 @@ impl SettingsPage {
                             )
                         }),
                 )
+                .when_some(copies, |d, copies| d.child(copies))
                 .when_some(inbox(), |d, inbox| {
                     d.child(
                         div()

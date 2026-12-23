@@ -13,6 +13,8 @@ serde_json.workspace = true
 log.workspace = true
 reqwest.workspace = true
 base64.workspace = true
+# Dev-OS fork: the networks to look for a Marelle server on.
+if-addrs = "0.13"
 # Gzipped request bodies (`HydraApi::put_gzip`).
 flate2 = "1"
 prost = "0.14"

@@ -53,6 +53,7 @@ pub mod logger;
 // Dev-OS fork: the user's own server instead of Hydra's
 pub mod local_server;
 pub mod own_server;
+pub mod play_status;
 pub mod process;
 pub mod profile;
 pub mod profile_image;
@@ -64,6 +65,8 @@ pub mod rival;
 pub mod save_gate;
 pub mod scan;
 pub mod screenshots;
+pub mod server_finder; // Dev-OS fork
+pub mod smart_shelves;
 pub mod social;
 pub mod souvenir_sync;
 pub mod souvenir_worker;

@@ -345,6 +345,75 @@ pub fn move_to(user_data: &Path, target: &str, code: &str) -> Result<(), String>
     result
 }
 
+/// A copy of the accounts the server made here, one a day.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Backup {
+    pub file: String,
+    /// `2026-12-23`, or none for the state before the last restore
+    pub day: Option<String>,
+    pub bytes: u64,
+}
+
+const BEFORE_RESTORE: &str = "before-restore.db";
+
+/// The copies kept here, newest first, the one before the last restore at
+/// the end. Reads the disk.
+pub fn backups(user_data: &Path) -> Vec<Backup> {
+    let folder = data_dir(user_data).join("backups");
+    let mut found: Vec<Backup> = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let file = entry.file_name().into_string().ok()?;
+            let day = file
+                .strip_prefix("main-")
+                .and_then(|name| name.strip_suffix(".db"))
+                .filter(|day| chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").is_ok())
+                .map(str::to_string);
+            (day.is_some() || file == BEFORE_RESTORE).then_some(Backup {
+                bytes: entry.metadata().ok()?.len(),
+                file,
+                day,
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| b.day.cmp(&a.day));
+    found
+}
+
+/// Puts a copy back in place of the accounts in use. The server stops
+/// meanwhile and starts again either way. Not on the UI thread.
+pub fn restore(user_data: &Path, backup: &str) -> Result<(), String> {
+    let server = own_server::saved()
+        .filter(|server| server.local)
+        .ok_or("restore/failed")?;
+    stop();
+    let result = server_dir()
+        .and_then(|dir| command(&dir, &data_dir(user_data), server))
+        .ok_or_else(|| "restore/failed".to_string())
+        .and_then(|mut command| {
+            command
+                .args(["src/restore.ts", backup])
+                .stdin(Stdio::null())
+                .output()
+                .map_err(|error| error.to_string())
+        })
+        .and_then(|output| {
+            if output.status.success() {
+                return Ok(());
+            }
+            Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+        });
+    if let Err(error) = &result {
+        log::error!("local server: the restore failed: {error}");
+    }
+    // The last thread sees `stopping` within its second
+    std::thread::sleep(Duration::from_millis(1200));
+    start(user_data);
+    result
+}
+
 fn send(user_data: &Path, server: &Server, target: &str, code: &str) -> Result<(), String> {
     let output = server_dir()
         .and_then(|dir| command(&dir, &data_dir(user_data), server))
@@ -400,6 +469,26 @@ mod tests {
         ] {
             assert_eq!(recent_enough(version), good, "{version}");
         }
+    }
+
+    #[test]
+    fn the_copies_come_newest_first() {
+        let dir = std::env::temp_dir().join(format!("local-backups-{}", std::process::id()));
+        let folder = dir.join(FOLDER).join("backups");
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in [
+            "main-2026-12-21.db",
+            BEFORE_RESTORE,
+            "main-2026-12-23.db",
+            "main-2026-12-24.db.part",
+            "main-nonsense.db",
+        ] {
+            std::fs::write(folder.join(name), "x").unwrap();
+        }
+        let days: Vec<_> = backups(&dir).into_iter().map(|b| b.day).collect();
+        let day = |day: &str| Some(day.to_string());
+        assert_eq!(days, [day("2026-12-23"), day("2026-12-21"), None]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

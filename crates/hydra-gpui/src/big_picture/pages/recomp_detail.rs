@@ -1106,6 +1106,17 @@ impl View {
                         }),
                     ));
                 }
+                if self.install.installed && self.item.mods.is_some() {
+                    let path = format!("/mods/{}", self.item.slug);
+                    buttons.push(quiet_button(
+                        "recomp-detail-mods",
+                        "Mods",
+                        "puzzle-piece",
+                        Handler::new(move |_, cx| {
+                            crate::big_picture::navigate(&path, cx);
+                        }),
+                    ));
+                }
                 if !self.item.games.is_empty() {
                     let count = self.item.games.len();
                     buttons.push(quiet_button(

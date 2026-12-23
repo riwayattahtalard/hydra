@@ -48,9 +48,12 @@ mod library;
 mod library_detail;
 mod library_modals;
 // Dev-OS fork
+mod bilan_face; // Dev-OS fork
+mod cleanup_face; // Dev-OS fork
 mod downloads_face;
 mod emulator_face;
 mod marelle;
+mod mods_face; // Dev-OS fork
 mod nav;
 /// Dev-OS fork: what Marelle does without Hydra's company
 mod ours;
@@ -431,6 +434,7 @@ fn main() {
                 });
             });
             services::collections::install(cx);
+            services::port_updates::install(cx); // Dev-OS fork
             services::game_menu::init(cx);
             services::features::load(cx);
             app::start_session(cx);

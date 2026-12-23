@@ -35,6 +35,9 @@ pub use steam::{on_steam_openid_return, on_steam_sync_finished, on_steam_sync_pr
 
 #[path = "integrations_epic.rs"]
 mod epic;
+// Dev-OS fork
+#[path = "integrations_gog.rs"]
+mod gog;
 pub use epic::{on_epic_state, on_epic_sync, on_epic_sync_finished};
 
 fn t(key: &str) -> SharedString {
@@ -572,6 +575,7 @@ fn card_action(card: &'static str, action: &str, cx: &mut App) {
         "retroachievements" => ra_action(action, cx),
         "steam" => steam::on_action(action, cx),
         "epic" => epic::on_action(action, cx),
+        "gog" => gog::on_action(action, cx),
         _ => {}
     }
 }
@@ -803,6 +807,8 @@ fn card_view(
         svg()
             .path(icon(if card.id == "steam" {
                 "steam-integration-logo"
+            } else if card.id == "gog" {
+                "gog-integration-logo"
             } else {
                 "epic-integration-logo"
             }))
@@ -1025,11 +1031,15 @@ impl SettingsPage {
                     vec![
                         steam::card(s, signed_in),
                         epic::card(s, signed_in),
+                        gog::card(), // Dev-OS fork
                         ra_card(s, signed_in),
                     ],
                     s.started,
                     s.note_width.clone(),
-                    s.ra.loading || steam::animating(s, signed_in) || epic::animating(s),
+                    s.ra.loading
+                        || steam::animating(s, signed_in)
+                        || epic::animating(s)
+                        || gog::animating(),
                 )
             }
             None => (Vec::new(), now, Rc::default(), false),

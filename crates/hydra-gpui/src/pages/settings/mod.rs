@@ -6,6 +6,7 @@ pub(crate) mod account;
 mod ally_back_buttons;
 mod ally_xbox;
 mod appearance;
+mod backups;
 pub(crate) mod compat;
 mod debrid;
 mod developer;
@@ -23,6 +24,8 @@ mod pr_builds;
 pub(crate) mod replacement;
 pub(crate) mod screenshots;
 mod sources;
+mod streaming;
+mod updates;
 
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -158,6 +161,10 @@ pub struct SettingsPage {
     debrid: debrid::Forms,
     /// Dev-OS fork
     own_server: own_server::Form,
+    /// Dev-OS fork: the copies of this PC's server
+    copies: backups::Copies,
+    /// Dev-OS fork: Sunshine and Moonlight
+    streaming: streaming::Form,
     emulation: emulation::State,
     compat: compat::State,
     shots: screenshots::State,
@@ -258,6 +265,8 @@ impl SettingsPage {
             blocked: Vec::new(),
             debrid: Default::default(),
             own_server: Default::default(),
+            copies: Default::default(),
+            streaming: Default::default(),
             emulation: Default::default(),
             compat: Default::default(),
             shots: Default::default(),
@@ -309,6 +318,8 @@ impl SettingsPage {
             .or_else(|| find(stored.as_deref()))
             .unwrap_or("general");
         self.fill_fields(cx);
+        self.forget_copies();
+        self.forget_streaming();
         if let Some(url) = source_url.filter(|u| !u.is_empty()) {
             self.select("download_sources", cx);
             self.open_add_source(url, cx);
@@ -1210,6 +1221,10 @@ impl SettingsPage {
             .child(self.offline_cache_section(cx))
             // Dev-OS fork: the user's own server
             .when_some(self.own_server_section(cx), |d, section| d.child(section))
+            // Dev-OS fork: this PC's games on another device
+            .when_some(self.streaming_section(cx), |d, section| d.child(section))
+            // Dev-OS fork: Marelle's own updates
+            .child(self.updates_section(cx))
             // Dev-OS fork: no themes, no updates from Hydra (`ours`)
             .when(crate::ours::HYDRA_COMPANY, |d| {
                 d.child(group(tr("settings.appearance")).child(self.appearance(cx)))

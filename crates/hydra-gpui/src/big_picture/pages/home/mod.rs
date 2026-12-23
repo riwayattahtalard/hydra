@@ -16,6 +16,7 @@ mod data;
 mod hero;
 // Dev-OS fork: Marelle's rows of covers
 pub(in crate::big_picture) mod shelves;
+mod updates;
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -76,6 +77,10 @@ fn weekly_item_id(game: &HomeGame) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Section {
     Hero,
+    /// Dev-OS fork: ports and emulators to update
+    Updates,
+    /// Dev-OS fork: the games being played and to play
+    Finish,
     Weekly,
     Trending,
     Challenge,
@@ -308,10 +313,16 @@ impl HomePage {
         });
     }
 
-    fn available_sections(&self) -> Vec<Section> {
+    fn available_sections(&self, updates: bool, finish: bool) -> Vec<Section> {
         let mut sections = Vec::new();
         if self.featured.is_some() || !self.court.games().is_empty() {
             sections.push(Section::Hero);
+        }
+        if updates {
+            sections.push(Section::Updates);
+        }
+        if finish {
+            sections.push(Section::Finish);
         }
         if !self.weekly.is_empty() {
             sections.push(Section::Weekly);
@@ -635,11 +646,19 @@ impl HomePage {
             self.last_focus = focus;
         }
 
-        let sections = self.available_sections();
+        let updates = crate::services::port_updates::entity(cx);
+        let has_updates = updates
+            .as_ref()
+            .is_some_and(|u| shelves::on() && !u.read(cx).items.is_empty());
+        let has_finish = shelves::on()
+            && !crate::services::to_finish::list(&crate::app::library(), 1).is_empty();
+        let sections = self.available_sections(has_updates, has_finish);
         let region_target =
             |section: Section, entry: FocusDirection| -> Option<FocusOverrideTarget> {
                 let region = match section {
                     Section::Hero => return None,
+                    Section::Updates => updates::REGION_ID,
+                    Section::Finish => updates::FINISH_REGION_ID,
                     Section::Weekly => WEEKLY_GAMES_CAROUSEL_REGION_ID,
                     Section::Trending => TRENDING_GAMES_CAROUSEL_REGION_ID,
                     Section::Challenge => HARD_PLATINUMS_GRID_REGION_ID,
@@ -795,12 +814,29 @@ impl HomePage {
                         .render(actions, down, up, (page_w, page_h.max(420.)), window)
                 });
 
+                let updates_row = updates.filter(|_| has_updates).and_then(|u| {
+                    updates::render(
+                        u.read(cx),
+                        &previous_above(Section::Updates),
+                        next_below(Section::Updates),
+                        inner_w,
+                    )
+                });
+                let finish_row = has_finish
+                    .then(|| {
+                        updates::to_finish(
+                            &previous_above(Section::Finish),
+                            next_below(Section::Finish),
+                            inner_w,
+                        )
+                    })
+                    .flatten();
                 let weekly = self.render_carousel(
                     crate::marelle::say("Popular this week", "Populaire cette semaine"),
                     CardVariant::Vertical,
                     WEEKLY_GAMES_CAROUSEL_REGION_ID,
                     Section::Weekly,
-                    &hero_actions_target,
+                    &previous_above(Section::Weekly),
                     next_below(Section::Weekly),
                     inner_w,
                     window,
@@ -849,6 +885,8 @@ impl HomePage {
                     .children(hero)
                     .children(court)
                     .when(has_court, |d| d.child(div().h(px(theme::spacing(8.)))))
+                    .children(updates_row)
+                    .children(finish_row)
                     .children(weekly)
                     .children(trending)
                     .children(challenge)

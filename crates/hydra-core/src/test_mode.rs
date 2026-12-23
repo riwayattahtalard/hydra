@@ -131,7 +131,14 @@ pub fn is_pressed_account_write(method: &str, path: &str) -> bool {
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     let favorite = matches!(
         parts.as_slice(),
-        ["profile", "games", _, _, "favorite" | "unfavorite"]
+        // Dev-OS fork: the status
+        [
+            "profile",
+            "games",
+            _,
+            _,
+            "favorite" | "unfavorite" | "status"
+        ]
     );
     // POST /profile/games, and the ROM import's `sync_profile_batch`
     let add = (path == "/profile/games" || path == "/profile/games/batch")

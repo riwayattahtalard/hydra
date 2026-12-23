@@ -33,6 +33,11 @@ pub fn columns() -> (usize, f32) {
     marelle::tiles(shell::container_width() - 9. - 2. * SIDE, MIN_COVER, GAP)
 }
 
+/// The width of `least` wide cards that fill the page's rows.
+pub fn tile_width(least: f32, gap: f32) -> f32 {
+    marelle::tiles(shell::container_width() - 9. - 2. * SIDE, least, gap).1
+}
+
 /// A 3:4 cover with its name and a line under it. `images` stack, the last
 /// loaded on top.
 pub fn cover_tile(
@@ -285,6 +290,15 @@ impl HomePage {
                     .gap(px(14.))
                     .child(marelle::title(say("Resume", "Reprendre"), 24.))
                     .child(self.resume.clone()),
+            )
+            .when(
+                crate::services::port_updates::entity(cx)
+                    .is_some_and(|u| !u.read(cx).items.is_empty()),
+                |d| d.child(self.updates.clone()),
+            )
+            .when(
+                !crate::services::to_finish::list(&crate::app::library(), 1).is_empty(),
+                |d| d.child(self.finish.clone()),
             )
             .child(
                 div()

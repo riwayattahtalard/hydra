@@ -4,6 +4,7 @@ mod diag;
 mod guard;
 mod instance;
 mod link;
+mod pace; // Dev-OS fork
 mod present;
 mod registry;
 mod renderer;

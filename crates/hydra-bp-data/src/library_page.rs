@@ -215,7 +215,11 @@ pub fn matches_tab(game: &LibraryGame, tab: &str) -> bool {
         "favorites" => game.flag("favorite"),
         "completed" => is_completed(game),
         "all" => true,
-        collection => game.collection_ids().iter().any(|id| id == collection),
+        collection => match hydra_core::smart_shelves::Shelf::parse(collection) {
+            // Dev-OS fork: a shelf the library fills by itself
+            Some(shelf) => shelf.holds(game, hydra_core::smart_shelves::now()),
+            None => game.collection_ids().iter().any(|id| id == collection),
+        },
     }
 }
 

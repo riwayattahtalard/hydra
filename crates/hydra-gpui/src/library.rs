@@ -2868,18 +2868,19 @@ impl LibraryPage {
                     let glyph = match *s {
                         "steam" => ("bi-steam", 14.),
                         "epic" => ("epic-integration-logo", 14.),
+                        "gog" => ("gog-integration-logo", 16.), // Dev-OS fork
                         _ => ("hydra-source", 16.),
                     };
                     let i = entries.len();
                     entries.push((
-                        tr(&format!("library.library_{s}")),
+                        crate::services::gog::source_name(s),
                         menu_keys::MenuAction::Source(source.clone()),
                     ));
                     item(
                         i,
                         SharedString::from(format!("source-{s}")),
                         Some(glyph),
-                        tr(&format!("library.library_{s}")),
+                        crate::services::gog::source_name(s),
                         None,
                         Some(effective_sources.iter().any(|e| e == s)),
                         false,

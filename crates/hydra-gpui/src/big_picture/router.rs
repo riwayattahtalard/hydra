@@ -32,6 +32,20 @@ pub enum Route {
     RecompCatalog,
     /// Dev-OS fork: `emulators`, standalone Emulators section.
     Emulators,
+    /// Dev-OS fork: `bilan`, the look back at a month or a year.
+    Bilan,
+    /// Dev-OS fork: `cleanup`, the disk cleanup.
+    Cleanup,
+    /// Dev-OS fork: `mods/:slug`, a port's mods and texture packs
+    Mods {
+        slug: String,
+    },
+    /// Dev-OS fork: `performance/:shop/:objectId`, what a game changes on
+    /// the machine.
+    Performance {
+        shop: String,
+        object_id: String,
+    },
     /// Dev-OS fork: `recompilation/:objectId/:slug`, RecompLauncher game details.
     Recompilation {
         object_id: String,
@@ -61,6 +75,15 @@ impl Route {
             ["library"] => Route::Library,
             ["recompilations"] => Route::RecompCatalog,
             ["emulators"] => Route::Emulators,
+            ["bilan"] => Route::Bilan,
+            ["cleanup"] => Route::Cleanup,
+            ["mods", slug] => Route::Mods {
+                slug: slug.to_string(),
+            },
+            ["performance", shop, object_id] => Route::Performance {
+                shop: shop.to_string(),
+                object_id: object_id.to_string(),
+            },
             ["profile"] => Route::Profile { user_id: None },
             ["profile", user] => Route::Profile {
                 user_id: Some(user.to_string()),

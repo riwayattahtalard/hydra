@@ -45,6 +45,10 @@ pub const GAME_PAGE_REGION_ID: &str = "game-page";
 pub const RECOMP_CATALOG_REGION_ID: &str = "recomp-catalog-page";
 pub const RECOMP_DETAIL_REGION_ID: &str = "recomp-detail-page";
 pub const EMULATORS_PAGE_REGION_ID: &str = "emulators-page";
+pub const BILAN_PAGE_REGION_ID: &str = "bilan-page";
+pub const PERFORMANCE_PAGE_REGION_ID: &str = "performance-page";
+pub const MODS_PAGE_REGION_ID: &str = "mods-page";
+pub const CLEANUP_PAGE_REGION_ID: &str = "cleanup-page";
 
 /// The shop and object id of a game route.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -221,6 +225,22 @@ pub fn get_big_picture_content_entry_region_id_from_pathname(
 
     if normalized_pathname.starts_with("/emulators") {
         return Some(EMULATORS_PAGE_REGION_ID);
+    }
+
+    if normalized_pathname.starts_with("/bilan") {
+        return Some(BILAN_PAGE_REGION_ID);
+    }
+
+    if normalized_pathname.starts_with("/performance/") {
+        return Some(PERFORMANCE_PAGE_REGION_ID);
+    }
+
+    if normalized_pathname.starts_with("/mods/") {
+        return Some(MODS_PAGE_REGION_ID);
+    }
+
+    if normalized_pathname.starts_with("/cleanup") {
+        return Some(CLEANUP_PAGE_REGION_ID);
     }
 
     if normalized_pathname.starts_with("/recompilation/") {

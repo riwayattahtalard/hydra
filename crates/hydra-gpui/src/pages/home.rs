@@ -135,6 +135,10 @@ pub struct HomePage {
     recomp: gpui::Entity<super::home_recomp::HomeRecomp>,
     // Dev-OS fork: the "Continue" section
     resume: gpui::Entity<super::home_resume::HomeResume>,
+    // Dev-OS fork: "Updates ready"
+    updates: gpui::Entity<super::home_updates::HomeUpdates>,
+    // Dev-OS fork: "To finish"
+    finish: gpui::Entity<super::home_finish::HomeFinish>,
     scroll: ScrollArea,
     category: &'static str,
     loading: bool,
@@ -156,9 +160,15 @@ impl EventEmitter<NavEvent> for HomePage {}
 
 impl HomePage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // Dev-OS fork: the section comes and goes with its updates
+        if let Some(updates) = crate::services::port_updates::entity(cx) {
+            cx.observe(&updates, |_, _, cx| cx.notify()).detach();
+        }
         let mut page = HomePage {
             recomp: cx.new(super::home_recomp::HomeRecomp::new),
             resume: cx.new(super::home_resume::HomeResume::new),
+            updates: cx.new(super::home_updates::HomeUpdates::new),
+            finish: cx.new(super::home_finish::HomeFinish::new),
             scroll: ScrollArea::new(),
             category: "hot",
             loading: true,

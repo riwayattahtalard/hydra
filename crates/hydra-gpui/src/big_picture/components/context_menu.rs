@@ -40,6 +40,8 @@ pub struct ContextMenuItem {
     /// Gives the focus back when the menu closes (default true).
     pub restore_focus_on_close: bool,
     pub on_select: Option<Handler>,
+    /// Dev-OS fork: picking it changes the menu's rows, then focuses this one.
+    pub swap_to: Option<String>,
     /// An icon from `assets/icons` (an octicon, such as the download icon)
     /// in place of a phosphor `bp-` icon: name and size.
     pub icon_asset: Option<(&'static str, f32)>,
@@ -56,6 +58,7 @@ impl ContextMenuItem {
             restore_focus_on_close: true,
             on_select: None,
             icon_asset: None,
+            swap_to: None,
         }
     }
 
@@ -85,6 +88,11 @@ impl ContextMenuItem {
         self
     }
 
+    /// Dev-OS fork: the menu stays open with other rows, `item` focused.
+    pub fn swap_to(mut self, item: impl Into<String>) -> Self {
+        self.swap_to = Some(item.into());
+        self
+    }
     pub fn on_select(mut self, handler: Handler) -> Self {
         self.on_select = Some(handler);
         self
@@ -104,6 +112,7 @@ pub fn item_focus_id(key: &str, item_id: &str) -> String {
 
 /// The menu just opened: plays the select cue.
 pub fn opened() {
+    super::game_context_menu_items::menu_opened();
     nav::audio::play(nav::audio::Cue::Select);
 }
 
@@ -162,6 +171,7 @@ impl ContextMenu {
         actions.press.b = Some(ScreenActionDefinition::Handler(close.clone()));
         nav::screen_actions(format!("{region}-back"), actions);
 
+        super::filter_panel::settle_focus(window);
         let pointer = nav::pointer_events();
         let on_close = self.on_close.clone();
         let restore_focus_id = self.restore_focus_id.clone();
@@ -203,12 +213,18 @@ impl ContextMenu {
                                     item.restore_focus_on_close,
                                 );
                                 let disabled = item.disabled;
+                                let swap = item.swap_to.map(|id| format!("{region}-{id}"));
                                 Handler::new(move |window, cx| {
                                     if disabled {
                                         return;
                                     }
                                     if let Some(run) = &run {
                                         (run.0)(window, cx);
+                                    }
+                                    if let Some(id) = &swap {
+                                        super::filter_panel::focus_when_drawn(id.clone());
+                                        cx.refresh_windows();
+                                        return;
                                     }
                                     (close.0)(window, cx);
                                 })

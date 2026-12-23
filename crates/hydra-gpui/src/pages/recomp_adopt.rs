@@ -14,6 +14,10 @@ use hydra_recomp::model::{Catalog, sanitize_slug};
 /// Adopts what RecompLauncher's `library.json` lists. Worker thread.
 /// Returns how many ports were added.
 pub fn adopt_launcher_library(catalog: &Catalog) -> usize {
+    // it writes a marker into the real game folders
+    if hydra_core::test_mode::block("RecompLauncher installs adoption") {
+        return 0;
+    }
     let library = launcher_library::read(&launcher_library::default_roots());
     let db = crate::app::db();
     let mut added = 0;

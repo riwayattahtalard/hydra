@@ -261,7 +261,12 @@ fn overlay_content(
                     .flex_col()
                     .items_start()
                     .gap(px(18.))
-                    .child(super::marelle::tags(shop, object_id, platform))
+                    .child(super::marelle::tags(
+                        shop,
+                        object_id,
+                        platform,
+                        props.game.is_some_and(|g| g.str("gogId").is_some()),
+                    ))
                     .child(head)
                     .when(!description.is_empty(), |d| {
                         d.child(
@@ -413,8 +418,14 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
             .with(FocusDirection::Right, right)
             .with(FocusDirection::Down, down.clone())
     };
+    // Dev-OS fork: a game that isn't here can be played from a PC that has it
+    let offer = game
+        .filter(|g| !g.is_playable() && !props.is_game_running)
+        .and_then(|g| crate::services::elsewhere::offers(g).into_iter().next());
     let primary_right = if catalog_actions {
         item(ids::HERO_DOWNLOAD_OPTIONS_ID)
+    } else if offer.is_some() {
+        item(ids::HERO_STREAM_ID)
     } else if show_favorite {
         item(ids::HERO_OPEN_SETTINGS_ID)
     } else {
@@ -423,6 +434,8 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
     let primary_overrides = overrides(home.clone(), primary_right);
     let settings_left = if catalog_actions {
         item(ids::HERO_DOWNLOAD_OPTIONS_ID)
+    } else if offer.is_some() {
+        item(ids::HERO_STREAM_ID)
     } else if has_primary {
         item(ids::HERO_PRIMARY_ACTION_ID)
     } else {
@@ -537,6 +550,21 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
         (Some(add), Some(options), None)
     };
 
+    // Dev-OS fork
+    let stream = offer.map(|offer| {
+        let mut b = Button::new(ids::HERO_STREAM_ID, offer.label())
+            .variant(Variant::Secondary)
+            .icon(offer.icons().1, 22.)
+            .on_click(Handler::new(move |_, cx| offer.clone().take(cx)))
+            .accept_mouse_in_gamepad_mode()
+            .navigation_overrides(overrides(
+                item(ids::HERO_PRIMARY_ACTION_ID),
+                item(ids::HERO_OPEN_SETTINGS_ID),
+            ));
+        b.radius = Some(14.);
+        b
+    });
+
     let cloud = props.cloud.clone().map(|(icon, label)| {
         let mut b = Button::new(ids::HERO_OPEN_CLOUD_SAVE_ID, label)
             .variant(Variant::Secondary)
@@ -598,6 +626,7 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
             .gap(px(16.))
             .children(primary.map(|b| b.render(window)))
             .children(download_options.map(|b| b.render(window)))
+            .children(stream.map(|b| div().grayscale_text().child(b.render(window))))
             .when(has_divider, |d| d.child(vertical_divider()))
             // the translucent buttons' labels are grayscale (no opaque box under
             // them in their layer), the primary's LCD

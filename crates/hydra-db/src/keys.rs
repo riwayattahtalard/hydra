@@ -52,6 +52,9 @@ pub const LEADERBOARD_NOTIFICATIONS_SHOWN: &str = "leaderboardNotificationsShown
 pub const RECOMPILATION_INSTALLS: &str = "recompilationInstalls";
 pub const RECOMPILATION_LAST_PARENT: &str = "recompilationLastParent";
 pub const THEMES: &str = "themes";
+/// Dev-OS fork: how well a Steam game takes a controller (`full`, `partial`,
+/// `none`), by game key.
+pub const PAD_SUPPORT: &str = "padSupport";
 
 /// The Electron app's `localStorage` (sidebar width, filters, …), imported
 /// once from Chromium's storage and kept here afterwards.

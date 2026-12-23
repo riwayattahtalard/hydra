@@ -66,6 +66,11 @@ pub struct Shell {
     notifications: Option<Entity<crate::pages::notifications::NotificationsPage>>,
     /// Dev-OS fork: the RecompLauncher catalog.
     recomp_catalog: Option<Entity<crate::pages::recomp_catalog::RecompCatalogPage>>,
+    /// Dev-OS fork
+    bilan: Option<Entity<crate::pages::bilan::BilanPage>>,
+    cleanup: Option<Entity<crate::pages::cleanup::CleanupPage>>,
+    performance: Option<Entity<crate::pages::performance::PerformancePage>>,
+    mods: Option<Entity<crate::pages::mods::ModsPage>>,
     shop: Option<Entity<crate::pages::shop::ShopPage>>,
     achievements: Option<Entity<crate::pages::achievements::AchievementsPage>>,
     recompilation: Option<Entity<crate::pages::recompilation::RecompilationPage>>,
@@ -551,6 +556,10 @@ impl Shell {
             settings: None,
             notifications: None,
             recomp_catalog: None,
+            bilan: None,
+            cleanup: None,
+            performance: None,
+            mods: None,
             shop: None,
             achievements: None,
             recompilation: None,
@@ -606,6 +615,11 @@ impl Shell {
         self.sidebar.update(cx, |s, cx| s.set_library(&groups, cx));
         // the Epic library artwork queue (signed in)
         crate::services::epic_artwork_queue::schedule(&groups);
+        // Dev-OS fork: what the shelves and "To finish" need to know
+        crate::services::pad_support::library_loaded(&groups);
+        crate::services::streaming::follow_library();
+        crate::services::gog::follow_library();
+        crate::services::to_finish::library_loaded(&groups, cx);
         self.page
             .update(cx, |p, cx| p.set_library(groups, loaded.library_len, cx));
         // the record may have changed (executable chosen, game added or removed)
@@ -923,6 +937,39 @@ impl Shell {
             && let Some(page) = &self.leaderboards
         {
             page.update(cx, |p, _| p.close());
+        }
+        // Dev-OS fork
+        if route == RouteName::Performance {
+            let page = self
+                .performance
+                .get_or_insert_with(|| cx.new(crate::pages::performance::PerformancePage::new))
+                .clone();
+            if let [shop, object_id, ..] = location.segments()[..] {
+                page.update(cx, |p, cx| p.open(shop, object_id, cx));
+            }
+        }
+        if route == RouteName::Mods {
+            let page = self
+                .mods
+                .get_or_insert_with(|| cx.new(crate::pages::mods::ModsPage::new))
+                .clone();
+            if let [slug, ..] = location.segments()[..] {
+                page.update(cx, |p, cx| p.open(slug, cx));
+            }
+        }
+        if route == RouteName::Cleanup {
+            let page = self
+                .cleanup
+                .get_or_insert_with(|| cx.new(crate::pages::cleanup::CleanupPage::new))
+                .clone();
+            page.update(cx, |p, cx| p.open(cx));
+        }
+        if route == RouteName::Bilan {
+            let page = self
+                .bilan
+                .get_or_insert_with(|| cx.new(crate::pages::bilan::BilanPage::new))
+                .clone();
+            page.update(cx, |p, cx| p.open(cx));
         }
         if route == RouteName::Leaderboards {
             let page = match &self.leaderboards {
@@ -1338,6 +1385,18 @@ impl Render for Shell {
             }
             (RouteName::Notifications, _) if self.notifications.is_some() => {
                 self.notifications.clone().unwrap().into_any_element()
+            }
+            (RouteName::Performance, _) if self.performance.is_some() => {
+                self.performance.clone().unwrap().into_any_element()
+            }
+            (RouteName::Mods, _) if self.mods.is_some() => {
+                self.mods.clone().unwrap().into_any_element()
+            }
+            (RouteName::Cleanup, _) if self.cleanup.is_some() => {
+                self.cleanup.clone().unwrap().into_any_element()
+            }
+            (RouteName::Bilan, _) if self.bilan.is_some() => {
+                self.bilan.clone().unwrap().into_any_element()
             }
             (RouteName::RecompCatalog, _) if self.recomp_catalog.is_some() => {
                 self.recomp_catalog.clone().unwrap().into_any_element()

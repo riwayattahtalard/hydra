@@ -168,6 +168,7 @@ pub fn shutdown() {
 }
 
 fn on_event(event: Event, cx: &mut App) {
+    crate::services::port_updates::on_event(&event, cx); // Dev-OS fork
     match &event {
         // the game page's PC versions tip goes once a port is installed
         Event::Install {

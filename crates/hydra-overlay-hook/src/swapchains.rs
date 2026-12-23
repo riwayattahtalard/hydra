@@ -317,6 +317,15 @@ pub(crate) fn before_present(this: *mut c_void, flags: u32) {
     }
 }
 
+/// Dev-OS fork: the frame limit, once the frame is shown.
+pub(crate) fn hold_frame(flags: u32) {
+    if flags & DXGI_PRESENT_TEST.0 == 0
+        && let Some(link) = link()
+    {
+        link.hold_frame();
+    }
+}
+
 pub(crate) fn after_present(this: *mut c_void, result: HRESULT) {
     if result != DXGI_ERROR_DEVICE_REMOVED && result != DXGI_ERROR_DEVICE_RESET {
         return;

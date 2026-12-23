@@ -170,6 +170,7 @@ const PAGE_REGION_ID: &str = "profile-page";
 const SCREENSHOTS_PAGING: &str = "profile-screenshots";
 const HERO_ACTIONS_REGION_ID: &str = "profile-hero-actions";
 const SIGN_OUT_BUTTON_ID: &str = "profile-hero-sign-out";
+const BILAN_BUTTON_ID: &str = "profile-hero-bilan"; // Dev-OS fork
 const EXTERNAL_PRIMARY_ACTION_ID: &str = "profile-hero-external-primary";
 const EXTERNAL_SECONDARY_ACTION_ID: &str = "profile-hero-external-secondary";
 const EXTERNAL_TERTIARY_ACTION_ID: &str = "profile-hero-external-tertiary";
@@ -1286,7 +1287,7 @@ impl ProfilePage {
             .map(sections::friend_item_id);
         let first_social = first_achievement.clone().or(first_friend.clone());
         let hero_actions = if own {
-            Some(SIGN_OUT_BUTTON_ID.to_string())
+            Some(BILAN_BUTTON_ID.to_string()) // Dev-OS fork
         } else {
             hero_user
                 .filter(|p| !external_actions(p).is_empty())
@@ -1734,10 +1735,21 @@ impl ProfilePage {
         // the own profile's Sign out
         let actions = own.then(|| {
             Group::horizontal(HERO_ACTIONS_REGION_ID).scope(|| {
-                let overrides = FocusOverrides::new()
+                // Dev-OS fork: the look back at a month or a year, before it
+                let bilan = FocusOverrides::new()
                     .with(
                         FocusDirection::Left,
                         FocusOverrideTarget::item(nav_ids::BIG_PICTURE_SIDEBAR_PROFILE_ID),
+                    )
+                    .with(
+                        FocusDirection::Right,
+                        FocusOverrideTarget::item(SIGN_OUT_BUTTON_ID),
+                    )
+                    .with(FocusDirection::Down, sections::target(first_content));
+                let overrides = FocusOverrides::new()
+                    .with(
+                        FocusDirection::Left,
+                        FocusOverrideTarget::item(BILAN_BUTTON_ID),
                     )
                     .with(FocusDirection::Right, FocusOverrideTarget::Block)
                     // down to the first content
@@ -1748,6 +1760,16 @@ impl ProfilePage {
                     .items_center()
                     .gap(px(theme::spacing(4.)))
                     .child(nav::elements::region_probe(HERO_ACTIONS_REGION_ID))
+                    .child(
+                        Button::new(BILAN_BUTTON_ID, crate::marelle::say("Look back", "Bilan"))
+                            .variant(Variant::Secondary)
+                            .icon("calendar", 20.)
+                            .navigation_overrides(bilan)
+                            .on_click(Handler::new(|_, cx| {
+                                crate::big_picture::navigate("/bilan", cx);
+                            }))
+                            .render(window),
+                    )
                     .child(
                         Button::new(SIGN_OUT_BUTTON_ID, tr("user_profile.sign_out"))
                             .variant(Variant::Danger)

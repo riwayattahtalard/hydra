@@ -6,6 +6,7 @@ extern crate alloc;
 mod env;
 mod id;
 mod layout;
+mod pace; // Dev-OS fork
 mod region;
 mod session;
 mod slot;
@@ -26,6 +27,7 @@ pub use layout::{
     MAX_FRAME_HEIGHT, MAX_FRAME_WIDTH, PAGE_SIZE, PROCESS_SLOT_SIZE, PROCESS_SLOTS, SLOT_SIZE,
     VERSION,
 };
+pub use pace::Pacer; // Dev-OS fork
 pub use session::{Frame, Placement, SessionView, TargetRect, ViewError};
 pub use slot::{ProcessSlot, SlotSnapshot};
 pub use status::{Api, ProcessKind, evidence, hooks, reason};

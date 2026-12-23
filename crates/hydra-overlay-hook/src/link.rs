@@ -66,6 +66,18 @@ impl Link {
         }
     }
 
+    /// Dev-OS fork: waits for the session's frame limit, while the app that
+    /// set it is there.
+    pub(crate) fn hold_frame(&self) {
+        let fps = self.view.fps_limit();
+        let alive = fps != 0
+            && match self.watch.try_lock() {
+                Ok(mut watch) => watch.is_alive(&self.view, now_ms()),
+                Err(_) => true,
+            };
+        crate::pace::hold(if alive { fps } else { 0 });
+    }
+
     pub(crate) fn view(&self) -> &SessionView {
         &self.view
     }

@@ -40,7 +40,14 @@ unsafe extern "system" fn swap<const K: usize, const V: usize>(device_context: *
         return unsafe { original(device_context) };
     };
     guarded(|| before_swap(device_context as usize));
-    unsafe { original(device_context) }
+    let shown = unsafe { original(device_context) };
+    // Dev-OS fork: the frame limit
+    guarded(|| {
+        if let Some(link) = link() {
+            link.hold_frame();
+        }
+    });
+    shown
 }
 
 unsafe extern "system" fn delete_context<const V: usize>(context: *mut c_void) -> i32 {

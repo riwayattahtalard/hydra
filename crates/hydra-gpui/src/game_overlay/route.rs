@@ -34,6 +34,7 @@ fn foreground() -> Option<u32> {
 
 pub fn sessions_changed() {
     crate::screenshots::on_overlay_sessions_change();
+    crate::services::device_profile::limit_sessions(); // Dev-OS fork
     #[cfg(target_os = "linux")]
     linux::wake();
 }

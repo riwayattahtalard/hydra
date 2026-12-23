@@ -1,0 +1,497 @@
+//! Dev-OS fork: "Updates ready": the installed ports and emulators that are
+//! behind their last release, and the queue that brings them up to date, one
+//! at a time. Shown on the home page of both modes.
+//!
+//! `HYDRA_DEV_PORT_UPDATES=1` shows one of each state, to look at them.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::time::Duration;
+
+use gpui::{App, AppContext, Context, Entity, Global};
+use hydra_emulators::recompilation::{self as recomp, Event};
+use hydra_emulators::updates as emulators;
+
+use crate::app;
+use crate::components::toast;
+use crate::marelle::say;
+use crate::pages::{recomp_shelf, recompilation};
+use crate::ui_thread;
+
+/// How often the releases are looked at again while the app runs.
+const EVERY: Duration = Duration::from_secs(3 * 60 * 60);
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum State {
+    /// To be done with a press
+    Ready,
+    /// To be done on its own page: an installer, or the player's own folder
+    Elsewhere,
+    Waiting,
+    /// 0..1, none while it can't be told
+    Working(Option<f32>),
+    Failed(&'static str),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Update {
+    /// The catalog's slug, `emulator:<system>` for an emulator
+    pub slug: String,
+    pub object_id: String,
+    pub name: String,
+    pub icon: Option<String>,
+    pub installed: Option<String>,
+    pub latest: String,
+    pub state: State,
+}
+
+fn named(version: &str) -> bool {
+    !version.is_empty() && version.len() <= 16
+}
+
+impl Update {
+    fn system(&self) -> Option<&str> {
+        self.slug.strip_prefix("emulator:")
+    }
+
+    /// The release's version, or words for a name that says nothing.
+    pub fn newest(&self) -> String {
+        if named(&self.latest) && self.latest != "latest" {
+            self.latest.clone()
+        } else {
+            say("new version", "nouvelle version").into()
+        }
+    }
+
+    pub fn is_emulator(&self) -> bool {
+        self.system().is_some()
+    }
+
+    /// "1.2 → 1.3", or the new one alone.
+    pub fn versions(&self) -> String {
+        let latest = self.newest();
+        match self.installed.as_deref().filter(|v| named(v)) {
+            Some(installed) => format!("{installed} → {latest}"),
+            None => latest,
+        }
+    }
+
+    pub fn can_start(&self) -> bool {
+        matches!(self.state, State::Ready | State::Failed(_))
+    }
+
+    /// Its page in the main window.
+    pub fn path(&self) -> String {
+        match self.system() {
+            Some(system) => format!("/emulators?system={system}"),
+            None => format!("/recompilation/{}/{}", self.object_id, self.slug),
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Updates {
+    pub items: Vec<Update>,
+    queue: VecDeque<String>,
+    working: Option<String>,
+    /// Done in this run: the catalog may name the version differently
+    done: HashSet<String>,
+    checking: bool,
+}
+
+struct UpdatesGlobal(Entity<Updates>);
+
+impl Global for UpdatesGlobal {}
+
+pub fn entity(cx: &App) -> Option<Entity<Updates>> {
+    cx.try_global::<UpdatesGlobal>().map(|g| g.0.clone())
+}
+
+pub fn install(cx: &mut App) {
+    let entity = cx.new(|_| Updates::default());
+    cx.set_global(UpdatesGlobal(entity.clone()));
+    if std::env::var_os("HYDRA_DEV_PORT_UPDATES").is_some() {
+        entity.update(cx, |updates, _| updates.items = dev_items());
+        return;
+    }
+    std::thread::Builder::new()
+        .name("port-updates".into())
+        .spawn(|| {
+            // after what the first screen needs
+            std::thread::sleep(Duration::from_secs(8));
+            loop {
+                ui_thread::invoke(refresh);
+                std::thread::sleep(EVERY);
+            }
+        })
+        .ok();
+}
+
+fn dev_items() -> Vec<Update> {
+    let item = |slug: &str, name: &str, installed: Option<&str>, latest: &str, state| Update {
+        slug: slug.into(),
+        object_id: "ext_dev".into(),
+        name: name.into(),
+        icon: None,
+        installed: installed.map(str::to_string),
+        latest: latest.into(),
+        state,
+    };
+    let working = State::Working(Some(0.42));
+    let failed = State::Failed(reason_text("running".into()));
+    vec![
+        item(
+            "a",
+            "Ship of Harkinian",
+            Some("9.0.2"),
+            "9.1.0",
+            State::Ready,
+        ),
+        item("b", "Zelda 64: Recompiled", Some("1.2.0"), "1.2.1", working),
+        item("emulator:dolphin", "Dolphin", None, "2609", failed),
+        item(
+            "emulator:ps2",
+            "PCSX2",
+            Some("2.2.0"),
+            "v2.4.0",
+            State::Elsewhere,
+        ),
+        item(
+            "c",
+            "Sonic Unleashed",
+            Some("1.0.3"),
+            "1.1.0",
+            State::Waiting,
+        ),
+    ]
+}
+
+/// What is behind, from the catalog on disk (refreshed first when stale).
+/// Worker thread.
+fn find() -> Vec<Update> {
+    if let Some(Err(error)) = recomp_shelf::refresh(false) {
+        log::warn!("port updates: {error}");
+    }
+    let Some((catalog, _)) = recomp_shelf::local() else {
+        return Vec::new();
+    };
+    let db = app::db();
+    let downloads = recompilation::downloads_path();
+    let installed = recomp_shelf::installed();
+    let (releases, _) = hydra_recomp::emulators::load_disk(&hydra_recomp::default_cache_dir());
+    let behind: HashMap<String, emulators::Outdated> =
+        emulators::outdated(&db, &downloads, &releases)
+            .into_iter()
+            .map(|found| (hydra_recomp::emulators::slug(&found.system), found))
+            .collect();
+    catalog
+        .items
+        .iter()
+        .filter_map(|item| {
+            let (version, one_press) = if item.emulator.is_some() {
+                let found = behind.get(&item.slug)?;
+                (found.installed.clone(), found.in_place)
+            } else {
+                let version = installed.get(&item.slug)?.version.clone();
+                if !hydra_recomp::filters::has_update(version.as_deref(), &item.version) {
+                    return None;
+                }
+                let r = recomp::Ref::parse(&item.object_id, &item.slug)?;
+                (version, !recomp::install_state(&db, &r, &downloads).linked)
+            };
+            Some(Update {
+                slug: item.slug.clone(),
+                object_id: item.object_id.clone(),
+                name: item.name.clone(),
+                icon: item.icon_url.clone().or_else(|| item.cover_url.clone()),
+                installed: version.filter(|v| !v.is_empty()),
+                latest: item.version.clone(),
+                state: if one_press {
+                    State::Ready
+                } else {
+                    State::Elsewhere
+                },
+            })
+        })
+        .collect()
+}
+
+pub fn refresh(cx: &mut App) {
+    let Some(entity) = entity(cx) else { return };
+    if entity.update(cx, |u, _| std::mem::replace(&mut u.checking, true)) {
+        return;
+    }
+    ui_thread::spawn("port-updates", find, move |found, cx| {
+        entity.update(cx, |updates, cx| {
+            updates.checking = false;
+            updates.merge(found);
+            cx.notify();
+        });
+    });
+}
+
+impl Updates {
+    /// What was found, with what the queue is doing kept.
+    fn merge(&mut self, found: Vec<Update>) {
+        let before = std::mem::take(&mut self.items);
+        self.items = found
+            .into_iter()
+            .filter(|update| !self.done.contains(&update.slug))
+            .map(|mut update| {
+                let busy = before.iter().find(|b| {
+                    b.slug == update.slug && !matches!(b.state, State::Ready | State::Elsewhere)
+                });
+                if let Some(busy) = busy {
+                    update.state = busy.state.clone();
+                }
+                update
+            })
+            .collect();
+    }
+
+    fn set(&mut self, slug: &str, state: State, cx: &mut Context<Self>) {
+        if let Some(item) = self.items.iter_mut().find(|i| i.slug == slug)
+            && item.state != state
+        {
+            item.state = state;
+            cx.notify();
+        }
+    }
+
+    /// How many a press on "Update all" would do.
+    pub fn ready(&self) -> usize {
+        self.items.iter().filter(|i| i.can_start()).count()
+    }
+
+    fn add(&mut self, slugs: Vec<String>, cx: &mut Context<Self>) {
+        for slug in slugs {
+            self.set(&slug, State::Waiting, cx);
+            self.queue.push_back(slug);
+        }
+        self.next(cx);
+    }
+
+    fn next(&mut self, cx: &mut Context<Self>) {
+        if self.working.is_some() {
+            return;
+        }
+        let Some(slug) = self.queue.pop_front() else {
+            return;
+        };
+        let Some(item) = self.items.iter().find(|i| i.slug == slug).cloned() else {
+            return self.next(cx);
+        };
+        self.working = Some(slug.clone());
+        self.set(&slug, State::Working(None), cx);
+        let updates = cx.entity();
+        ui_thread::spawn(
+            "port-update",
+            move || run(&item),
+            move |result, cx| {
+                updates.update(cx, |updates, cx| {
+                    updates.working = None;
+                    match result {
+                        Ok(()) => {
+                            updates.items.retain(|i| i.slug != slug);
+                            updates.done.insert(slug);
+                        }
+                        Err(reason) => updates.set(&slug, State::Failed(reason_text(reason)), cx),
+                    }
+                    cx.notify();
+                    if updates.queue.is_empty() {
+                        cx.defer(finished);
+                    }
+                    updates.next(cx);
+                });
+            },
+        );
+    }
+}
+
+/// The queue is empty: what is left on screen is what failed.
+fn finished(cx: &mut App) {
+    let failed = entity(cx).is_some_and(|e| {
+        e.read(cx)
+            .items
+            .iter()
+            .any(|i| matches!(i.state, State::Failed(_)))
+    });
+    if failed {
+        toast::warning(
+            say(
+                "Some updates couldn't be installed",
+                "Certaines mises à jour n'ont pas pu être installées",
+            ),
+            cx,
+        );
+    } else {
+        toast::success(say("Everything is up to date", "Tout est à jour"), cx);
+    }
+}
+
+/// Worker thread.
+fn run(update: &Update) -> Result<(), String> {
+    if let Some(system) = update.system() {
+        let slug = update.slug.clone();
+        return emulators::update(
+            &app::db(),
+            &hydra_store::http_client(),
+            system,
+            &recompilation::downloads_path(),
+            move |progress| {
+                let (slug, done) = (slug.clone(), part(progress.loaded, progress.total));
+                let done = done.filter(|_| progress.phase == "downloading");
+                ui_thread::invoke(move |cx| note(&slug, done, cx));
+            },
+        )
+        .map_err(str::to_string);
+    }
+    let r = recomp::Ref::parse(&update.object_id, &update.slug).ok_or("install_failed")?;
+    let result = recompilation::with_ctx(&recompilation::handles(), |ctx| {
+        recomp::install(ctx, &r, None)
+    });
+    if result.ok {
+        Ok(())
+    } else {
+        Err(result.reason.unwrap_or_else(|| "install_failed".into()))
+    }
+}
+
+fn part(loaded: u64, total: Option<u64>) -> Option<f32> {
+    let total = total.filter(|t| *t > 0)?;
+    // whole percents: one draw each
+    Some(((loaded as f64 / total as f64 * 100.).floor() / 100.).min(1.) as f32)
+}
+
+fn note(slug: &str, done: Option<f32>, cx: &mut App) {
+    let Some(entity) = entity(cx) else { return };
+    entity.update(cx, |updates, cx| {
+        if updates.working.as_deref() == Some(slug) {
+            updates.set(slug, State::Working(done), cx);
+        }
+    });
+}
+
+/// A port's install says how far it is; one updated from its own page is no
+/// longer behind.
+pub fn on_event(event: &Event, cx: &mut App) {
+    let Event::Install {
+        slug,
+        phase,
+        loaded,
+        total,
+        ..
+    } = event
+    else {
+        return;
+    };
+    match *phase {
+        "downloading" => note(slug, part(loaded.unwrap_or(0), *total), cx),
+        "extracting" => note(slug, None, cx),
+        "done" => {
+            let Some(entity) = entity(cx) else { return };
+            entity.update(cx, |updates, cx| {
+                if updates.working.as_deref() != Some(slug) {
+                    updates.items.retain(|i| i.slug != *slug);
+                    cx.notify();
+                }
+            });
+        }
+        _ => {}
+    }
+}
+
+fn reason_text(reason: String) -> &'static str {
+    match reason.as_str() {
+        "running" => say("Close it first", "Fermez-le d'abord"),
+        "already_installing" => say("Already being installed", "Déjà en cours d'installation"),
+        "install_folder_unwritable" => say(
+            "Its folder is read-only",
+            "Son dossier est en lecture seule",
+        ),
+        _ => say("It didn't work, try again", "Échec, réessayez"),
+    }
+}
+
+pub fn start(slug: &str, cx: &mut App) {
+    let Some(entity) = entity(cx) else { return };
+    let slug = slug.to_string();
+    entity.update(cx, |updates, cx| {
+        if updates
+            .items
+            .iter()
+            .any(|i| i.slug == slug && i.can_start())
+        {
+            updates.add(vec![slug], cx);
+        }
+    });
+}
+
+pub fn start_all(cx: &mut App) {
+    let Some(entity) = entity(cx) else { return };
+    entity.update(cx, |updates, cx| {
+        let slugs = updates
+            .items
+            .iter()
+            .filter(|i| i.can_start())
+            .map(|i| i.slug.clone())
+            .collect();
+        updates.add(slugs, cx);
+    });
+}
+
+/// What the button of an update says.
+pub fn action_label(state: &State) -> String {
+    match state {
+        State::Ready => say("Update", "Mettre à jour").into(),
+        State::Elsewhere => say("Open", "Ouvrir").into(),
+        State::Waiting => say("Waiting", "En attente").into(),
+        State::Working(Some(done)) => format!("{:.0} %", done * 100.),
+        State::Working(None) => say("Installing…", "Installation…").into(),
+        State::Failed(_) => say("Try again", "Réessayer").into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn update(slug: &str, state: State) -> Update {
+        Update {
+            slug: slug.into(),
+            object_id: "ext_x".into(),
+            name: slug.into(),
+            icon: None,
+            installed: Some("1.0".into()),
+            latest: "1.1".into(),
+            state,
+        }
+    }
+
+    #[test]
+    fn a_refresh_keeps_what_is_going_on() {
+        let mut updates = Updates {
+            items: vec![
+                update("a", State::Working(Some(0.5))),
+                update("b", State::Ready),
+            ],
+            done: HashSet::from(["c".to_string()]),
+            ..Default::default()
+        };
+        updates.merge(vec![
+            update("a", State::Ready),
+            update("b", State::Elsewhere),
+            update("c", State::Ready),
+        ]);
+        let states: Vec<_> = updates.items.iter().map(|i| i.state.clone()).collect();
+        assert_eq!(states, [State::Working(Some(0.5)), State::Elsewhere]);
+        assert_eq!(updates.ready(), 0);
+    }
+
+    #[test]
+    fn a_whole_percent_at_a_time() {
+        assert_eq!(part(1, Some(3)), Some(0.33));
+        assert_eq!(part(5, Some(0)), None);
+        assert_eq!(part(5, None), None);
+        assert_eq!(part(9, Some(3)), Some(1.));
+    }
+}

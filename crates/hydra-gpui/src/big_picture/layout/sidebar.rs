@@ -789,6 +789,20 @@ impl BigPicture {
         );
     }
 
+    /// Dev-OS fork: the disk cleanup's "uninstall", with the same question;
+    /// the focus goes back to `focus_id`.
+    pub(in crate::big_picture) fn ask_uninstall(
+        &mut self,
+        game: &LibraryGame,
+        focus_id: &str,
+        cx: &mut Context<Self>,
+    ) {
+        self.sidebar_request_pending(game, true, cx);
+        if let Some(action) = self.sidebar.pending.as_mut() {
+            action.restore_focus_id = Some(focus_id.to_string());
+        }
+    }
+
     /// Asks to remove the files or the library entry: the focus to give
     /// back is the one before the menu opened.
     fn sidebar_request_pending(
@@ -942,9 +956,18 @@ impl BigPicture {
                 exact("Remove from library?")
             },
             description: if action.remove_files {
-                format!("Remove downloaded files for {title}?").into()
+                // Dev-OS fork: in French too
+                if crate::marelle::french() {
+                    format!("Les fichiers de {title} seront supprimés de ce PC.").into()
+                } else {
+                    format!("Remove downloaded files for {title}?").into()
+                }
             } else {
-                format!("Remove {title} from library?").into()
+                if crate::marelle::french() {
+                    format!("{title} quittera votre bibliothèque.").into()
+                } else {
+                    format!("Remove {title} from library?").into()
+                }
             },
             confirm_label: exact("Remove"),
             cancel_label: exact("Cancel"),

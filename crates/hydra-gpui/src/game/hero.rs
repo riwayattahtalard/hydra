@@ -281,10 +281,15 @@ impl GamePage {
                 Some(logo) => (300. / logo.aspect()).min(150.),
                 None => 52.,
             };
-            super::marelle::tags(&self.route.shop, &self.route.object_id)
-                .absolute()
-                .left(px(24.))
-                .bottom(px(hero_h - meta_bottom + above + 16.))
+            super::marelle::tags(
+                &self.route.shop,
+                &self.route.object_id,
+                crate::app::find_library_game(&self.route.shop, &self.route.object_id)
+                    .is_some_and(|g| g.game.str("gogId").is_some()),
+            )
+            .absolute()
+            .left(px(24.))
+            .bottom(px(hero_h - meta_bottom + above + 16.))
         });
         let logo_el = (loaded && !classics && logo.is_some()).then(|| {
             let logo = logo.unwrap();
@@ -929,6 +934,23 @@ impl GamePage {
                     .when(!downloading, |b| b.on_click(open_modal))
                     .into_any_element()
                 })
+                // Dev-OS fork: a game that isn't here, from a PC that has it or GOG
+                .children(
+                    (!playable && !running)
+                        .then(|| crate::services::elsewhere::offers(&entry.game))
+                        .and_then(|offers| offers.into_iter().next())
+                        .map(|offer| {
+                            outline_button_in(
+                                crate::custom_theme::slot::HERO_PANEL_ACTION,
+                                "hero-elsewhere",
+                                Some(offer.icons().0),
+                                Some(offer.label().into()),
+                                border,
+                                true,
+                            )
+                            .on_click(move |_, _, cx| offer.clone().take(cx))
+                        }),
+                )
                 .when(!super::marelle::on(), |d| {
                     d.child(
                         // div.hero-panel-actions__separator

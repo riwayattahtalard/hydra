@@ -148,6 +148,11 @@ impl SessionHandle {
             .collect()
     }
 
+    /// Dev-OS fork: the most frames a second, 0 without a limit.
+    pub fn set_fps_limit(&self, fps: u32) {
+        self.view().set_fps_limit(fps);
+    }
+
     pub fn set_visible(&self, visible: bool) {
         self.view().set_visible(visible);
     }

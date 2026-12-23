@@ -210,6 +210,7 @@ unsafe extern "system" fn present<const V: usize>(
         unsafe { original(this, sync_interval, flags) }
     };
     guarded(|| swapchains::after_present(this, result));
+    guarded(|| swapchains::hold_frame(flags)); // Dev-OS fork
     result
 }
 
@@ -231,6 +232,7 @@ unsafe extern "system" fn present1<const V: usize>(
         unsafe { original(this, sync_interval, flags, parameters) }
     };
     guarded(|| swapchains::after_present(this, result));
+    guarded(|| swapchains::hold_frame(flags)); // Dev-OS fork
     result
 }
 

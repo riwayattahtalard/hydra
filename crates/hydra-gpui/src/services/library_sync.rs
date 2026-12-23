@@ -281,6 +281,8 @@ pub fn merge_blocking(
         progress,
         epic_connection_id: None,
     };
+    // Dev-OS fork: the statuses chosen while the server was away
+    hydra_core::play_status::send_pending(db, api);
     match sync::merge_with_remote_games(db, api, &ctx) {
         Ok(report) => {
             log::info!(

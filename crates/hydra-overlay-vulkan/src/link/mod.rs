@@ -66,6 +66,14 @@ impl Link {
         }
     }
 
+    /// Dev-OS fork: waits for the session's frame limit, while the app that
+    /// set it is there.
+    pub(crate) fn hold_frame(&self) {
+        let fps = self.view().fps_limit();
+        let alive = fps != 0 && self.host_alive(now_ms());
+        crate::pace::hold(if alive { fps } else { 0 });
+    }
+
     pub(crate) fn drawable(&self, now: u32) -> bool {
         self.view().visible() && self.view().frame_seq() != 0 && self.host_alive(now)
     }

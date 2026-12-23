@@ -394,6 +394,17 @@ impl LibraryPage {
                 page.back_to_top();
             }),
         ));
+        line.push((
+            "library-cleanup".into(),
+            Face::Icon(
+                "hard-drive-18",
+                say("Disk cleanup", "Ménage du disque").into(),
+            ),
+            false,
+            Handler::new(|_, cx| {
+                crate::big_picture::navigate("/cleanup", cx);
+            }),
+        ));
         let order: Vec<String> = line.iter().map(|(id, ..)| id.clone()).collect();
         line.into_iter()
             .enumerate()
@@ -632,9 +643,18 @@ impl LibraryPage {
             ("all".to_string(), say("None", "Aucune").to_string()),
             (
                 "completed".to_string(),
-                say("Completed games", "Jeux terminés").to_string(),
+                say("All achievements", "Tous les succès").to_string(),
             ),
         ];
+        // the ones the library fills by itself
+        collections.extend(
+            hydra_core::smart_shelves::filled(self.data.grouped.iter())
+                .into_iter()
+                .map(|(shelf, count)| {
+                    let name = crate::services::play_status::shelf(shelf);
+                    (shelf.id().to_string(), format!("{name} · {count}"))
+                }),
+        );
         collections.extend(self.collection_names());
         match self.shelf.picker {
             Some(Picker::Sort) => {

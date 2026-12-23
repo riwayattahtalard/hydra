@@ -113,6 +113,22 @@ fn hints(route: &Route) -> Vec<(&'static str, &'static str)> {
             ("↓", t("About the game", "À propos du jeu")),
         ],
         Route::Settings => vec![("A", t("Edit", "Modifier")), back],
+        Route::Mods { .. } => vec![
+            (
+                "A",
+                t(
+                    "Install, turn on or off",
+                    "Installer, activer ou désactiver",
+                ),
+            ),
+            ("X", t("Remove", "Retirer")),
+            back,
+        ],
+        Route::Cleanup => vec![
+            ("A", t("Uninstall", "Désinstaller")),
+            ("X", t("Move or cancel", "Déplacer ou annuler")),
+            back,
+        ],
         _ => vec![("A", t("Select", "Sélectionner")), back],
     }
 }

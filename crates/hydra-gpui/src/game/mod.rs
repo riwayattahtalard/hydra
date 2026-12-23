@@ -46,6 +46,7 @@ mod side_achievements;
 mod torrent_step;
 mod torrent_tree;
 mod transfer_ui;
+pub(crate) use transfer_ui::transfer_done; // Dev-OS fork
 mod widgets;
 
 /// A modal the game page opens once it is up (the repacks, the options

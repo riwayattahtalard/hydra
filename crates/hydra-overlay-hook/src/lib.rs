@@ -11,6 +11,7 @@ mod gl;
 mod guard;
 mod hooks;
 mod link;
+mod pace; // Dev-OS fork
 mod queue;
 mod swapchains;
 mod wake;
