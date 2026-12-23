@@ -157,7 +157,14 @@ pub fn friend() -> UserFriend {
 /// conversation already going.
 pub fn available() -> bool {
     app::api().is_logged_in()
+        // Dev-OS fork: there is support where there is a server of ours
+        && reachable()
         && (super::library_sync::has_active_subscription() || has_conversation())
+}
+
+/// Dev-OS fork: somebody can answer (the user's own server is set).
+pub fn reachable() -> bool {
+    !cw::base_url().is_empty()
 }
 
 pub fn has_conversation() -> bool {
@@ -360,8 +367,11 @@ fn started_session(generation: u64) -> Result<Option<(Arc<Client>, Session)>, Su
 /// identity and the conversation's labels. The requests run without the
 /// shared lock, so the UI thread never waits for Chatwoot.
 fn session_blocking(generation: u64) -> Result<(Arc<Client>, Session), SupportError> {
-    // a test run never reaches the support team
-    if hydra_core::test_mode::skip("support chat (Chatwoot)") {
+    // a test run never reaches the support team (Dev-OS fork: unless it
+    // names a server to try)
+    if std::env::var_os("HYDRA_SUPPORT_URL").is_none()
+        && hydra_core::test_mode::skip("support chat (Chatwoot)")
+    {
         return Err(SupportError::Network("test mode".into()));
     }
     if let Some(started) = started_session(generation)? {
@@ -462,9 +472,8 @@ fn on_session(
             s.conversation = Some(conversation);
         }
     });
-    if has_conversation() {
-        connect_socket(&session.pubsub_token);
-    }
+    // Dev-OS fork: always, as the team may write first
+    connect_socket(&session.pubsub_token);
     refresh_views(cx);
 }
 
@@ -589,7 +598,8 @@ pub fn resume(_cx: &mut App) {
         return;
     }
     let user_id = shared().user_id.clone();
-    if app::storage_get(&token_key(&user_id)).is_none_or(|t| t.is_empty()) {
+    // Dev-OS fork: on our own server the team may write first
+    if !reachable() {
         return;
     }
     let generation = generation();

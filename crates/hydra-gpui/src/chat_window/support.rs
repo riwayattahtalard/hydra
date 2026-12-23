@@ -1220,7 +1220,8 @@ impl ChatWindow {
                         .flex_none()
                         .text_color(hex(theme::BODY)),
                 )
-                .child(tr("support.mark_solved"))
+                // Dev-OS fork: short, or it covers the name in a small window
+                .child(crate::marelle::say("Solved", "Résolu"))
                 .into_any_element(),
         )
     }

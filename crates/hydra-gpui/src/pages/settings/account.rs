@@ -534,59 +534,58 @@ impl SettingsPage {
                         ),
                     )
             }))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.))
-                    .child(group_title(tr("settings.hydra_cloud")))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(16.))
-                            .children(lines.into_iter().map(|l| {
+            // Dev-OS fork: no payments, no gifts (`ours`)
+            .when(crate::ours::HYDRA_COMPANY, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.))
+                        .child(group_title(tr("settings.hydra_cloud")))
+                        .child(div().flex().flex_col().gap(px(16.)).children(
+                            lines.into_iter().map(|l| {
                                 div()
                                     .text_size(px(11.67))
                                     .text_color(hex(theme::BODY))
                                     .child(l)
-                            })),
-                    )
-                    .child(
-                        div().flex().child(
-                            button("account-checkout", ButtonTheme::Outline)
-                                .glyph("cloud", 16.)
-                                .label(action)
-                                .on_click(|_, _, _| {
-                                    crate::services::checkout::open_checkout(Default::default())
-                                }),
+                            }),
+                        ))
+                        .child(
+                            div().flex().child(
+                                button("account-checkout", ButtonTheme::Outline)
+                                    .glyph("cloud", 16.)
+                                    .label(action)
+                                    .on_click(|_, _, _| {
+                                        crate::services::checkout::open_checkout(Default::default())
+                                    }),
+                            ),
                         ),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.))
-                    .child(group_title(tr("settings.cloud_gifts")))
-                    .child(
-                        checkbox(
-                            "account-gifts",
-                            gifts,
-                            tr("settings.allow_cloud_gifts"),
-                            busy,
-                        )
-                        .when(!busy, |d| {
-                            d.on_click(cx.listener(move |page: &mut SettingsPage, _, _, cx| {
-                                page.save_account(
-                                    "allowCloudGifts",
-                                    if gifts { "false" } else { "true" },
-                                    cx,
-                                )
-                            }))
-                        }),
-                    ),
-            )
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.))
+                        .child(group_title(tr("settings.cloud_gifts")))
+                        .child(
+                            checkbox(
+                                "account-gifts",
+                                gifts,
+                                tr("settings.allow_cloud_gifts"),
+                                busy,
+                            )
+                            .when(!busy, |d| {
+                                d.on_click(cx.listener(move |page: &mut SettingsPage, _, _, cx| {
+                                    page.save_account(
+                                        "allowCloudGifts",
+                                        if gifts { "false" } else { "true" },
+                                        cx,
+                                    )
+                                }))
+                            }),
+                        ),
+                )
+            })
             .child(
                 div()
                     .flex()

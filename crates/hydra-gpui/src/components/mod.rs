@@ -18,6 +18,8 @@ pub mod game_card;
 pub mod gamification;
 pub mod grow;
 pub mod guide_link;
+// Dev-OS fork
+pub mod help_modal;
 pub mod image_crop;
 pub mod inline_edit;
 pub(crate) mod input_viewport;

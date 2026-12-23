@@ -154,6 +154,8 @@ fn content(n: &Merged) -> (String, String) {
             ),
         ),
         "BADGE_RECEIVED" => ("New badge received".into(), or("badgeName", "")),
+        // Dev-OS fork: our own support
+        "SUPPORT_MESSAGE" => crate::ours::support_notification(or("displayName", "")),
         "REVIEW_UPVOTE" => (
             format!("{} got an upvote", or("gameTitle", "Your review")),
             format!("{} upvotes on your review.", or("upvoteCount", "1")),

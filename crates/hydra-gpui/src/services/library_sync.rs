@@ -356,6 +356,8 @@ pub fn sync_download_sources_from_api(subscribed: bool) {
         return;
     }
     std::thread::spawn(move || {
+        // Dev-OS fork: the sources that came along to the user's own server
+        hydra_core::own_server::register_sources(&db, &api);
         let profile_sources = match api.get("/profile/download-sources", &[], Options::default()) {
             Ok(Value::Array(sources)) => sources,
             Ok(_) => Vec::new(),

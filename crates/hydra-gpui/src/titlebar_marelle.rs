@@ -248,9 +248,10 @@ impl TitleBar {
                         cx.listener(|_, _, _, cx| cx.emit(NavEvent::Navigate("/downloads".into()))),
                     )
             }))
-            .when(self.signed_in, |bar| {
-                bar.child(super::feedback_button(route))
-            })
+            .when(
+                self.signed_in && crate::services::support::reachable(),
+                |bar| bar.child(super::feedback_button(route)),
+            )
             .child(bell)
             .child(
                 block("title-bar-big-picture")

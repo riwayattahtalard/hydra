@@ -82,6 +82,9 @@ fn table(code: &str) -> Option<&'static Table> {
         // Dev-OS fork: Marelle in place of Hydra
         for (key, text) in &mut table.strings {
             *text = brand::rename(key, std::mem::take(text));
+            if let Some(ours) = brand::own_words(code, key) {
+                *text = ours.to_string();
+            }
         }
         table
     }))

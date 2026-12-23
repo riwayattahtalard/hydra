@@ -178,7 +178,8 @@ pub fn init(cx: &mut App) {
         apply_theme(Some(theme), cx);
         return;
     }
-    let theme = store::active(&crate::app::db());
+    // Dev-OS fork: Marelle has its own look, no theme changes it
+    let theme = store::active(&crate::app::db()).filter(|_| crate::ours::HYDRA_COMPANY);
     apply_theme(theme, cx);
 }
 

@@ -10,6 +10,11 @@ use crate::app;
 
 /// POST /auth/payment, then the checkout in the browser.
 pub fn open_checkout(options: CheckoutOptions) {
+    // Dev-OS fork: see `ours`
+    if !crate::ours::HYDRA_COMPANY {
+        crate::ui_thread::invoke(crate::ours::explain_locked);
+        return;
+    }
     let (db, api) = (app::db(), app::api());
     let refresh_token = db.get::<Value>(keys::AUTH).and_then(|a| {
         a.get("refreshToken")

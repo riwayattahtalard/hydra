@@ -340,6 +340,8 @@ impl HydraApi {
         let request_body = json!({ "refreshToken": refresh });
         let call = Call::new("post", "/auth/refresh", Some(&request_body));
         call.log_request();
+        // Dev-OS fork: as in `request`
+        crate::local_server::wait();
         let response = self
             .client
             .post(format!("{}/auth/refresh", self.base))
@@ -428,6 +430,8 @@ impl HydraApi {
     }
 
     fn request(&self, method: Method, path: &str, options: Options) -> RequestBuilder {
+        // Dev-OS fork: the server this PC runs may still be starting
+        crate::local_server::wait();
         let token = self
             .auth
             .lock()

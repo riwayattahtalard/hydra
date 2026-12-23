@@ -79,6 +79,16 @@ pub fn article_url(language: &str, key: &str) -> Option<String> {
 /// A guide link's click: the article in the browser. Unknown keys do
 /// nothing.
 pub fn open_article(key: &str) {
+    // Dev-OS fork: our own guides, in the app
+    if !crate::ours::HYDRA_COMPANY {
+        let key = key.to_string();
+        crate::ui_thread::invoke(move |cx| {
+            if !crate::components::help_modal::open(&key, cx) {
+                log::warn!("No help guide for {key}");
+            }
+        });
+        return;
+    }
     let language = crate::app::i18n().language().to_string();
     match article_url(&language, key) {
         Some(url) => crate::services::checkout::open_external(&url),

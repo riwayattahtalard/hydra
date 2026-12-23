@@ -10,6 +10,8 @@
 //! copies it (and the Electron app's `localStorage`) into Hydra's folder; from
 //! then on the copy is Hydra's database.
 
+/// Dev-OS fork: a database copied for another server.
+pub mod duplicate;
 pub mod import;
 pub mod keys;
 pub mod local_storage;

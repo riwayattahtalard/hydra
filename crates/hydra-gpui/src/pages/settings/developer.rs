@@ -22,6 +22,10 @@ const ICON_TILE: f32 = 40.0;
 const STATUS_DOT: f32 = 8.0;
 
 pub(super) fn available(cx: &App) -> bool {
+    // Dev-OS fork: Hydra's staging and its builds to try
+    if !crate::ours::HYDRA_COMPANY {
+        return false;
+    }
     let session = app::session(cx);
     let session = session.read(cx);
     let role = session

@@ -52,6 +52,8 @@ mod downloads_face;
 mod emulator_face;
 mod marelle;
 mod nav;
+/// Dev-OS fork: what Marelle does without Hydra's company
+mod ours;
 mod overlay;
 mod pace;
 mod pages;
@@ -263,6 +265,8 @@ fn main() {
         eprintln!("hydra: already running; handed the launch over");
         return;
     }
+    // Dev-OS fork: which server this run uses, before the first read of it
+    hydra_core::own_server::prepare(&user_data, hydra_db::paths::electron_user_data().as_deref());
     startup::set_logs(user_data.join(hydra_core::logger::logs_dir_name()));
     startup::install_panic_hook();
     // <userData>/logs, before anything else logs
@@ -293,6 +297,10 @@ fn main() {
     // FFmpeg's OpenSSL needs the Windows certificate store as a PEM file (trailers).
     hydra_media::video::prepare_tls(&user_data);
     let db_name = hydra_db::paths::database_name(&hydra_core::config::api_url());
+    // Dev-OS fork: the user's own server keeps its own copy of the library
+    hydra_core::local_server::start(&user_data);
+    let own_db_name = hydra_core::own_server::prepare_database(&user_data, db_name);
+    let db_name = own_db_name.as_deref().unwrap_or(db_name);
     let electron = hydra_db::paths::electron_user_data();
     let opened = hydra_db::import::open_or_import(&user_data, electron.as_deref(), db_name);
     let db = match opened {
@@ -389,6 +397,7 @@ fn main() {
             whats_new::install(cx);
             recap_takeover::install(cx);
             components::feedback_modal::install(cx);
+            components::help_modal::install(cx); // Dev-OS fork
             pages::settings::integrations::install(cx);
             achievement_notification::install(cx);
             pages::settings::replacement::install(cx);
@@ -596,6 +605,8 @@ fn main() {
             cx.on_app_quit(|cx| {
                 services::social::save_session(cx);
                 hydra_analytics::on_quit();
+                // Dev-OS fork: so a restart finds its port and files free
+                hydra_core::local_server::stop();
                 async {}
             })
             .detach();

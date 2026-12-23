@@ -186,6 +186,11 @@ pub fn show(feature: &str) {
 }
 
 fn show_now(feature: String, cx: &mut App) {
+    // Dev-OS fork: see `ours`
+    if !crate::ours::HYDRA_COMPANY {
+        crate::ours::explain_locked(cx);
+        return;
+    }
     let opening = with(|s| {
         s.feature = feature;
         // opened while closing: it opens again

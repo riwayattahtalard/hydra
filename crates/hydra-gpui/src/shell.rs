@@ -1545,6 +1545,10 @@ impl Render for Shell {
                     crate::overlay::window_layer(window, crate::overlay::priority::MODAL, feedback)
                 }),
             )
+            // Dev-OS fork: our help guides, over the modal that links to them
+            .children(crate::components::help_modal::entity(cx).map(|help| {
+                crate::overlay::window_layer(window, crate::overlay::priority::MODAL + 2, help)
+            }))
             .children(crate::components::content_report::entity(cx).map(|report| {
                 crate::overlay::window_layer(window, crate::overlay::priority::MODAL, report)
             }))

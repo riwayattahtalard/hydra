@@ -318,6 +318,11 @@ pub fn startup_pending(cx: &App) -> bool {
 }
 
 pub fn schedule(cx: &mut App) {
+    // Dev-OS fork: see `ours`
+    if !crate::ours::HYDRA_COMPANY {
+        mark_startup_checked();
+        return;
+    }
     let dev = std::env::var("HYDRA_DEV_WHATS_NEW").ok();
     let forced = dev.is_some();
     if !forced && hydra_core::test_mode::account_writes_blocked() {

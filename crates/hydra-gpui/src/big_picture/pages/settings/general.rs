@@ -447,6 +447,8 @@ fn language_section(window: &mut Window) -> AnyElement {
     let focus_visible = nav::is_focus_visible(LANGUAGE_SECTION_BUTTON_ID);
     let pointer = nav::pointer_events();
     let description = div()
+        // Dev-OS fork: the link goes to Hydra's repository
+        .when(!crate::ours::HYDRA_COMPANY, |d| d.hidden())
         .flex()
         .flex_wrap()
         .child(crate::big_picture::components::exact(

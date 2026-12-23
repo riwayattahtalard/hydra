@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::{
     AnyElement, App, ImageSource, IntoElement, ObjectFit, ParentElement, SharedString, Styled,
-    StyledImage, Window, div, img, px, relative,
+    StyledImage, Window, div, img, prelude::FluentBuilder, px, relative,
 };
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use serde_json::Value;
@@ -172,8 +172,11 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
     if comments.is_some() {
         ids.push(COMMENTS_SELECT_ID.into());
     }
-    ids.push(CLOUD_GIFTS_ID.into());
-    ids.push(HYDRA_CLOUD_ID.into());
+    // Dev-OS fork: no payments, no gifts (`ours`)
+    if crate::ours::HYDRA_COMPANY {
+        ids.push(CLOUD_GIFTS_ID.into());
+        ids.push(HYDRA_CLOUD_ID.into());
+    }
     for blocked in &state.blocked {
         ids.push(format!("account-privacy-blocked-user-{}", blocked.id));
     }
@@ -261,6 +264,9 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
             })
             .render(),
     );
+    if !crate::ours::HYDRA_COMPANY {
+        privacy.pop();
+    }
 
     let section_content = |children: Vec<AnyElement>| {
         div()
@@ -389,11 +395,13 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
             text(&tr("settings.profile_visibility_description")),
             Some(section_content(privacy)),
         ))
-        .child(settings_section(
-            "Hydra Cloud",
-            text("Check your subscription status and manage your Hydra Cloud plan."),
-            Some(section_content(cloud)),
-        ))
+        .when(crate::ours::HYDRA_COMPANY, |d| {
+            d.child(settings_section(
+                "Hydra Cloud",
+                text("Check your subscription status and manage your Hydra Cloud plan."),
+                Some(section_content(cloud)),
+            ))
+        })
         .child(settings_section(
             "Blocked Users",
             text("Review the users you have blocked and unblock them anytime."),

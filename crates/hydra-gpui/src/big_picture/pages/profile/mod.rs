@@ -196,10 +196,11 @@ fn external_actions(profile: &Value) -> Vec<ExternalAction> {
         action,
     };
     let mut actions = Vec::new();
-    if profile
-        .get("canReceiveCloudGift")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+    if crate::ours::HYDRA_COMPANY
+        && profile
+            .get("canReceiveCloudGift")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
     {
         actions.push(entry(
             "Gift Hydra Cloud",

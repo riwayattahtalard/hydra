@@ -22,9 +22,9 @@ use crate::chat::{
 };
 use crate::realtime::{is_timeout, open_stream, random};
 
-/// The Chatwoot server and the support website inbox.
-const DEFAULT_BASE_URL: &str = "https://chatwoot.hydralauncher.gg";
-const DEFAULT_WEBSITE_TOKEN: &str = "g45eTGmZq2mi5tdCE14qaX98";
+// Dev-OS fork: the user's own server answers (`own_server::support_url`),
+// never Hydra's team
+const DEFAULT_WEBSITE_TOKEN: &str = "marelle";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// GET /messages pages: 20 without `after`, up to 100 with it.
 pub const PAGE_SIZE: usize = 20;
@@ -141,7 +141,8 @@ pub fn base_url() -> String {
     std::env::var("HYDRA_SUPPORT_URL")
         .ok()
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| DEFAULT_BASE_URL.to_string())
+        .or_else(crate::own_server::support_url)
+        .unwrap_or_default()
         .trim_end_matches('/')
         .to_string()
 }

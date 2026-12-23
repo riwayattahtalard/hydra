@@ -317,6 +317,11 @@ pub(super) fn api_content(n: &Value, badges: &[Value]) -> (String, String, &'sta
                 false,
             )
         }
+        // Dev-OS fork: our own support
+        "SUPPORT_MESSAGE" => {
+            let (title, description) = crate::ours::support_notification(var(n, "displayName"));
+            (title, description, "comment", false)
+        }
         _ => (tw("notification", &[]), String::new(), "person", false),
     }
 }

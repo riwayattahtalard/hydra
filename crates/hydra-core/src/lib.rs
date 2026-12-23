@@ -50,6 +50,9 @@ pub mod linux_compat;
 pub mod local_notifications;
 pub mod log_payload;
 pub mod logger;
+// Dev-OS fork: the user's own server instead of Hydra's
+pub mod local_server;
+pub mod own_server;
 pub mod process;
 pub mod profile;
 pub mod profile_image;

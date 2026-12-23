@@ -271,6 +271,9 @@ if ($hasLegendary) {
   Write-Warning "no legendary\win32\x64 (-SkipLegendary): Epic installs won't work in this package"
 }
 
+# Dev-OS fork: the user's own server, for this PC, and its Node
+& (Join-Path $PSScriptRoot "prepare-server.ps1") -Dest (Join-Path $app "server")
+
 & $python -I (Join-Path $PSScriptRoot "check-dlls.py") $app
 if ($LASTEXITCODE -ne 0) { throw "a program in the package needs a DLL that the package doesn't have (see above)" }
 & $python -I (Join-Path $PSScriptRoot "scrub-paths.py") $app $homeDir

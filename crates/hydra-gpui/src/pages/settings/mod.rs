@@ -17,6 +17,8 @@ mod emulator_setup;
 pub(crate) mod integrations;
 mod logic;
 mod look;
+// Dev-OS fork: the user's own server
+mod own_server;
 mod pr_builds;
 pub(crate) mod replacement;
 pub(crate) mod screenshots;
@@ -154,6 +156,8 @@ pub struct SettingsPage {
     pr_builds: pr_builds::State,
     blocked: Vec<account::Blocked>,
     debrid: debrid::Forms,
+    /// Dev-OS fork
+    own_server: own_server::Form,
     emulation: emulation::State,
     compat: compat::State,
     shots: screenshots::State,
@@ -253,6 +257,7 @@ impl SettingsPage {
             pr_builds: Default::default(),
             blocked: Vec::new(),
             debrid: Default::default(),
+            own_server: Default::default(),
             emulation: Default::default(),
             compat: Default::default(),
             shots: Default::default(),
@@ -1203,10 +1208,20 @@ impl SettingsPage {
             })
             .when(cfg!(windows), |d| d.child(self.graphics(&p, window, cx)))
             .child(self.offline_cache_section(cx))
-            .child(group(tr("settings.appearance")).child(self.appearance(cx)))
+            // Dev-OS fork: the user's own server
+            .when_some(self.own_server_section(cx), |d, section| d.child(section))
+            // Dev-OS fork: no themes, no updates from Hydra (`ours`)
+            .when(crate::ours::HYDRA_COMPANY, |d| {
+                d.child(group(tr("settings.appearance")).child(self.appearance(cx)))
+            })
             .child(
-                group(tr("settings.updates"))
-                    .child(self.hinted(
+                group(if crate::ours::HYDRA_COMPANY {
+                    tr("settings.updates")
+                } else {
+                    crate::marelle::say("Display and diagnostics", "Affichage et diagnostic").into()
+                })
+                .when(crate::ours::HYDRA_COMPANY, |d| {
+                    d.child(self.hinted(
                         crate::services::app_update::EARLY_ACCESS_PREF,
                         tr("settings.update_early_access"),
                         tr("settings.update_early_access_hint"),
@@ -1223,8 +1238,9 @@ impl SettingsPage {
                         true,
                         cx,
                     ))
-                    // Dev-OS fork: the 4.x logs folder and diagnostic
-                    .child(self.diagnostics_section(cx)),
+                })
+                // Dev-OS fork: the 4.x logs folder and diagnostic
+                .child(self.diagnostics_section(cx)),
             )
             .into_any_element()
     }

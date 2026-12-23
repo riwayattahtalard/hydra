@@ -130,6 +130,13 @@ pub fn open(page: Page, cx: &mut App) {
             move || api.fresh_access_token().unwrap_or_default(),
             move |token, cx| show(&base, page, &language, Some(&token), cx),
         );
+    } else if hydra_core::own_server::saved().is_some_and(|server| server.local) {
+        // Dev-OS fork: the page is on the server this PC may still be starting
+        ui_thread::spawn(
+            "auth-local-server",
+            hydra_core::local_server::wait,
+            move |(), cx| show(&base, page, &language, None, cx),
+        );
     } else {
         show(&base, page, &language, None, cx);
     }

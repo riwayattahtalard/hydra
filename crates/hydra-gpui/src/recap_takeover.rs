@@ -92,6 +92,10 @@ pub fn entity(cx: &App) -> Option<Entity<RecapTakeover>> {
 }
 
 pub fn schedule(cx: &mut App) {
+    // Dev-OS fork: see `ours`
+    if !crate::ours::HYDRA_COMPANY {
+        return;
+    }
     let forced = std::env::var_os("HYDRA_DEV_RECAP_TAKEOVER").is_some();
     if !forced && hydra_core::test_mode::account_writes_blocked() {
         return;

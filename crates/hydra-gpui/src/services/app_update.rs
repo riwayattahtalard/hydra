@@ -191,6 +191,10 @@ fn send_reports(enabled: bool) {
         return;
     }
     let api = hydra_core::config::release_api_url();
+    // Dev-OS fork: no feed, no reports
+    if api.is_empty() {
+        return;
+    }
     let url = format!("{}/neo/releases/health", api.trim().trim_end_matches('/'));
     std::thread::Builder::new()
         .name("update: reports".into())

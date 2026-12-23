@@ -57,6 +57,8 @@ pub fn environment() -> Environment {
 
 pub fn can_switch_environment() -> bool {
     std::env::var_os("MAIN_VITE_API_URL").is_none()
+        // Dev-OS fork: the user's own server has no staging
+        && crate::own_server::saved().is_none()
         && !BUILT_API_URL.is_empty()
         && !BUILT_API_URL.contains("staging")
 }
@@ -75,14 +77,23 @@ pub fn runtime_or(name: &str, built: &'static str) -> String {
 }
 
 pub fn api_url() -> String {
+    // Dev-OS fork: the user's own server
+    if let Some(server) = crate::own_server::saved() {
+        return server.address.clone();
+    }
     service_url("MAIN_VITE_API_URL", BUILT_API_URL, STAGING_API_URL)
 }
 
 pub fn release_api_url() -> String {
-    runtime_or("MAIN_VITE_API_URL", BUILT_API_URL)
+    // Dev-OS fork: Marelle's builds never come from Hydra's release feed
+    String::new()
 }
 
 pub fn auth_url() -> String {
+    // Dev-OS fork: the user's own server
+    if let Some(server) = crate::own_server::saved() {
+        return server.auth_url();
+    }
     service_url(
         "MAIN_VITE_AUTH_URL",
         env!("HYDRA_BUILD_MAIN_VITE_AUTH_URL"),

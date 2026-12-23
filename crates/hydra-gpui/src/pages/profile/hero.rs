@@ -221,7 +221,9 @@ impl ProfilePage {
             .as_ref()
             .map(|p| text(p, "id"))
             .unwrap_or_default();
-        let can_gift = !me
+        // Dev-OS fork: no gifts to buy
+        let can_gift = crate::ours::HYDRA_COMPANY
+            && !me
             && self
                 .profile
                 .as_ref()
