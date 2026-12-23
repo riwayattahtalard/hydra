@@ -1,6 +1,6 @@
 # Dev-OS fork: the quick checks of Marelle's own code, on every push to its
 # branches: its server, the format, and the tests of the crates that need
-# neither a window nor FFmpeg. build.yml makes the packages, on main.
+# no window. build.yml makes the packages, on main.
 name: Marelle
 
 on:
@@ -57,10 +57,12 @@ jobs:
   tests:
     name: Tests
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      # hydra-core reads AVIF pictures through dav1d
+      - uses: ./.github/actions/windows-deps
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.24.0
