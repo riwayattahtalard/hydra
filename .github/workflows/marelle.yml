@@ -1,0 +1,75 @@
+# Dev-OS fork: the quick checks of Marelle's own code, on every push to its
+# branches: its server, the format, and the tests of the crates that need
+# neither a window nor FFmpeg. build.yml makes the packages, on main.
+name: Marelle
+
+on:
+  push:
+    branches:
+      - Dev-OS
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: marelle-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Server (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # a PC runs it on Windows, a Raspberry Pi on ARM Linux
+        os: [windows-2025, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # the one the Windows package carries (prepare-server.ps1)
+          node-version: 22.24.0
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm test
+
+  format:
+    name: Format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  tests:
+    name: Tests
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.24.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: marelle-tests
+          cache-on-failure: true
+      - run: cargo test --locked -p hydra-recomp -p hydra-update -p hydra-core -p hydra-overlay-protocol --lib
+      # the app and its own server understand each other
+      - run: npm ci --omit=dev --ignore-scripts
+        working-directory: server
+      - run: cargo test --locked -p hydra-core --test local_server -- --ignored

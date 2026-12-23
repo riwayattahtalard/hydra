@@ -577,10 +577,12 @@ jobs:
     name: Upload to R2 and post to Discord
     needs: [windows, linux]
     # Pull requests from forks and Dependabot's get no secrets
+    # Dev-OS fork: nor does the fork itself; its packages stay on the run's page
     if: >-
-      github.event_name != 'pull_request' ||
+      github.repository == 'hydralauncher/hydra' &&
+      (github.event_name != 'pull_request' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor != 'dependabot[bot]')
+      github.actor != 'dependabot[bot]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

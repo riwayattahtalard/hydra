@@ -285,3 +285,6 @@ $zip = Join-Path $OutDir "$name.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path $app -DestinationPath $zip
 "{0} ({1:N0} MB)" -f $zip, ((Get-Item $zip).Length / 1MB)
+
+# Dev-OS fork: what tells the installed Marelles about this version
+if (-not $DebugBuild) { & (Join-Path $PSScriptRoot "update-info.ps1") -Zip $zip -Version $version }

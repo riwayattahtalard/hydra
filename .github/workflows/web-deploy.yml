@@ -37,6 +37,8 @@ permissions:
 jobs:
   deploy:
     name: Deploy (${{ inputs.environment || 'staging' }})
+    # Dev-OS fork: Hydra's site, with keys only they have
+    if: github.repository == 'hydralauncher/hydra'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
