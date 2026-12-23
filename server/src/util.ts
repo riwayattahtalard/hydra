@@ -41,4 +41,10 @@ export function normalizeTitle(title: string): string {
 
 export const log = (message: string) => console.log(`${nowIso()} ${message}`);
 export const logError = (message: string, error: unknown) =>
-  console.error(`${nowIso()} ${message}: ${error instanceof Error ? error.message : String(error)}`);
+  console.error(`${nowIso()} ${message}: ${describeError(error)}`);
+/** With its cause: "fetch failed" alone says nothing. */
+function describeError(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const cause = error.cause as { code?: string; message?: string } | undefined;
+  return cause ? `${error.message} (${cause.code ?? cause.message})` : error.message;
+}

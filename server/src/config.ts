@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,6 +16,10 @@ const number = (name: string, fallback: number) => {
   const value = Number(text(name));
   return text(name) !== "" && Number.isFinite(value) ? value : fallback;
 };
+
+// Node gives each address of a site 250 ms to answer: too short for a slow
+// link, or a PC that is still busy starting
+setDefaultAutoSelectFamilyAttemptTimeout(3000);
 
 export const config = {
   port: number("PORT", 3000),

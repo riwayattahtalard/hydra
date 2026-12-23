@@ -18,13 +18,15 @@ const JOBS: [name: string, maxAge: number][] = [
   ["covers", 14 * 24 * HOUR],
   ["steam", 7 * 24 * HOUR],
 ];
-const RETRY = 2 * HOUR;
+/** After a failure (no internet yet, a site that is down), and after a crash. */
+const RETRY = HOUR / 12;
+const RETRY_CRASH = 2 * HOUR;
 
 let worker: Worker | null = null;
 
 function runDue() {
   if (worker || !config.catalogueSync) return;
-  const due = JOBS.filter(([name, age]) => !cached(`job:${name}`, age) && !cached(`job-failed:${name}`, RETRY)).map(([name]) => name);
+  const due = JOBS.filter(([name, age]) => !cached(`job:${name}`, age) && !cached(`job-failed:${name}`, RETRY) && !cached(`job-crashed:${name}`, RETRY_CRASH)).map(([name]) => name);
   if (due.length === 0) return;
   log(`Catalogue: starting ${due.join(", ")}`);
   worker = new Worker(new URL("./worker.ts", import.meta.url), { workerData: due });
@@ -33,14 +35,15 @@ function runDue() {
   worker.on("error", (error) => {
     logError(`Catalogue: ${running} stopped`, error);
     // Out of memory, say: not again right away
-    if (running) keep(`job-failed:${running}`, true);
+    if (running) keep(`job-crashed:${running}`, true);
   });
   worker.on("exit", () => (worker = null));
 }
 
 export function startJobs() {
+  runDue();
+  setInterval(runDue, 60_000).unref();
   const often = () => {
-    runDue();
     if (config.catalogueSync) checkLaunchbox().catch((error) => logError("LaunchBox images", error));
   };
   often();
@@ -53,9 +56,8 @@ export function startJobs() {
  * would stay on the app's screen. The app gives a call 20 seconds. */
 export async function firstGames(shop: "steam" | "launchbox", patience = 15_000) {
   const job = shop === "steam" ? "popular" : "launchbox";
-  const there = () => !config.catalogueSync || cached(`job:${job}`) !== undefined || cached(`job-failed:${job}`) !== undefined;
-  for (const end = Date.now() + patience; !there(); await sleep(200)) {
-    if (Date.now() < end) continue;
+  for (const end = Date.now() + patience; config.catalogueSync && !cached(`job:${job}`); await sleep(200)) {
+    if (Date.now() < end && !cached(`job-failed:${job}`)) continue;
     // Slow to come: what is there already, or "try again" rather than nothing
     if (catalogue.get("SELECT 1 FROM games WHERE shop = ? LIMIT 1", shop)) return;
     throw new ApiError(503, "catalogue/not-ready");
