@@ -54,7 +54,7 @@ test("screenshots: shared, seen by the right people, liked and commented", async
   const one = await ok(ben, "GET", `${wall}/${friends}`);
   assert.deepEqual([one.width, one.height, one.description, one.gameTitle, one.canComment, one.likedByMe], [1920, 1080, "Regarde", "Portal 2", true, false]);
   assert.equal((await fetch(one.imageUrl)).headers.get("content-type"), "image/jpeg");
-  assert.equal((await fetch(one.imageUrl.replace(/sign=\w/, "sign=_"))).status, 403);
+  assert.equal((await fetch(one.imageUrl.replace(/sign=(.)/, (_: string, first: string) => `sign=${first === "A" ? "B" : "A"}`))).status, 403);
   assert.equal((await call(eve, "GET", `${wall}/${friends}`)).body.code, "screenshots/private");
 
   assert.deepEqual(await ok(ben, "POST", `${wall}/${open}/like`), { likedByMe: true, likeCount: 1 });
