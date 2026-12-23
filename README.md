@@ -1,95 +1,99 @@
 <div align="center">
 
-[<img src="resources/icon.png" width="144"/>](https://hydralauncher.gg)
+<img src="crates/hydra-gpui/resources/marelle.png" width="128" alt="Logo de Marelle"/>
 
-  <h1 align="center">Hydra Launcher</h1>
+<h1>Marelle</h1>
 
-  <p align="center">
-    <strong>Hydra Launcher is a gaming platform created to be the single tool that you need in order to manage your gaming library, from PC games to the classics.</strong>
-  </p>
+<p><strong>Tous vos jeux au même endroit : PC, émulation et recompilations, à la souris comme à la manette.</strong></p>
 
-[![build](https://img.shields.io/github/actions/workflow/status/hydralauncher/hydra/build.yml?branch=main)](https://github.com/hydralauncher/hydra/actions/workflows/build.yml)
-[![release](https://img.shields.io/github/v/release/hydralauncher/hydra)](https://github.com/hydralauncher/hydra/releases)
+[![Version](https://img.shields.io/github/v/release/riwayattahtalard/hydra?label=version&color=e8f15b&labelColor=1b1120)](https://github.com/riwayattahtalard/hydra/releases/latest)
+[![Vérifications](https://img.shields.io/github/actions/workflow/status/riwayattahtalard/hydra/marelle.yml?branch=main&label=v%C3%A9rifications&labelColor=1b1120)](https://github.com/riwayattahtalard/hydra/actions/workflows/marelle.yml)
 
-![Hydra Launcher Home Page](docs/screenshot.png)
+![L'accueil de Marelle en Big Picture](docs/images/big-picture.jpg)
 
 </div>
 
-## Download
+Marelle est un lanceur de jeux pour Windows, écrit en Rust. C'est un fork de [Hydra Launcher](https://github.com/hydralauncher/hydra), avec son propre nom, sa propre interface et son propre serveur : il fonctionne sans ceux d'Hydra. Il n'est ni publié ni soutenu par l'équipe d'Hydra.
 
-Get Hydra for Windows and Linux at [hydralauncher.gg](https://hydralauncher.gg). There are no official macOS builds for now.
+## Télécharger
 
-## Features
+Prenez la dernière version sur la [page des versions](https://github.com/riwayattahtalard/hydra/releases/latest) :
 
-### Library
+- `Marelle-…-setup.exe` : l'installateur, qui garde vos réglages et vos données lors d'une mise à jour ;
+- `Hydra-Neo-…-windows-x64.zip` : la version portable, à décompresser où vous voulez.
 
-- Add games you own, or any executable as a custom game, and organize them with collections, favorites and pins
-- Import your Steam library, playtime and achievements by connecting your Steam account
-- Link your Epic Games account to import, install and launch your Epic library
-- Scan your drives for games that are already installed
-- Track playtime for everything you launch through Hydra
-- Customize covers, heroes, logos and icons, or pick artwork from SteamGridDB
-- Create desktop and Steam shortcuts for any game
+Il faut Windows 10 ou 11 en 64 bits. Les fichiers ne sont pas signés : Windows SmartScreen peut afficher un avertissement au premier lancement.
 
-### Catalogue
+## Ce que fait Marelle
 
-- Navigate through a rich catalogue with a powerful suggestion algorithm
-- Discover new games that you haven't played before
-- Read and write reviews, unlocked once you have played a game for a while
-- See ProtonDB ratings on Linux before you install
+### Votre bibliothèque
 
-### Downloads
+![La bibliothèque](docs/images/bibliotheque.jpg)
 
-- Built-in download manager with a queue, pause and resume, seeding control and automatic extraction
-- Debrid service support for faster downloads
+- Réunit vos jeux Steam, Epic Games et GOG, ceux déjà installés sur vos disques et n'importe quel programme que vous ajoutez.
+- Suit le temps de jeu et les succès, et range les jeux par statut : à faire, en cours, terminés, abandonnés.
+- Se range toute seule grâce aux étagères automatiques, avec la rangée « À finir » sur l'accueil.
+- Télécharge avec une file d'attente, la pause et la reprise, et l'extraction automatique.
+- Montre ce qui prend de la place et aide à faire le ménage.
 
-### Hydra Classics
+### Recompilations et portages
 
-- Point Hydra at your ROM folders and get a matched library with covers, metadata and one-click play
-- Works with DuckStation, PCSX2, RPCS3, shadPS4, PPSSPP, Dolphin and RetroArch, and can find or install them for you
-- Recomps: install community recompiled classics that run natively on PC, then point Hydra to your ROM and play
+![Le catalogue des recompilations en Big Picture](docs/images/recompilations.jpg)
 
-### Achievements
+- Le catalogue de [RecompLauncher](https://recomplauncher.com) : des classiques des consoles qui tournent nativement sur PC, du plus récent au plus ancien.
+- Installe le portage, puis utilise votre propre copie du jeu. Un portage déjà présent sur le disque peut être relié sans rien réinstaller.
+- Installe des mods sur les portages qui les acceptent, et signale les mises à jour.
 
-- Unlock achievements with in-game notifications and a custom unlock sound
-- Steam and Epic achievements merged into a single list per game
-- RetroAchievements integration for classic games, plus trophy tracking in RPCS3 and shadPS4
+### Émulation
 
-### Hydra Cloud
+- Indiquez vos dossiers de ROM : Marelle reconnaît les jeux, ajoute les jaquettes et les lance en un clic.
+- Installe et met à jour DuckStation, PCSX2, RPCS3, shadPS4, PPSSPP, Dolphin et RetroArch.
+- Affiche les succès RetroAchievements.
 
-- Save your game progress in the cloud, with automatic sync and conflict resolution
-- Cloud saves for emulator games, memory cards included
-- Save your achievements on the cloud, then show and compare them with other users
-- Souvenirs: a screenshot saved at the moment an achievement unlocks
-- Animated profile pictures and banners
+### Big Picture et consoles portables
 
-### Social
+- Une interface complète pour la manette, sur la télé ou sur une console portable.
+- Sur ROG Ally : boutons arrière M1 et M2, bouton Xbox, puissance et fréquence de l'écran réglées pour chaque jeu.
+- Limite d'images par seconde et compteur d'images par-dessus le jeu.
+- Jeu à distance avec Sunshine et Moonlight.
 
-- Have a nice profile that shows what you are playing to your friends, with visibility controls
-- Add friends by friend code and chat with them without leaving the launcher
-- Capture screenshots with a hotkey or your gamepad, then share them on your profile
-- Climb the leaderboards for playtime, achievements, sessions and more
+### Votre bilan
 
-### Everything else
+![Le bilan de l'année](docs/images/bilan.jpg)
 
-- Big Picture mode for controller-first play on the TV or a handheld
-- Decky Loader plugin for Steam Deck
-- Run Windows games on Linux through Proton and UMU, with per-game Proton versions, Wine prefixes, Winetricks, GameMode and MangoHud
-- [Custom themes](https://hydralauncher.gg/docs/custom-themes) with a built-in editor and a theme store
-- Available in more than 30 languages
+Temps de jeu, jours joués, succès et jeux préférés, par mois ou par année.
 
-## Build from source and contributing
+### Votre propre serveur
 
-Please refer to our documentation: [hydralauncher.gg/docs](https://hydralauncher.gg/docs/building-from-source)
+Compte, sauvegardes, succès, amis, messages, captures et classements passent par un serveur qui est à vous :
 
-Hydra doesn't accept outside pull requests. Issues are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+- **sur votre PC**, sans rien installer : Marelle le lance et l'arrête avec elle ;
+- **sur un Raspberry Pi**, pour partager le même compte entre plusieurs appareils. Marelle le trouve sur votre réseau et y transfère vos données. Voir le [guide du serveur](server/README.md).
 
-## Contributors
+Une copie de sauvegarde est faite chaque jour, et les sept dernières sont gardées.
 
-<a href="https://github.com/hydralauncher/hydra/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=hydralauncher/hydra" />
-</a>
+## Compiler
 
-## License
+Il faut Rust, CMake, LLVM et vcpkg (FFmpeg et dav1d). Le [guide de développement](docs/development.md), en anglais, donne tous les détails.
 
-Hydra is licensed under the [Apache License 2.0 with the Commons Clause](LICENSE): you may use, change and share Hydra, but you may not sell it. Versions published before this license change stay under the MIT License. Some bundled components keep their own licenses; [NOTICE](NOTICE) lists them.
+```powershell
+. tools/env-windows.ps1
+cargo build --workspace
+cargo run -p hydra-gpui
+```
+
+| Dossier | Contenu |
+| --- | --- |
+| `crates/` | l'application et ses bibliothèques, en Rust |
+| `server/` | le serveur de Marelle, en TypeScript |
+| `web/` | la version web d'Hydra |
+| `assets/` | les traductions et les images communes |
+| `tools/package/` | la création du zip et de l'installateur |
+
+## Crédits et licence
+
+Marelle repose sur le travail de l'équipe d'[Hydra Launcher](https://github.com/hydralauncher/hydra) et de ses [contributeurs](https://github.com/hydralauncher/hydra/graphs/contributors). Le catalogue des portages vient de [RecompLauncher](https://recomplauncher.com).
+
+Le code est sous [licence Apache 2.0 avec la Commons Clause](LICENSE) : vous pouvez l'utiliser, le modifier et le partager, mais pas le vendre. Certains composants gardent leur propre licence ; [NOTICE](NOTICE) en donne la liste.
+
+Les captures d'écran utilisent une bibliothèque de démonstration. Les jeux, leurs noms et leurs images appartiennent à leurs éditeurs.
