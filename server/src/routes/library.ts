@@ -46,7 +46,17 @@ function add(userId: string, input: Row) {
       longId(), userId, shop, objectId, time, played, input.isFavorite === true ? 1 : 0, input.isPinned === true ? nowIso() : null, nowIso(),
     );
   }
+  setStatus(findRow(userId, shop, objectId)!, input.playStatus, input.playStatusAt);
   return { shop, objectId };
+}
+
+const STATUSES = ["todo", "playing", "finished", "abandoned", "none"];
+/** The latest choice wins: another computer may send an old one after a time offline. */
+function setStatus(game: Row, status: unknown, at: unknown) {
+  if (!STATUSES.includes(status as string)) return false;
+  const when = date(at) ?? nowIso();
+  if (!game.play_status_at || when >= game.play_status_at) db.run("UPDATE library SET play_status = ?, play_status_at = ? WHERE id = ?", status, when, game.id);
+  return true;
 }
 
 /** `shop=` picks one shop; without it, every shop but the classics. */
@@ -246,6 +256,12 @@ change("hide", "DELETE", "hidden = 0", privacy);
 change("conceal", "PUT", "concealed = 1", privacy);
 change("conceal", "DELETE", "concealed = 0", privacy);
 
+route("PUT", `${ONE}/status`, async (ctx) => {
+  const game = requireRow(requireUser(ctx), ctx.params.shop!, ctx.params.objectId!);
+  const { status, at } = await ctx.json();
+  if (!setStatus(game, status, at)) throw new ApiError(400, "game/bad-status");
+  return {};
+});
 route("PUT", `${ONE}/collection`, async (ctx) => {
   const userId = requireUser(ctx);
   const game = requireRow(userId, ctx.params.shop!, ctx.params.objectId!);

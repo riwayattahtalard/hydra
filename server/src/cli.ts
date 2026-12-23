@@ -1,9 +1,9 @@
 // Upkeep, on the machine that runs the server: `npm run cli -- help`.
 
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, renameSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
 import { setPassword, signUp } from "./auth.ts";
+import { backupDaily } from "./backup.ts";
 import { catalogue, db } from "./db.ts";
 import { usedBytes } from "./files.ts";
 import { MoveError, moveTo } from "./move.ts";
@@ -18,6 +18,7 @@ const HELP = `Commands:
   restore-save <id> <version>    puts an older version back as the newest one
   backup <file>                  a copy of main.db, safe while the server runs
   backup-daily <folder>          the same, one a day, the last 7 kept
+  restore-backup <name>          puts one of these back; the server must be stopped
   move <address> <code>          everything here to an empty server, with its invitation code
   resync                         downloads the whole catalogue again within 10 minutes`;
 
@@ -90,14 +91,7 @@ switch (command) {
   }
   case "backup-daily": {
     const folder = args[0] ?? fail(HELP);
-    const file = join(folder, `main-${new Date().toISOString().slice(0, 10)}.db`);
-    if (!existsSync(file)) {
-      rmSync(`${file}.part`, { force: true });
-      db.run("VACUUM INTO ?", `${file}.part`);
-      renameSync(`${file}.part`, file);
-    }
-    const copies = readdirSync(folder).filter((name) => /^main-\d{4}-\d\d-\d\d\.db$/.test(name)).sort();
-    for (const name of copies.slice(0, -7)) rmSync(join(folder, name));
+    const file = backupDaily(folder);
     console.log(`Saved to ${file}`);
     break;
   }

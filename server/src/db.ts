@@ -429,6 +429,9 @@ addColumn("library", "source", "TEXT NOT NULL DEFAULT 'hydra'");
 addColumn("library", "import_time", "INTEGER NOT NULL DEFAULT 0");
 addColumn("library", "import_last", "TEXT");
 addColumn("unlocks", "origin", "TEXT NOT NULL DEFAULT ''");
+// To play, playing, finished, given up; NULL as long as nobody said, 'none' once taken back
+addColumn("library", "play_status", "TEXT");
+addColumn("library", "play_status_at", "TEXT");
 
 export const catalogue = new Db(
   join(config.dataDir, "catalogue.db"),

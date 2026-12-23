@@ -6,7 +6,7 @@ Votre propre serveur pour Marelle, à la place de ceux d'Hydra : comptes, biblio
 
 Dans **Réglages > Général > Mon serveur**, choisissez **Utiliser ce PC**. Marelle lance alors ce serveur en arrière-plan, pour ce PC seulement, et l'arrête en se fermant. Une nouvelle installation le fait toute seule. Les données sont dans `%APPDATA%\hydralauncher-native\local-server` et le journal dans `logs\local-server.log`, à côté.
 
-Le jour où le Pi est prêt, installez-le comme ci-dessous, puis tapez son adresse **et son code d'invitation** au même endroit : le compte, la bibliothèque, les sauvegardes et les images y sont transférés, et vous restez connecté. Le Pi ne doit encore avoir aucun compte. Une copie des données reste sur le PC, dans `local-server-moved-…`.
+Le jour où le Pi est prêt, installez-le comme ci-dessous, puis choisissez-le (ou tapez son adresse) et tapez **son code d'invitation** au même endroit : le compte, la bibliothèque, les sauvegardes et les images y sont transférés, et vous restez connecté. Le Pi ne doit encore avoir aucun compte. Une copie des données reste sur le PC, dans `local-server-moved-…`.
 
 ## Ce qu'il faut
 
@@ -41,13 +41,15 @@ sudo MARELLE_DATA=/mnt/disque/marelle bash server/deploy/install.sh
 
 ## Brancher Marelle
 
-Dans **Réglages > Général > Mon serveur**, tapez l'adresse (par exemple `192.168.1.20:3000`), puis **Utiliser ce serveur**. Marelle redémarre. Choisissez **Se connecter**, puis **Créer un compte** avec le code d'invitation. Faites pareil sur chaque appareil, en vous connectant au même compte.
+Dans **Réglages > Général > Mon serveur**, le serveur apparaît tout seul s'il est sur le même réseau : choisissez **Utiliser**. Sinon, tapez son adresse (par exemple `192.168.1.20:3000`), puis **Utiliser ce serveur**. Marelle redémarre. Choisissez **Se connecter**, puis **Créer un compte** avec le code d'invitation. Faites pareil sur chaque appareil, en vous connectant au même compte.
 
 - Votre bibliothèque locale est copiée et envoyée au nouveau compte à la première connexion.
 - Vos collections, vos amis et les sauvegardes déjà dans le cloud d'Hydra restent chez Hydra. Vos sauvegardes présentes sur le PC partent vers votre serveur à la synchronisation suivante.
 - **Revenir à Hydra**, au même endroit, rend la bibliothèque et le compte d'avant.
 
-Donnez au Pi une adresse fixe dans votre box (« bail DHCP statique »), sinon elle peut changer.
+Donnez au Pi une adresse fixe dans votre box (« bail DHCP statique »), sinon elle peut changer. Si elle change, Marelle retrouve le serveur au même endroit : choisissez **Suivre**, sans rien perdre.
+
+La recherche passe par le port UDP 47631, que le serveur n'écoute que pour dire où il est. Un pare-feu sur le Pi doit le laisser entrer ; `DISCOVERY=0` dans `.env` l'arrête.
 
 ## Jouer hors de chez vous
 
@@ -92,15 +94,17 @@ Chaque nuit, les comptes et les bibliothèques sont copiés dans `/var/lib/marel
 sudo rsync -a --exclude 'catalogue.db*' --exclude 'main.db*' /var/lib/marelle/ /mnt/cle/marelle/
 ```
 
-Pour revenir à une copie :
+Pour revenir à une copie, sans déconnecter vos appareils :
 
 ```sh
 sudo systemctl stop marelle-server
-cd /var/lib/marelle
-sudo rm -f main.db-wal main.db-shm
-sudo install -o marelle -g marelle -m 600 backups/main-AAAA-MM-JJ.db main.db
+sudo marelle restore-backup main-AAAA-MM-JJ.db
 sudo systemctl start marelle-server
 ```
+
+La base remplacée reste dans `backups/before-restore.db`, à remettre de la même façon.
+
+Quand le serveur tourne sur le PC, les mêmes copies se font chaque jour où Marelle est ouverte. On y revient dans **Réglages > Général > Mon serveur > Copies de secours**.
 
 ## Relier Steam, Epic et RetroAchievements
 

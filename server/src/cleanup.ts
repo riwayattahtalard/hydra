@@ -1,17 +1,36 @@
 // Removes the files nothing points at any more: replaced saves, uploads that
-// never finished, old images. Only files older than a day.
+// never finished, old images. Only files older than a day. What a copy of the
+// database still points at stays too, or putting it back would find holes.
 
+import { existsSync } from "node:fs";
 import { readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { BACKUPS, backupsIn } from "./backup.ts";
 import { config } from "./config.ts";
-import { db } from "./db.ts";
+import { db, type Row } from "./db.ts";
 import { FILE_KINDS } from "./files.ts";
-import { log, parseJson } from "./util.ts";
+import { log, logError, parseJson } from "./util.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
-function usedFiles(): Set<string> {
-  const used = new Set<string>();
+function filesOfBackups(used: Set<string>) {
+  for (const name of [...backupsIn(BACKUPS), "before-restore.db"]) {
+    const path = join(BACKUPS, name);
+    if (!existsSync(path)) continue;
+    let copy: DatabaseSync | undefined;
+    try {
+      const open = (copy = new DatabaseSync(path, { readOnly: true }));
+      usedFiles({ all: (sql) => open.prepare(sql).all() as Row[] }, used);
+    } catch (error) {
+      logError(`Files of ${name}`, error);
+    } finally {
+      copy?.close();
+    }
+  }
+}
+
+function usedFiles(db: { all(sql: string): Row[] }, used = new Set<string>()): Set<string> {
   const image = (stored: string | null | undefined) => stored?.startsWith("file:") && used.add(stored.slice(5));
   for (const user of db.all("SELECT profile_image, background_image FROM users")) {
     image(user.profile_image);
@@ -42,7 +61,8 @@ export async function cleanUp(minAge = DAY) {
   // Uploads that never finished
   db.run("DELETE FROM screenshots WHERE done = 0 AND created_at < ?", Date.now() - minAge);
   db.run("DELETE FROM chat_files WHERE seq IS NULL AND created_at < ?", Date.now() - minAge);
-  const used = usedFiles();
+  const used = usedFiles(db);
+  filesOfBackups(used);
   let removed = 0;
   for (const kind of FILE_KINDS) {
     const root = join(config.dataDir, "files", kind);

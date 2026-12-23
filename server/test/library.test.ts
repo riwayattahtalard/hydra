@@ -40,6 +40,22 @@ test("a library: add, play, organise, remove", async () => {
   assert.equal((await call(null, "GET", "/profile/games")).status, 401);
 });
 
+test("a game's status: the latest choice wins", async () => {
+  const user = await account("status");
+  await ok(user, "POST", "/profile/games", { objectId: "400", shop: "steam" });
+  const get = async () => (await ok(user, "GET", "/profile/games/steam/400")).playStatus;
+  assert.equal(await get(), null);
+  await ok(user, "PUT", "/profile/games/steam/400/status", { status: "playing", at: "2026-02-01T00:00:00.000Z" });
+  await ok(user, "PUT", "/profile/games/steam/400/status", { status: "todo", at: "2026-01-01T00:00:00.000Z" });
+  assert.equal(await get(), "playing");
+  await ok(user, "POST", "/profile/games", { objectId: "400", shop: "steam", playStatus: "finished", playStatusAt: "2026-03-01T00:00:00.000Z" });
+  assert.equal(await get(), "finished");
+  await ok(user, "PUT", "/profile/games/steam/400/status", { status: "none" });
+  assert.equal(await get(), "none");
+  assert.equal((await call(user, "PUT", "/profile/games/steam/400/status", { status: "burnt" })).body.message, "game/bad-status");
+  assert.equal((await call(user, "PUT", "/profile/games/steam/620/status", { status: "todo" })).status, 404);
+});
+
 test("collections keep their names apart and their order", async () => {
   const user = await account("frank");
   await ok(user, "POST", "/profile/games/batch", [{ objectId: "400", shop: "steam" }, { objectId: "620", shop: "steam" }]);

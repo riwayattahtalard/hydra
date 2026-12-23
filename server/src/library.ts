@@ -147,6 +147,8 @@ export function userGames(base: string, userId: string, rows: Row[]) {
       createdAt: row.created_at,
       isFavorite: row.favorite === 1,
       isPinned: row.pinned_at !== null,
+      playStatus: row.play_status as string | null,
+      playStatusAt: row.play_status_at as string | null,
       pinnedDate: row.pinned_at,
       isHiddenFromOthers: row.hidden === 1,
       isConcealed: row.concealed === 1,

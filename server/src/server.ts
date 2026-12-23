@@ -7,6 +7,7 @@ import "./files.ts";
 import "./badges.ts";
 import "./routes/account.ts";
 import "./routes/leaderboards.ts";
+import "./routes/bilan.ts";
 import "./routes/profile.ts";
 import "./routes/retro-link.ts";
 import "./routes/library.ts";

@@ -32,6 +32,8 @@ export const config = {
   catalogueSync: flag("CATALOGUE_SYNC", true),
   /** The app runs it for this PC alone: no invitation, no other address. */
   local: flag("LOCAL", false),
+  /** Marelle finds the server on the home network. */
+  discovery: flag("DISCOVERY", true),
   /** The id of a new server; picked at random without it. */
   serverId: /^[a-z0-9]{1,32}$/i.exec(text("SERVER_ID"))?.[0] ?? "",
   includeAdult: flag("INCLUDE_ADULT", false),

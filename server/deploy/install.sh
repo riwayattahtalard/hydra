@@ -67,7 +67,17 @@ done
 cat >/usr/local/bin/marelle <<EOF
 #!/bin/sh
 # Upkeep of the Marelle server, as its own user: a file made by root would lock it out
-cd $APP && exec sudo -u marelle $(command -v node) --disable-warning=ExperimentalWarning src/cli.ts "\$@"
+cd $APP || exit 1
+# Not through cli.ts, which opens the database this one replaces
+if [ "\$1" = restore-backup ]; then
+  if systemctl is-active -q marelle-server; then
+    echo "Arrêtez d'abord le serveur : sudo systemctl stop marelle-server" >&2
+    exit 1
+  fi
+  shift
+  exec sudo -u marelle $(command -v node) --disable-warning=ExperimentalWarning src/restore.ts "\$@"
+fi
+exec sudo -u marelle $(command -v node) --disable-warning=ExperimentalWarning src/cli.ts "\$@"
 EOF
 chmod 0755 /usr/local/bin/marelle
 systemctl daemon-reload
