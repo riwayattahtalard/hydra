@@ -3,7 +3,6 @@ const MAX_BOOST = 1.5;
 const MAX_PEAK = 0.8;
 const BLOCK_SECONDS = 0.4;
 const SILENCE = 0.003;
-const MAX_CACHED = 4;
 const VOLUME_SMOOTHING_SECONDS = 0.02;
 
 export interface LoadedPreview {
@@ -14,10 +13,11 @@ export interface LoadedPreview {
 interface Output {
   context: AudioContext;
   volume: GainNode;
+  /** Hears the song before the volume, so a muted song still has a loudness. */
+  meter: AnalyserNode;
 }
 
 let output: Output | null = null;
-const cache = new Map<string, Promise<LoadedPreview>>();
 
 export function getOutput(volume: number): Output {
   if (!output) {
@@ -25,7 +25,7 @@ export function getOutput(volume: number): Output {
     const gain = context.createGain();
     gain.gain.value = volume;
     gain.connect(context.destination);
-    output = { context, volume: gain };
+    output = { context, volume: gain, meter: context.createAnalyser() };
   }
   return output;
 }
@@ -37,6 +37,24 @@ export function applyVolume(volume: number) {
     output.context.currentTime,
     VOLUME_SMOOTHING_SECONDS
   );
+}
+
+/** Settles once the browser allows sound, which can take a click or a key. */
+export const wakeAudio = (volume: number) => getOutput(volume).context.resume();
+
+/** Passages this much louder than the shared loudness fill the meter. */
+const LOUD_FACTOR = 1.6;
+const LOUD = TARGET_LOUDNESS * LOUD_FACTOR;
+let heard: Float32Array<ArrayBuffer> | null = null;
+
+/** How loud the song is right now, from 0 to 1. */
+export function readLoudness() {
+  if (!output) return 0;
+  heard ??= new Float32Array(output.meter.fftSize);
+  output.meter.getFloatTimeDomainData(heard);
+  let energy = 0;
+  for (const sample of heard) energy += sample * sample;
+  return Math.min(1, Math.sqrt(energy / heard.length) / LOUD);
 }
 
 /** The gain that brings a song to the shared loudness, whatever its master. */
@@ -67,7 +85,8 @@ function levelFor(buffer: AudioBuffer) {
   return Math.min(TARGET_LOUDNESS / loudness, MAX_BOOST, MAX_PEAK / peak);
 }
 
-async function load(
+/** Never kept after the play: Apple's terms rule out caching previews. */
+export async function loadPreview(
   context: AudioContext,
   url: string
 ): Promise<LoadedPreview> {
@@ -78,17 +97,4 @@ async function load(
   if (!response.ok) throw new Error(`preview answered ${response.status}`);
   const buffer = await context.decodeAudioData(await response.arrayBuffer());
   return { buffer, level: levelFor(buffer) };
-}
-
-export function loadPreview(context: AudioContext, url: string) {
-  const hit = cache.get(url);
-  if (hit) return hit;
-  const preview = load(context, url);
-  cache.set(url, preview);
-  preview.catch(() => cache.delete(url));
-  for (const oldest of cache.keys()) {
-    if (cache.size <= MAX_CACHED) break;
-    cache.delete(oldest);
-  }
-  return preview;
 }

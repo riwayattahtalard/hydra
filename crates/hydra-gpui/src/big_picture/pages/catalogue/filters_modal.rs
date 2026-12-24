@@ -78,7 +78,7 @@ fn filter_icon(filter: FilterType) -> &'static str {
         FilterType::Platforms => "game-controller",
         FilterType::Genres => "bookmark-simple",
         FilterType::Tags => "sparkle",
-        FilterType::DownloadSourceFingerprints => "squares-four",
+        FilterType::DownloadSourceIds => "squares-four",
         FilterType::Developers => "fe-file-code",
         FilterType::Publishers => "books",
     }
@@ -89,7 +89,7 @@ fn filter_title(filter: FilterType) -> &'static str {
         FilterType::Platforms => t("Consoles", "Consoles"),
         FilterType::Genres => t("Genres", "Genres"),
         FilterType::Tags => t("Tags", "Tags"),
-        FilterType::DownloadSourceFingerprints => t("Download sources", "Sources"),
+        FilterType::DownloadSourceIds => t("Download sources", "Sources"),
         FilterType::Developers => t("Developers", "Développeurs"),
         FilterType::Publishers => t("Publishers", "Éditeurs"),
     }
@@ -97,7 +97,7 @@ fn filter_title(filter: FilterType) -> &'static str {
 
 fn filter_empty_label(filter: FilterType) -> &'static str {
     match filter {
-        FilterType::Platforms | FilterType::DownloadSourceFingerprints => t("All", "Toutes"),
+        FilterType::Platforms | FilterType::DownloadSourceIds => t("All", "Toutes"),
         _ => t("All", "Tous"),
     }
 }
@@ -555,7 +555,7 @@ impl CataloguePage {
                     .py(px(20.))
                     .text_size(px(13.))
                     .text_color(theme::text_secondary())
-                    .child(if filter == FilterType::DownloadSourceFingerprints {
+                    .child(if filter == FilterType::DownloadSourceIds {
                         t(
                             "No download sources added in Settings yet.",
                             "Aucune source configurée dans Paramètres.",

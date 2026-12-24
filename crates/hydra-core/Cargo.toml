@@ -17,6 +17,8 @@ base64.workspace = true
 if-addrs = "0.13"
 # Gzipped request bodies (`HydraApi::put_gzip`).
 flate2 = "1"
+# The catalogue's titles; already in the tree through hydra-emulators.
+zstd = "0.14"
 prost = "0.14"
 # Title sorting that ignores case and accents.
 icu_collator = "2"

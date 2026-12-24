@@ -395,12 +395,8 @@ fn native_command(
         command
     };
     restore_startup_environment(&mut command);
-    match overlay {
-        Some(overlay) => command.envs(overlay.environment()),
-        None => command.envs(overlay::disabled_environment()),
-    };
+    overlay::configure(&mut command, overlay, &resolved.env);
     command
-        .envs(&resolved.env)
         .current_dir(
             shortcut
                 .and_then(|s| s.working_directory.as_deref())
@@ -433,11 +429,12 @@ fn ensure_owner_execute(executable: &str) {
     let _ = executable;
 }
 
-/// The Proton and the prefix a Windows executable runs with on Linux.
+/// What a Windows executable runs with on Linux.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Compatibility {
     pub proton_path: Option<PathBuf>,
     pub wine_prefix: Option<PathBuf>,
+    pub proton_log: bool,
 }
 
 fn text<'a>(map: Option<&'a Map<String, Value>>, key: &str) -> Option<&'a str> {
@@ -448,8 +445,15 @@ fn flag(map: Option<&Map<String, Value>>, key: &str) -> bool {
     map.and_then(|m| m.get(key)).and_then(Value::as_bool) == Some(true)
 }
 
-/// The game's Proton (its own, else the default one, when valid) and its
-/// effective Wine prefix.
+pub fn proton_log_enabled(
+    game: Option<&Map<String, Value>>,
+    prefs: Option<&Map<String, Value>>,
+) -> bool {
+    flag(prefs, "protonLogEnabled") || flag(game, "protonLogEnabled")
+}
+
+/// The game's Proton (its own, else the default one, when valid), its
+/// effective Wine prefix and whether Proton writes its log.
 pub fn compatibility_context(
     game: Option<&Map<String, Value>>,
     prefs: Option<&Map<String, Value>>,
@@ -468,6 +472,7 @@ pub fn compatibility_context(
     Compatibility {
         proton_path,
         wine_prefix,
+        proton_log: proton_log_enabled(game, prefs),
     }
 }
 
@@ -588,6 +593,10 @@ fn launch_with_wine(
         None => command.envs(overlay::disabled_environment()),
     };
     command.envs(&resolved.env);
+    command.envs(overlay::preload_environment(
+        overlay.and_then(overlay::Prepared::preload),
+        &resolved.env,
+    ));
     command.envs(helper_environment.iter().cloned());
     match spawn_detached(command) {
         Ok(_) => true,
@@ -737,6 +746,8 @@ pub fn launch_game(
                 "Steam protocol launch delegates command wrappers to Steam settings: {key} mangohud {use_mangohud} gamemode {use_gamemode}"
             );
         }
+        #[cfg(target_os = "linux")]
+        overlay::steam_options::sync(db);
         match steam_protocol::dispatch(target, steam_protocol::open_external, |prefix| {
             log::warn!(
                 "Falling back from Steam protocol launch: {key} {executable} {}",
@@ -767,6 +778,7 @@ pub fn launch_game(
             Some(steam) => Compatibility {
                 proton_path: None,
                 wine_prefix: Some(steam.compatibility_prefix_path.clone()),
+                proton_log: proton_log_enabled(game, prefs),
             },
             None => compatibility_context(game, prefs, object_id),
         };
@@ -862,15 +874,10 @@ fn launch_windows_binary_on_linux(
             launch_options: launch_options.map(str::to_string),
             use_mangohud,
             use_gamemode,
+            proton_log: context.proton_log,
             status_key: Some(key.to_string()),
-            extra_env: overlay
-                .map(overlay::Prepared::environment)
-                .unwrap_or_else(|| {
-                    overlay::disabled_environment()
-                        .into_iter()
-                        .map(|(k, v)| (k.into(), v.into()))
-                        .collect()
-                })
+            preload: overlay.and_then(overlay::Prepared::preload),
+            extra_env: overlay::launch_environment(overlay)
                 .into_iter()
                 .chain(helper_environment.iter().cloned())
                 .collect(),

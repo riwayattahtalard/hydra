@@ -19,7 +19,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 0 0 8px;
+  padding: 0 8px 0 0;
   border-radius: 8px;
 
   &:hover {
@@ -30,37 +30,36 @@
     background: rgba(255, 255, 255, 0.08);
   }
 
-  &__play {
-    position: relative;
+  &__art {
     width: 40px;
     height: 40px;
     flex: none;
-    padding: 0;
-    overflow: hidden;
-    border: 0;
-    border-radius: 4px;
     background: #1a1a1a;
-    color: globals.$muted-color;
-    cursor: pointer;
 
     img {
       display: block;
       width: 100%;
       height: 100%;
-      object-fit: cover;
+      object-fit: contain;
     }
+  }
 
-    > span {
-      position: absolute;
-      inset: 0;
-      display: grid;
-      place-items: center;
-      background: rgba(0, 0, 0, 0.45);
-    }
+  &__play {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    color: globals.$muted-color;
+    cursor: pointer;
 
-    &:hover > span,
-    &--on > span {
-      background: rgba(0, 0, 0, 0.65);
+    &:hover,
+    &--on {
+      background: rgba(255, 255, 255, 0.2);
     }
   }
 
@@ -142,6 +141,28 @@
   }
 }
 
+.setting-glyph--music-record::after {
+  inset: 2px 7px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    transparent 0 2px,
+    currentColor 2.5px 4px,
+    transparent 4.5px 6px,
+    currentColor 6.5px
+  );
+}
+
+.setting-glyph--music-wave::after {
+  inset: 4px 3px;
+  background: currentColor;
+  clip-path: path("M0 11h26v3H0zM0 11C5 11 6 2 11 2S16 8 19 8S22 11 26 11z");
+}
+
+.widget-settings--inner-scroll:has(> .music-picker) {
+  min-height: 360px;
+}
+
 .widget-settings--inner-scroll > .music-picker {
   flex: 1 1 0;
 }
@@ -175,6 +196,13 @@
     }
   }
 
+  &__options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 0 8px;
+  }
+
   &__scroll {
     flex: 1;
     min-height: 0;
@@ -205,11 +233,27 @@
     color: globals.$subtle-color;
   }
 
+  &__store {
+    flex: none;
+    margin: 0 -16px;
+    padding: 6px 16px;
+    border-top: 1px solid globals.$border-color;
+  }
+
   &__credit {
     margin: 0;
-    padding: 0 8px;
-    font-size: 12px;
+    padding: 6px 0;
+    font-size: globals.$small-font-size;
     line-height: 16px;
     color: globals.$subtle-color;
+
+    a {
+      display: block;
+      overflow: hidden;
+      color: globals.$soft-color;
+      text-decoration: underline;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
 }

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hydra_core::api::{HydraApi, Options};
-use hydra_core::{local_server, own_server};
+use hydra_core::{download_sources, local_server, own_server};
 use hydra_db::Db;
 use serde_json::{Value, json};
 
@@ -41,6 +41,74 @@ fn sign_up(client: &reqwest::blocking::Client, address: &str) -> Value {
         .decode(payload)
         .unwrap();
     serde_json::from_slice(&bytes).unwrap()
+}
+
+/// A download source on this PC: its address.
+fn serve_source() -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let feed = json!({ "name": "Test source", "downloads": [
+        { "title": "Marelle Quest v1.2 (Multi5)", "uris": ["https://example.org/quest.zip"],
+          "uploadDate": "2026-12-01T00:00:00.000Z", "fileSize": "1 GB" },
+        { "title": "Nobody Knows This One", "uris": ["https://example.org/other.zip"],
+          "uploadDate": "2026-12-01T00:00:00.000Z", "fileSize": "1 GB" },
+    ] })
+    .to_string();
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = format!("http://{}/list.json", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let request = BufReader::new(stream.try_clone().unwrap());
+            for line in request.lines() {
+                if line.unwrap().is_empty() {
+                    break;
+                }
+            }
+            let length = feed.len();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{feed}"
+            )
+            .unwrap();
+        }
+    });
+    address
+}
+
+/// The app matches its sources with the titles of the user's own server.
+fn sources_find_their_games(db: &Db, api: &HydraApi, server: &str, data: &std::path::Path) {
+    let added = Command::new("node")
+        .current_dir(server)
+        .args(["--disable-warning=ExperimentalWarning", "-e"])
+        .arg(
+            "const { DatabaseSync } = require('node:sqlite'); \
+             new DatabaseSync(process.env.CATALOGUE).exec(\"INSERT INTO games (shop, object_id, title, norm) \
+             VALUES ('steam', '777', 'Marelle Quest', 'marelle quest'), ('steam', '778', 'Another Game', 'another game')\")",
+        )
+        .env("CATALOGUE", data.join("catalogue.db"))
+        .status()
+        .unwrap();
+    assert!(added.success());
+    download_sources::add(db, api, &serve_source()).unwrap();
+    let source = &download_sources::stored(db)[0];
+    assert_eq!(source["status"], "MATCHED", "{source}");
+    assert_eq!(source["name"], "Test source");
+    let downloads = download_sources::downloads(db, "steam", "777");
+    assert_eq!(downloads.len(), 1);
+    assert_eq!(
+        downloads[0]["uris"],
+        json!(["https://example.org/quest.zip"])
+    );
+    assert!(download_sources::downloads(db, "steam", "778").is_empty());
+
+    let games = download_sources::games_of(db, &[download_sources::id_of(source)]);
+    assert_eq!(games, ["steam:777"]);
+    let body = json!({ "title": "", "take": 10, "skip": 0, "games": games });
+    let found = api
+        .post_gzip("/catalogue/search", &body, Options::public())
+        .unwrap();
+    assert_eq!(found["count"], 1, "{found}");
+    assert_eq!(found["edges"][0]["objectId"], "777");
 }
 
 #[test]
@@ -87,6 +155,7 @@ fn everything_moves_and_the_session_goes_on() {
     // A copy of the accounts, one more game, and back: still signed in
     let server = concat!(env!("CARGO_MANIFEST_DIR"), "/../../server");
     let data = dir.join("local-server");
+    sources_find_their_games(&db, &api, server, &data);
     let made = Command::new("node")
         .current_dir(server)
         .args(["src/cli.ts", "backup-daily"])

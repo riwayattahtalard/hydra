@@ -21,6 +21,10 @@ ffmpeg-next = "9"
 cpal = "0.18"
 libc = "0.2"
 
+[dev-dependencies]
+# Dev-OS fork: the TLS provider the app sets when it starts (tests/)
+rustls.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
 # D3D11VA frames copied into shared NV12 textures (src/gpu_frames.rs); the

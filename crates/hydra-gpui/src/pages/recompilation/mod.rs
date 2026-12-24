@@ -27,6 +27,7 @@ use gpui::{
 };
 use hydra_core::api::Options;
 use hydra_emulators::recompilation::{self as recomp, Ctx, Event, Ref};
+use hydra_emulators::recompilation_settings as recomp_settings;
 use serde_json::Value;
 
 use crate::app::{self, tr, tr_with};
@@ -48,8 +49,11 @@ mod preload;
 mod release_rail;
 
 pub use preload::preload_ports;
+mod mods;
+mod mods_manage;
 mod reviews;
 mod rom_sources;
+mod settings_modal;
 
 const GUTTER: f32 = 24.0;
 
@@ -287,6 +291,8 @@ pub struct RecompilationPage {
     progress_shown: theme::Tween,
     last_running: Option<SharedString>,
     install: Option<install::Install>,
+    settings: Option<settings_modal::SettingsModal>,
+    mods: mods::ModsTab,
     /// The base game's download options (the ROM sources panel).
     rom_sources: Option<rom_sources::RomSources>,
     /// The ROM's download (phase and progress).
@@ -378,6 +384,8 @@ impl RecompilationPage {
             progress_shown: theme::Tween::new(0.0, 150.0, ease),
             last_running: None,
             install: None,
+            settings: None,
+            mods: Default::default(),
             rom_sources: None,
             rom_download: Default::default(),
             cloud: Default::default(),
@@ -444,6 +452,7 @@ impl RecompilationPage {
             self.rom_version = None;
             self.cloud.unmount();
             self.cloud.reset();
+            self.settings = None;
         }
         if open_cloud_conflict {
             self.cloud.open_conflict();
@@ -453,7 +462,8 @@ impl RecompilationPage {
         let generation = self.generation;
         self.loaded = false;
         self.not_found = false;
-        self.tab = "about";
+        self.tab = dev_tab();
+        self.reset_mods();
         self.release_index = 0;
         self.rail = Default::default();
         self.started = Instant::now();
@@ -521,6 +531,7 @@ impl RecompilationPage {
                                 page.update_rom_download(cx);
                                 page.open_reviews(cx);
                                 page.dev_open_rom_modal(cx);
+                                page.open_dev_settings(cx);
                                 page.apply_extras(cx);
                             }
                             Err(error) => {
@@ -652,6 +663,7 @@ impl RecompilationPage {
 
     pub fn close(&mut self) {
         self.generation += 1;
+        self.settings = None;
         self.cloud.unmount();
     }
 
@@ -978,6 +990,26 @@ impl RecompilationPage {
         );
     }
 
+    fn open_dev_settings(&mut self, cx: &mut Context<Self>) {
+        static OPENED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let Some(mode) = std::env::var_os("HYDRA_DEV_RECOMP_SETTINGS") else {
+            return;
+        };
+        if self.state.install_path.is_none()
+            || OPENED.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            return;
+        }
+        if mode == "menu" {
+            let weak = cx.entity().downgrade();
+            cx.defer(move |cx| {
+                let _ = weak.update(cx, |page, cx| page.open_more(cx));
+            });
+        } else {
+            self.open_settings(cx);
+        }
+    }
+
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         let slug = self.slug();
         match event {
@@ -1219,6 +1251,11 @@ impl RecompilationPage {
             );
         }
         if self.state.installed {
+            if recomp_settings::has_settings(&self.slug())
+                || hydra_emulators::recompilation_mods::has_mods(&self.slug())
+            {
+                items.push(dropdown::Item::new("settings", t("settings"), "gear"));
+            }
             items.push(dropdown::Item::new(
                 "open-folder",
                 t("open_folder"),
@@ -1257,6 +1294,7 @@ impl RecompilationPage {
             move |id, _, cx| {
                 let _ = weak.update(cx, |page, cx| match id {
                     "change-rom" => page.choose_rom(cx),
+                    "settings" => page.open_settings(cx),
                     "apply-ps4-update" => page.apply_ps4_update(cx),
                     "open-folder" => page.open_folder(),
                     "download-options" => page.open_rom_download(cx),
@@ -2320,10 +2358,14 @@ impl RecompilationPage {
     }
 
     fn render_tabs(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let tabs: [(&'static str, SharedString, usize); 2] = [
-            ("about", t("tab_about"), 0),
-            ("releases", t("tab_releases"), self.releases.len()),
-        ];
+        if hydra_emulators::recompilation_mods::has_mods(&self.slug()) {
+            self.ensure_mods(cx);
+        }
+        let mut tabs: Vec<(&'static str, SharedString, usize)> = vec![("about", t("tab_about"), 0)];
+        if self.has_mods_tab() {
+            tabs.push(("mods", mods::mt("tab"), self.mods_count()));
+        }
+        tabs.push(("releases", t("tab_releases"), self.releases.len()));
         div()
             .pt(px(16.))
             .child(
@@ -2920,6 +2962,7 @@ impl RecompilationPage {
 impl Render for RecompilationPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Instant::now();
+        self.refresh_rom_sources(cx);
         // the launcher's language changed: the README in the new one
         let language = app::i18n().language().to_string();
         if self.loaded && self.details.is_some() && self.readme_language != language {
@@ -2986,6 +3029,8 @@ impl Render for RecompilationPage {
                 .child(about)
                 .children(reviews.map(|r| div().w(px(column)).child(r)))
                 .into_any_element()
+        } else if self.tab == "mods" && self.has_mods_tab() {
+            self.render_mods(column, window, cx)
         } else {
             self.render_releases(column, window, cx)
         };
@@ -3025,8 +3070,12 @@ impl RecompilationPage {
         }
         let modal = self.render_install_modal(now, window, cx);
         let rom_modal = self.render_rom_download_modal(now, window, cx);
+        let settings_modal = self.render_settings_modal(now, window, cx);
+        let mod_modal = self.render_mod_modal(now, window, cx);
         root.children(modal)
             .children(rom_modal)
+            .children(settings_modal)
+            .children(mod_modal)
             .on_scroll_wheel(cx.listener(|page, ev: &ScrollWheelEvent, _, cx| {
                 if page.scroll.wheel(ev) {
                     cx.notify();
@@ -3035,4 +3084,18 @@ impl RecompilationPage {
             .child(scrolled)
             .into_any_element()
     }
+}
+
+#[cfg(debug_assertions)]
+fn dev_tab() -> &'static str {
+    match std::env::var("HYDRA_DEV_RECOMP_TAB").as_deref() {
+        Ok("mods") => "mods",
+        Ok("releases") => "releases",
+        _ => "about",
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn dev_tab() -> &'static str {
+    "about"
 }

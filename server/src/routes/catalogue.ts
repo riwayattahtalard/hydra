@@ -3,10 +3,11 @@ import { firstGames } from "../catalogue/jobs.ts";
 import { executablesOf } from "../catalogue/executables.ts";
 import { addSource, describe } from "../catalogue/sources.ts";
 import { serialKey } from "../catalogue/launchbox.ts";
+import { titles } from "../catalogue/titles.ts";
 import { fetchItems, getJson, steamLanguage } from "../catalogue/steam.ts";
 import { identifyLate, requireUser } from "../auth.ts";
 import { catalogue as db, db as main, type Row } from "../db.ts";
-import { ApiError, list, rateLimit, route, skip, str, take, type Ctx } from "../http.ts";
+import { ApiError, HANDLED, list, rateLimit, route, skip, str, take, type Ctx } from "../http.ts";
 import { achievementsOf, ensureGame } from "../library.ts";
 import { raGameOf } from "../retroachievements.ts";
 import { logError, parseJson } from "../util.ts";
@@ -50,6 +51,8 @@ route("GET", "/catalogue/achievements", async (ctx) => {
 
 // ---- search
 
+/** More games than the catalogue has: what all the sources of an app list. */
+const MAX_GAMES = 500_000;
 const strings = (value: unknown, max = 200) => (Array.isArray(value) ? value.filter((v) => typeof v === "string" || typeof v === "number").slice(0, max).map(String) : []);
 route("POST", "/catalogue/search", async (ctx) => {
   const body = await ctx.json();
@@ -64,7 +67,7 @@ route("POST", "/catalogue/search", async (ctx) => {
     sortBy: body.sortBy, sortOrder: body.sortOrder,
     tags: strings(body.tags).map(Number).filter(Number.isInteger), genres: strings(body.genres),
     developers: strings(body.developers), publishers: strings(body.publishers), platforms: strings(body.platforms),
-    fingerprints: strings(body.downloadSourceFingerprints), deck: strings(body.deckCompatibility),
+    fingerprints: strings(body.downloadSourceFingerprints), games: Array.isArray(body.games) ? strings(body.games, MAX_GAMES) : undefined, deck: strings(body.deckCompatibility),
     year: body.releaseYear ?? undefined, take: size, skip: Math.max(0, Math.trunc(Number(body.skip)) || 0),
   });
   return { edges: cards(games, strings(body.downloadSourceIds)), count };
@@ -114,6 +117,16 @@ route("GET", "/catalogue/:shop/:objectId/similar", async (ctx) => {
   const ids = await remember(`similar:${game.id}`, 14 * 24 * HOUR, async () => similarGames(game));
   const rows = ids.slice(0, take(ctx, 9, 30)).map((id) => db.get("SELECT * FROM games WHERE id = ?", id)).filter((row) => row !== undefined);
   return cards(rows, sourceIds(ctx));
+});
+
+/** The app matches its download sources with these, on the user's computer. */
+route("GET", "/catalogue/titles", async (ctx) => {
+  await firstGames("steam");
+  const { tag, bytes } = await titles(ctx.req.headers["if-none-match"]);
+  const headers = { ETag: `"${tag}"`, "Cache-Control": "private, no-cache" };
+  if (bytes) ctx.res.writeHead(200, { ...headers, "Content-Type": "application/zstd", "Content-Length": bytes.length }).end(bytes);
+  else ctx.res.writeHead(304, headers).end();
+  return HANDLED;
 });
 
 // ---- one game

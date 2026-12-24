@@ -22,6 +22,7 @@ pub enum ButtonTheme {
     Outline,
     Dark,
     Danger,
+    Warning,
     Cloud,
     /// Dev-OS fork: a choice that is on, white.
     Choice,
@@ -63,7 +64,7 @@ impl Button {
             ButtonTheme::Outline => Some(slot::BUTTON_OUTLINE),
             ButtonTheme::Dark => Some(slot::BUTTON_DARK),
             ButtonTheme::Danger => Some(slot::BUTTON_DANGER),
-            ButtonTheme::Cloud => None,
+            ButtonTheme::Warning | ButtonTheme::Cloud => None,
         }
     }
 
@@ -112,6 +113,7 @@ impl Button {
             // Dev-OS fork: plum on citron and on the cloud's lilac
             ButtonTheme::Primary | ButtonTheme::Cloud => hex(crate::marelle::ON_ACCENT),
             ButtonTheme::Choice => hex(crate::marelle::GROUND),
+            ButtonTheme::Warning => hex(theme::WARNING),
             _ => hex(theme::MUTED),
         }
     }
@@ -318,6 +320,10 @@ impl Button {
                 .border_color(white(0.0))
                 .bg(hex(theme::DANGER))
                 .hover(move |s| apply::hover(s.bg(hex(0xb3203f)), own_slot.unwrap_or_default())),
+            ButtonTheme::Warning => base
+                .border_color(rgba8(255, 193, 7, 0.3))
+                .bg(rgba8(255, 193, 7, 0.1))
+                .when(!disabled, |d| d.hover(|s| s.bg(rgba8(255, 193, 7, 0.18)))),
             // Dev-OS fork: Hydra Cloud's button is lilac, not its teal gradient
             ButtonTheme::Choice => base
                 .bg(hex(crate::marelle::INK))

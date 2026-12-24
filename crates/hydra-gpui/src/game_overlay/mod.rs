@@ -87,6 +87,8 @@ pub fn start(cx: &mut App) {
     cx.set_global(OverlayGlobal(Rc::default()));
     overlay::on_sessions_change(route::sessions_changed);
     overlay::restore(crate::app::db());
+    #[cfg(target_os = "linux")]
+    overlay::steam_options::start(crate::app::db());
     dev::start(cx);
     // Dev-OS fork: wake the overlay loop for the always-on FPS counter
     cx.spawn(async move |cx| {

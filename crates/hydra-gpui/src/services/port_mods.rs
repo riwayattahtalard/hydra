@@ -385,7 +385,7 @@ fn put(shelf: &Shelf, shop: &Path, file: &Path, note: Note) -> Result<Note, Fail
         let name = file.file_name().unwrap_or_default();
         std::fs::copy(file, unpacked.join(name)).map_err(disk)?;
     } else {
-        hydra_archive::seven_zip::extract(file, &unpacked, &[], &|_| {}).map_err(|error| {
+        hydra_archive::seven_zip::extract(file, &unpacked, &|_| {}).map_err(|error| {
             log::warn!("[mods] {}: {error}", file.display());
             Failure::Archive
         })?;

@@ -11,12 +11,10 @@ use std::sync::OnceLock;
 
 use hydra_db::{Db, keys};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
-
-use crate::api::{HydraApi, Options};
+use serde_json::{Map, Value};
 
 const FILE: &str = "own-server.json";
-/// The sources the copied database had, until the new account has them too.
+/// The sources an older version's copied database had, for its server.
 const PENDING_SOURCES: &str = "ownServerPendingSources";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -271,17 +269,6 @@ fn detach(db: &Db) -> hydra_db::Result<()> {
             db.delete_in(sublevel, &key)?;
         }
     }
-    // Those a server that was never signed in to still had to get
-    let mut urls = db.get::<Vec<String>>(PENDING_SOURCES).unwrap_or_default();
-    for (key, source) in db.entries::<Value>(keys::DOWNLOAD_SOURCES)? {
-        if let Some(url) = source.get("url").and_then(Value::as_str)
-            && !urls.iter().any(|known| known == url)
-        {
-            urls.push(url.to_string());
-        }
-        db.delete_in(keys::DOWNLOAD_SOURCES, &key)?;
-    }
-    db.put(PENDING_SOURCES, &urls)?;
     for (key, mut game) in db.entries::<Map<String, Value>>(keys::GAMES)? {
         game.insert("remoteId".into(), Value::Null);
         game.remove("collectionIds");
@@ -291,34 +278,23 @@ fn detach(db: &Db) -> hydra_db::Result<()> {
     Ok(())
 }
 
-/// Gives the account the sources the copied database had, once. The usual
-/// sync then brings them back with this server's ids.
-pub fn register_sources(db: &Db, api: &HydraApi) {
+/// The sources that a copy made by an older version still had to give to its
+/// server: they stay on this computer now.
+pub fn adopt_sources(db: &Db) {
     let Some(urls) = db.get::<Vec<String>>(PENDING_SOURCES) else {
         return;
     };
-    if !urls.is_empty() {
-        let answer = api.post(
-            "/profile/download-sources",
-            &json!({ "urls": urls }),
-            Options {
-                needs_auth: true,
-                // the server downloads each list first
-                timeout: Some(std::time::Duration::from_secs(300)),
-            },
-        );
-        if let Err(error) = answer {
-            log::warn!("own server: the sources were not registered: {error}");
-            return;
-        }
-    }
-    if let Err(error) = db.delete(PENDING_SOURCES) {
+    let adopted = crate::download_sources::import::from_urls(db, &urls)
+        .and_then(|()| db.delete(PENDING_SOURCES));
+    if let Err(error) = adopted {
         log::warn!("own server: {error}");
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]
@@ -414,15 +390,19 @@ mod tests {
                 game,
                 json!({ "title": "Portal", "remoteId": null, "executablePath": "p.exe" })
             );
-            assert!(
-                db.entries::<Value>(keys::DOWNLOAD_SOURCES)
-                    .unwrap()
-                    .is_empty()
-            );
-            assert_eq!(
-                db.get::<Vec<String>>(PENDING_SOURCES).unwrap(),
-                ["https://a/b.json"]
-            );
+            // the sources come along; an older copy kept some aside
+            db.put(PENDING_SOURCES, &["https://a/b.json", "https://a/c.json"])
+                .unwrap();
+            adopt_sources(&db);
+            assert!(db.get::<Value>(PENDING_SOURCES).is_none());
+            let mut urls: Vec<String> = db
+                .values::<Value>(keys::DOWNLOAD_SOURCES)
+                .unwrap()
+                .iter()
+                .filter_map(|source| Some(source["url"].as_str()?.to_string()))
+                .collect();
+            urls.sort();
+            assert_eq!(urls, ["https://a/b.json", "https://a/c.json"]);
         }
         // Only once: the copy lives its own life
         assert!(!copy().unwrap());

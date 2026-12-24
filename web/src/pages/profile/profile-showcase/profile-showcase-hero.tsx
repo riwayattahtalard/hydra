@@ -1,4 +1,12 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import { CheckIcon, CopyIcon } from "@primer/octicons-react";
 import Skeleton from "react-loading-skeleton";
@@ -6,44 +14,54 @@ import { userProfileContext } from "@renderer/context";
 import { Avatar, FullscreenMediaModal, Link } from "@renderer/components";
 import { GameVisibilityBadge } from "@renderer/components/game-visibility-badge/game-visibility-badge";
 import { buildGameDetailsPath } from "@renderer/helpers";
-import { useAppSelector, useGamificationProgress } from "@renderer/hooks";
+import {
+  useAppSelector,
+  useGamificationProgress,
+  useToast,
+} from "@renderer/hooks";
 import { bridge } from "@renderer/platform";
+import { getBackgroundSettings } from "../profile-background/profile-background";
+import { ProfilePageBackground } from "../profile-background/profile-page-background";
 import { ProfileGamificationPills } from "../profile-hero/profile-gamification-pills";
 import { CursorTip } from "../profile-widgets/tooltip/cursor-tip";
-import {
-  TipEnabledContext,
-  useTip,
-  whenClamped,
-} from "../profile-widgets/tooltip/use-tip";
+import { TipEnabledContext } from "../profile-widgets/tooltip/use-tip";
+import { ProfileBio } from "./profile-bio";
+import { ShowcaseFlame } from "./showcase-flame";
 import "./profile-showcase.scss";
 
 const COPIED_FEEDBACK_MS = 1200;
+const LEVEL_BAR_HEIGHT_PX = 6;
+const PILL_RADIUS_PX = 8;
 
 interface ProfileShowcaseHeroProps {
   accent: string | null;
   isEditing: boolean;
+  actions: ReactNode;
 }
 
 export function ProfileShowcaseHero({
   accent,
   isEditing,
+  actions,
 }: Readonly<ProfileShowcaseHeroProps>) {
   return (
     <TipEnabledContext.Provider value={!isEditing}>
-      <ProfileShowcaseHeroContent accent={accent} />
+      <ProfileShowcaseHeroContent accent={accent} actions={actions} />
     </TipEnabledContext.Provider>
   );
 }
 
 function ProfileShowcaseHeroContent({
   accent,
-}: Readonly<{ accent: string | null }>) {
+  actions,
+}: Readonly<Omit<ProfileShowcaseHeroProps, "isEditing">>) {
   const [showFullscreenAvatar, setShowFullscreenAvatar] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
   const { isMe, userProfile, heroBackground, backgroundImage } =
     useContext(userProfileContext);
   const { gameRunning } = useAppSelector((state) => state.gameRunning);
   const { refreshProgress } = useGamificationProgress();
+  const { showSuccessToast } = useToast();
   const { t } = useTranslation("user_profile");
 
   useEffect(() => {
@@ -63,7 +81,8 @@ function ProfileShowcaseHeroContent({
     if (!userProfile?.id) return;
     void bridge.clipboard.writeText(userProfile.id);
     setIsCopied(true);
-  }, [userProfile?.id]);
+    showSuccessToast(t("friend_code_copied"));
+  }, [showSuccessToast, t, userProfile?.id]);
 
   const currentGame = useMemo(() => {
     if (isMe && gameRunning) return gameRunning;
@@ -74,10 +93,15 @@ function ProfileShowcaseHeroContent({
     ? (currentGame.customIconUrl ?? currentGame.iconUrl)
     : null;
 
-  const tip = useTip();
+  const { mode, dim, blur } = getBackgroundSettings(userProfile);
+  const isFullPage = mode === "PAGE" && Boolean(backgroundImage);
 
   return (
-    <section className="profile-showcase-hero">
+    <section
+      className={cn("profile-showcase-hero", {
+        "profile-showcase-hero--full-page": isFullPage,
+      })}
+    >
       <CursorTip />
       <FullscreenMediaModal
         visible={showFullscreenAvatar}
@@ -86,13 +110,17 @@ function ProfileShowcaseHeroContent({
         alt={userProfile?.displayName}
       />
 
-      <div
-        className="profile-showcase-hero__banner"
-        style={{ background: backgroundImage ? undefined : heroBackground }}
-      >
-        {backgroundImage && <img src={backgroundImage} alt="" />}
-        <div className="profile-showcase-hero__fade" />
-      </div>
+      {isFullPage ? (
+        <ProfilePageBackground src={backgroundImage} dim={dim} blur={blur} />
+      ) : (
+        <div
+          className="profile-showcase-hero__banner"
+          style={{ background: backgroundImage ? undefined : heroBackground }}
+        >
+          {backgroundImage && <img src={backgroundImage} alt="" />}
+          <div className="profile-showcase-hero__fade" />
+        </div>
+      )}
 
       <div className="profile-showcase-hero__head">
         <button
@@ -102,7 +130,7 @@ function ProfileShowcaseHeroContent({
           disabled={!userProfile?.profileImageUrl}
         >
           <Avatar
-            size={160}
+            size={104}
             alt={userProfile?.displayName}
             src={userProfile?.profileImageUrl}
           />
@@ -111,7 +139,15 @@ function ProfileShowcaseHeroContent({
         <div className="profile-showcase-hero__text">
           {userProfile ? (
             <div className="profile-showcase-hero__name-row">
-              <h1 className="profile-showcase-hero__name">
+              <h1
+                className="profile-showcase-hero__name"
+                onMouseEnter={({ currentTarget }) => {
+                  currentTarget.title =
+                    currentTarget.scrollWidth > currentTarget.clientWidth
+                      ? userProfile.displayName
+                      : "";
+                }}
+              >
                 {userProfile.displayName}
               </h1>
 
@@ -123,21 +159,14 @@ function ProfileShowcaseHeroContent({
                 title={isCopied ? t("copied") : t("copy_friend_code")}
                 aria-label={t("copy_friend_code")}
               >
-                {isCopied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+                {isCopied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
               </button>
             </div>
           ) : (
-            <Skeleton width={220} height={40} />
+            <Skeleton width={200} height={34} />
           )}
 
-          {userProfile?.bio && (
-            <p
-              className="profile-showcase-hero__bio"
-              {...tip(whenClamped(userProfile.bio))}
-            >
-              {userProfile.bio}
-            </p>
-          )}
+          {userProfile?.bio && <ProfileBio text={userProfile.bio} />}
 
           {currentGame && (
             <div className="profile-showcase-hero__playing">
@@ -164,8 +193,17 @@ function ProfileShowcaseHeroContent({
             </div>
           )}
 
-          <ProfileGamificationPills showCoins={false} accent={accent} />
+          <ProfileGamificationPills
+            showCoins={false}
+            accent={accent}
+            barHeight={LEVEL_BAR_HEIGHT_PX}
+            fireCornerRadius={PILL_RADIUS_PX}
+            flameIcon={ShowcaseFlame}
+            hideEmptyStreak
+          />
         </div>
+
+        {actions}
       </div>
     </section>
   );

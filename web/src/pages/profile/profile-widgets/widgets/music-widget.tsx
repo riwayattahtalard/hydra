@@ -1,17 +1,22 @@
-import { useContext, useEffect } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import cn from "classnames";
 import { userProfileContext } from "@renderer/context";
 import { useTip, whenClamped } from "../tooltip/use-tip";
-import { largeArtwork, type MusicTrack } from "./itunes-api";
+import { ItunesBadge } from "./itunes-badge";
+import { itunesStoreUrl, largeArtwork, type MusicTrack } from "./itunes-api";
+import { MarqueeText } from "./marquee-text";
 import { MusicControls } from "./music-controls";
 import { readMusicSettings } from "./music-settings-model";
-import { stopPreview, usePreview } from "./preview-player";
+import { MusicWaveControls } from "./music-wave-controls";
+import { setPreviewRecord, stopPreview, usePreview } from "./preview-player";
+import { useMusicAutoplay } from "./use-music-autoplay";
 import { useMusicTrack } from "./use-music-track";
 import { WidgetEmpty } from "./widget-empty";
 import type { WidgetProps } from "./widget-props";
 import "./widget-text.scss";
 import "./music-widget.scss";
+import "./music-wave.scss";
 
 const albumLabel = ({ title, album }: MusicTrack) => {
   const name = album
@@ -29,14 +34,32 @@ export function MusicWidget({
   const { t } = useTranslation("user_profile");
   const { isMe } = useContext(userProfileContext);
   const tip = useTip();
-  const { trackId } = readMusicSettings(settings);
+  const { trackId, look, autoplay } = readMusicSettings(settings);
   const loaded = useMusicTrack(trackId);
   const player = usePreview(trackId);
+  const track = loaded.status === "ready" ? loaded.track : null;
+  const widgetRef = useRef<HTMLDivElement>(null);
+  const isWave = look === "wave";
+
+  useMusicAutoplay({
+    track,
+    isEnabled: autoplay,
+    isEditing,
+    isRecord: !isWave,
+    widgetRef,
+  });
 
   useEffect(
     () => () => stopPreview((playing) => playing === trackId),
     [trackId]
   );
+
+  const lastLook = useRef(look);
+  useEffect(() => {
+    if (lastLook.current === look) return;
+    lastLook.current = look;
+    if (trackId) setPreviewRecord(trackId, look === "record");
+  }, [look, trackId]);
 
   const label = t("widget_music_name");
 
@@ -49,8 +72,6 @@ export function MusicWidget({
     );
   }
 
-  const track = loaded.status === "ready" ? loaded.track : null;
-
   if (loaded.status !== "loading" && !track) {
     return <WidgetEmpty label={label} text={t("widget_music_unavailable")} />;
   }
@@ -59,31 +80,29 @@ export function MusicWidget({
     ? [track.artist, albumLabel(track)].filter(Boolean).join(" · ")
     : "";
 
+  const titleTip = tip(whenClamped(track?.title ?? ""));
+
   return (
     <div
+      ref={widgetRef}
       className={cn("music", {
-        "music--small": size.w === 1 && size.h === 1,
+        "music--wave": isWave,
         "music--tall": size.h > 1,
         "music--playing": player.isPlaying,
         "music--loading": !track,
       })}
       aria-busy={!track}
     >
-      {track?.artworkUrl && (
-        <img
-          key={track.id}
-          className="music__backdrop"
-          src={track.artworkUrl}
-          alt=""
-          aria-hidden
-          draggable={false}
-        />
-      )}
-      <div className="music__deck" aria-hidden>
-        <div className="music__record">
+      <div
+        className="music__body"
+        data-under-bar={size.h > 1 ? undefined : "room"}
+      >
+        <div className="music__deck">
+          {!isWave && <div className="music__record" aria-hidden />}
           {track?.artworkUrl && (
             <img
               key={track.id}
+              className="music__sleeve"
               src={largeArtwork(track.artworkUrl)}
               style={{ backgroundImage: `url("${track.artworkUrl}")` }}
               alt=""
@@ -91,42 +110,47 @@ export function MusicWidget({
             />
           )}
         </div>
-        <svg className="music__arm" viewBox="0 0 24 88">
-          <circle cx="15" cy="8" r="7" />
-          <path d="M15 8 L10 58 L14 74" />
-          <rect x="10.5" y="72" width="8" height="13" rx="1.5" />
-        </svg>
-      </div>
-      {track && (
-        <div className="music__info">
-          <span className="music__eyebrow">
-            {t(
-              player.isPlaying
-                ? "widget_music_now_playing"
-                : "widget_music_on_repeat"
+        {track && (
+          <>
+            <div className="music__text">
+              {isEditing ? (
+                <span className="music__title" {...titleTip}>
+                  <MarqueeText isRunning={player.isPlaying}>
+                    {track.title}
+                  </MarqueeText>
+                </span>
+              ) : (
+                <a
+                  className="music__title"
+                  href={itunesStoreUrl(track)}
+                  target="_blank"
+                  rel="noreferrer"
+                  {...titleTip}
+                >
+                  <MarqueeText isRunning={player.isPlaying}>
+                    {track.title}
+                  </MarqueeText>
+                </a>
+              )}
+              <span className="music__byline" {...tip(whenClamped(byline))}>
+                <MarqueeText isRunning={player.isPlaying}>{byline}</MarqueeText>
+              </span>
+            </div>
+            {isWave ? (
+              <MusicWaveControls track={track} />
+            ) : (
+              <MusicControls track={track} />
             )}
-          </span>
-          {track.storeUrl && !isEditing ? (
-            <a
-              className="music__title"
-              href={track.storeUrl}
-              target="_blank"
-              rel="noreferrer"
-              {...tip(whenClamped(track.title))}
-            >
-              {track.title}
-            </a>
-          ) : (
-            <span className="music__title" {...tip(whenClamped(track.title))}>
-              {track.title}
-            </span>
-          )}
-          <span className="music__byline" {...tip(whenClamped(byline))}>
-            {byline}
-          </span>
-          <MusicControls track={track} />
-        </div>
-      )}
+            <div className="music__store">
+              <ItunesBadge
+                track={track}
+                credit={t("widget_music_credit_song")}
+                isLinked={!isEditing}
+              />
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

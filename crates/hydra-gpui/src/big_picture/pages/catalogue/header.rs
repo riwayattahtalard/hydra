@@ -74,11 +74,11 @@ pub fn active_filters(values: &Values, meta: &Metadata) -> Vec<FilterItem> {
                 .find(|(_, id)| js_number(*id) == value)
                 .map(|(l, _)| l.clone())
                 .unwrap_or_else(|| value.to_string()),
-            FilterType::DownloadSourceFingerprints => meta
+            FilterType::DownloadSourceIds => meta
                 .download_sources
                 .iter()
-                .find(|(_, _, fp)| fp == value)
-                .map(|(_, l, _)| l.clone())
+                .find(|(id, _)| id == value)
+                .map(|(_, l)| l.clone())
                 .unwrap_or_else(|| value.to_string()),
             FilterType::Publishers | FilterType::Developers => value.to_string(),
         }
@@ -116,10 +116,10 @@ pub fn active_filters(values: &Values, meta: &Metadata) -> Vec<FilterItem> {
             });
         }
     }
-    for value in &values.download_source_fingerprints {
+    for value in &values.download_source_ids {
         list.push(FilterItem {
-            filter: FilterType::DownloadSourceFingerprints,
-            label: label_of(FilterType::DownloadSourceFingerprints, value),
+            filter: FilterType::DownloadSourceIds,
+            label: label_of(FilterType::DownloadSourceIds, value),
             value: value.clone(),
         });
     }

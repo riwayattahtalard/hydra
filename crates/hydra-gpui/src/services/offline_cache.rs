@@ -179,7 +179,6 @@ fn search_catalogue_fallback(
     body.insert("title".into(), json!(title));
     body.insert("sortBy".into(), json!("popularity"));
     body.insert("sortOrder".into(), json!("desc"));
-    body.insert("downloadSourceFingerprints".into(), json!([]));
     body.insert("publishers".into(), json!([]));
     body.insert("genres".into(), json!([]));
     body.insert("developers".into(), json!([]));
@@ -191,7 +190,6 @@ fn search_catalogue_fallback(
     } else {
         body.insert("tags".into(), json!([]));
     }
-    body.insert("downloadSourceIds".into(), json!([]));
     body.insert("take".into(), json!(5));
     body.insert("skip".into(), json!(0));
 

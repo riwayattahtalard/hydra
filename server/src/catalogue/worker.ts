@@ -11,6 +11,7 @@ import { syncLaunchbox } from "./launchbox.ts";
 import { syncSaveRules } from "./saverules.ts";
 import { rematch } from "./sources.ts";
 import { syncCharts, syncSteam } from "./steam.ts";
+import { writeTitles } from "./titles.ts";
 
 const jobs: Record<string, () => Promise<unknown>> = {
   charts: syncCharts,
@@ -31,6 +32,7 @@ for (let name = queue.shift(); name; name = queue.shift()) {
     forget(`job-failed:${name}`);
     // The filters of what just came, before anyone sees it
     if (name === "popular" || name === "launchbox") gatherFilters();
+    if (["popular", "launchbox", "steam"].includes(name)) await writeTitles();
     keep(`job:${name}`, true);
     log(`Catalogue: ${name} done in ${Math.round((Date.now() - started) / 1000)} s${typeof count === "number" ? ` (${count})` : ""}`);
   } catch (error) {

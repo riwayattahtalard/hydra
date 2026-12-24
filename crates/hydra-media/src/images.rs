@@ -267,6 +267,22 @@ pub fn store_cached(url: &str, source: &Path) -> bool {
     true
 }
 
+/// Dev-OS fork: the downloads under way. The same picture asked for twice at
+/// once (a hero and its blend) is downloaded once: the second one waits, then
+/// reads the disk cache.
+fn one_at_a_time(url: &str) -> Arc<Mutex<()>> {
+    static UNDER_WAY: Mutex<std::collections::BTreeMap<String, std::sync::Weak<Mutex<()>>>> =
+        Mutex::new(std::collections::BTreeMap::new());
+    let mut under_way = UNDER_WAY.lock().unwrap_or_else(|e| e.into_inner());
+    under_way.retain(|_, turn| turn.strong_count() > 0);
+    if let Some(turn) = under_way.get(url).and_then(std::sync::Weak::upgrade) {
+        return turn;
+    }
+    let turn = Arc::new(Mutex::new(()));
+    under_way.insert(url.to_string(), Arc::downgrade(&turn));
+    turn
+}
+
 /// Fetch a source's bytes (blocking; call from a worker). URLs go through
 /// the disk cache when one is set.
 pub fn fetch(http: &reqwest::blocking::Client, source: &Source) -> Option<Vec<u8>> {
@@ -277,6 +293,10 @@ pub fn fetch(http: &reqwest::blocking::Client, source: &Source) -> Option<Vec<u8
                 return std::fs::read(path).ok();
             }
             let cached = CACHE_DIR.get().map(|dir| dir.join(cache_key(url)));
+            let turn = cached.as_ref().map(|_| one_at_a_time(url));
+            let _turn = turn
+                .as_ref()
+                .map(|turn| turn.lock().unwrap_or_else(|e| e.into_inner()));
             if let Some(path) = &cached
                 && let Ok(meta) = std::fs::metadata(path)
                 && meta
@@ -305,6 +325,10 @@ pub fn fetch(http: &reqwest::blocking::Client, source: &Source) -> Option<Vec<u8
     }
 }
 
+/// How long the first try of a download may take. Dev-OS fork: each new try
+/// gets as much again, or a slow connection starts over until it gives up.
+const TRY_TIME: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Waits before the second and third tries of a download.
 const RETRY_DELAYS: [std::time::Duration; 2] = [
     std::time::Duration::from_millis(300),
@@ -322,6 +346,7 @@ fn download(http: &reqwest::blocking::Client, url: &str) -> Option<Vec<u8>> {
         let result = http
             .get(url)
             .header(reqwest::header::ACCEPT, CHROMIUM_IMAGE_ACCEPT)
+            .timeout(TRY_TIME * (attempt as u32 + 1))
             .send()
             .and_then(|r| r.error_for_status())
             .and_then(|r| r.bytes());
@@ -697,7 +722,7 @@ impl Loader {
         // behind it wait too; `download` then tries again on a fresh
         // connection.
         let http = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(30))
+            .timeout(TRY_TIME)
             .connect_timeout(std::time::Duration::from_secs(10))
             .http2_keep_alive_interval(std::time::Duration::from_secs(10))
             .http2_keep_alive_timeout(std::time::Duration::from_secs(10))

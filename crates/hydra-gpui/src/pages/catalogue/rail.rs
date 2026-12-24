@@ -301,7 +301,7 @@ fn section_card(
             "publishers" => f.publishers.len(),
             "platforms" => f.platforms.len(),
             "protondb" => usize::from(!f.protondb.is_empty()) + usize::from(!f.deck.is_empty()),
-            _ => f.download_source_fingerprints.len(),
+            _ => f.download_source_ids.len(),
         };
         let open = section.open;
         return div()
@@ -662,17 +662,18 @@ fn rows_for(page: &CataloguePage, key: &'static str) -> (Rows, bool) {
     let sources = || -> Vec<Row> {
         page.sources
             .iter()
-            .filter_map(|s| {
-                let fp = s.get("fingerprint").and_then(Value::as_str)?;
-                Some((
+            .map(|s| {
+                let id = hydra_core::download_sources::id_of(s);
+                let is_checked = checked(&f.download_source_ids, &id);
+                (
                     s.get("name")
                         .and_then(Value::as_str)
                         .unwrap_or_default()
                         .to_string(),
-                    fp.to_string(),
-                    checked(&f.download_source_fingerprints, fp),
+                    id,
+                    is_checked,
                     None,
-                ))
+                )
             })
             .collect()
     };
@@ -717,10 +718,7 @@ fn rows_for(page: &CataloguePage, key: &'static str) -> (Rows, bool) {
             }
             _ => sources(),
         };
-        return (
-            Rows::Built(rows),
-            loading && key != "downloadSourceFingerprints",
-        );
+        return (Rows::Built(rows), loading && key != "downloadSourceIds");
     }
     match key {
         "genres" => {
@@ -776,7 +774,7 @@ fn cached_rows(page: &CataloguePage, key: &'static str) -> (Rc<Rows>, bool) {
         "developers" => f.developers.hash(&mut h),
         "publishers" => f.publishers.hash(&mut h),
         "platforms" => f.platforms.hash(&mut h),
-        _ => f.download_source_fingerprints.hash(&mut h),
+        _ => f.download_source_ids.hash(&mut h),
     }
     let stamp = h.finish();
     if let Some((s, rows, loading)) = page.rail_rows.borrow().get(key)
@@ -1124,8 +1122,8 @@ fn filter_section(
     let title = match key {
         "genres" => tr("catalogue.genres"),
         "tags" => tr("catalogue.tags"),
-        "downloadSourceFingerprints" if plain => "Sources".into(), // Dev-OS fork
-        "downloadSourceFingerprints" => tr("catalogue.download_sources"),
+        "downloadSourceIds" if plain => "Sources".into(), // Dev-OS fork
+        "downloadSourceIds" => tr("catalogue.download_sources"),
         "developers" => tr("catalogue.developers"),
         "publishers" => tr("catalogue.publishers"),
         _ => tr("catalogue.platforms"),
@@ -1513,7 +1511,7 @@ pub fn rail(
             }
         } else {
             groups.extend(filter_section(page, "genres", now, cx));
-            groups.extend(filter_section(page, "downloadSourceFingerprints", now, cx));
+            groups.extend(filter_section(page, "downloadSourceIds", now, cx));
             groups.push(release_year(page, now, cx));
             for key in ["tags", "developers", "publishers"] {
                 groups.extend(filter_section(page, key, now, cx));

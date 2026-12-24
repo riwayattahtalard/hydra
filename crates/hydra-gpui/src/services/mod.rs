@@ -28,6 +28,7 @@ pub mod deleting;
 pub mod device_profile; // Dev-OS fork
 pub mod disk_cleanup; // Dev-OS fork
 pub mod download_indicator;
+pub mod download_sources;
 pub mod downloads;
 pub mod electron_cleanup;
 pub mod elsewhere; // Dev-OS fork

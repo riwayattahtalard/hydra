@@ -170,6 +170,8 @@ export interface Search {
   publishers?: string[];
   platforms?: string[];
   fingerprints?: string[];
+  /** Only these, as `shop:objectId`: what the app's download sources list. */
+  games?: string[];
   deck?: string[];
   year?: { gte?: number; lte?: number };
   take: number;
@@ -208,6 +210,11 @@ export function search(query: Search): { games: Row[]; count: number } {
     where.push(`g.id IN (SELECT r.game_id FROM repacks r JOIN sources s ON s.id = r.source_id
       WHERE r.game_id IS NOT NULL AND s.fingerprint IN (SELECT value FROM json_each(?)))`);
     args.push(JSON.stringify(query.fingerprints));
+  }
+  if (query.games) {
+    const own = `${query.shop}:`;
+    where.push("g.object_id IN (SELECT value FROM json_each(?))");
+    args.push(JSON.stringify(query.games.filter((game) => game.startsWith(own)).map((game) => game.slice(own.length))));
   }
   const deck = (query.deck ?? []).map((name) => DECK[name]).filter((value) => value !== undefined);
   if (deck.length) {

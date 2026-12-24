@@ -174,7 +174,9 @@ pub fn art(
     }
     let key = key.to_string();
     IN_FLIGHT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    crate::app::loader().run(move |http| {
+    // Dev-OS fork: before the pictures the hidden main window prepares,
+    // which kept this screen empty for minutes on a slow connection
+    crate::app::loader().run_first(move |http| {
         let made = job(http);
         crate::ui_thread::invoke(move |cx| {
             IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
@@ -280,7 +282,7 @@ pub fn animated(
     }
     let (key, url) = (key.to_string(), url.to_string());
     IN_FLIGHT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    crate::app::loader().run(move |http| {
+    crate::app::loader().run_first(move |http| {
         let source: Source = if url.starts_with("http") {
             url.clone().into()
         } else {

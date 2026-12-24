@@ -43,11 +43,12 @@ mod side;
 // Dev-OS fork: Marelle's hero and facts
 mod marelle;
 mod side_achievements;
+pub(crate) mod side_prices;
 mod torrent_step;
 mod torrent_tree;
 mod transfer_ui;
 pub(crate) use transfer_ui::transfer_done; // Dev-OS fork
-mod widgets;
+pub(crate) mod widgets;
 
 /// A modal the game page opens once it is up (the repacks, the options
 /// modal from the game context menu).
@@ -520,6 +521,8 @@ pub struct GamePage {
     media: Vec<MediaItem>,
     assets: Option<steam::Assets>,
     stats: Option<data::Stats>,
+    /// The sponsored prices (side_prices.rs).
+    prices: side_prices::Prices,
     hltb: Option<Vec<data::Hltb>>,
     /// The viewer is fullscreen, and whether it made the window fullscreen.
     os_fullscreen: bool,
@@ -821,6 +824,7 @@ impl GamePage {
             media: Vec::new(),
             assets: None,
             stats: None,
+            prices: Default::default(),
             hltb: None,
             os_fullscreen: false,
             os_fullscreen_ours: false,
@@ -863,6 +867,7 @@ impl GamePage {
                 "achievements",
                 "leaderboard",
                 "stats",
+                "prices",
                 "screenshots",
                 "hltb",
                 "controller",
@@ -1389,6 +1394,7 @@ impl GamePage {
                 self.apply_custom_art();
             }
             data::Msg::Stats(stats) => self.stats = Some(stats),
+            data::Msg::Prices { request, answer } => self.prices.answered(request, answer),
             data::Msg::Hltb(list) => self.hltb = Some(list),
             data::Msg::ProtonDb(answer) => self.protondb = Some(answer),
             data::Msg::Similar(list) => self.similar = Some(list),
@@ -1962,6 +1968,7 @@ impl GamePage {
 
 impl Render for GamePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.refresh_download_options(cx);
         if self.options_opener.is_some() {
             return self.render_context_options(window, cx);
         }
@@ -1990,6 +1997,7 @@ impl Render for GamePage {
             self.reviews_open(cx);
         }
         self.screenshots_entity(cx);
+        self.sync_prices();
 
         // ---- startup: details applied + hero/logo settled (the page shows
         // once the details and their assets are in, with no minimum

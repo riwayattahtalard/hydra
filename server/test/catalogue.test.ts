@@ -4,12 +4,14 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
+import { gzipSync, zstdDecompressSync } from "node:zlib";
 import { fetchPublic, isPublicAddress } from "../src/catalogue/fetch-public.ts";
 import { forgetUnseen, saveGames } from "../src/catalogue/games.ts";
-import { elements, readDat, readMetadata, serialKey } from "../src/catalogue/launchbox.ts";
+import { elements, readDat, readMetadata, saveAlternates, serialKey } from "../src/catalogue/launchbox.ts";
 import { matchTitle, readSource, saveSource } from "../src/catalogue/sources.ts";
+import { writeTitles } from "../src/catalogue/titles.ts";
 import { normalizeTitle } from "../src/util.ts";
-import { account, call, catalogue, ok } from "./setup.ts";
+import { account, base, call, catalogue, ok } from "./setup.ts";
 
 const search = async (body: object) => {
   const { edges, count } = await ok(null, "POST", "/catalogue/search", { take: 24, skip: 0, sortBy: "popularity", sortOrder: "desc", ...body });
@@ -30,6 +32,42 @@ test("search: words, order, filters, no adults-only game", async () => {
   assert.deepEqual((await search({ shops: ["launchbox"], platforms: ["Sony Playstation 2"] })).titles, ["Kingdom Hearts"]);
   assert.equal((await ok(null, "GET", "/catalogue/search/suggestions?query=por&limit=1")).length, 1);
   assert.equal((await ok(null, "GET", "/catalogue/steam/620/similar?take=9"))[0].title, "Portal");
+});
+
+test("search: only the games the app's sources list, its body gzipped", async () => {
+  assert.deepEqual((await search({ games: ["steam:620", "steam:99", "launchbox:7", "steam:404"] })).titles, ["Portal 2"]);
+  assert.deepEqual((await search({ shops: ["launchbox"], games: ["steam:620", "launchbox:7"] })).titles, ["Kingdom Hearts"]);
+  assert.equal((await search({ games: [] })).count, 0);
+  const many = [...Array(60_000).keys()].map((id) => `steam:${id + 1_000_000}`);
+  const response = await fetch(`${base}/catalogue/search`, {
+    method: "POST", headers: { "Content-Type": "application/json", "Content-Encoding": "gzip" },
+    body: gzipSync(JSON.stringify({ take: 24, skip: 0, games: [...many, "steam:400"] })),
+  });
+  assert.equal(((await response.json()) as any).count, 1);
+});
+
+test("the titles for the app's sources: the format it reads, sent once", async () => {
+  saveAlternates([["7", "Kingdom Hearts: Final Mix"], ["7", ""], ["404", "Nobody"]]);
+  const get = (tag?: string) => fetch(`${base}/catalogue/titles`, { headers: tag ? { "If-None-Match": tag } : {} });
+  const first = await get();
+  assert.equal(first.headers.get("content-type"), "application/zstd");
+  const data = JSON.parse(zstdDecompressSync(Buffer.from(await first.arrayBuffer())).toString("utf8"));
+  assert.deepEqual(data.steam.find((row: any) => row[0] === "620"), ["620", "Portal 2", null, 0]);
+  assert.deepEqual(data.epic, []);
+  assert.deepEqual(data.launchbox.ps2, [["7", "Kingdom Hearts", ["Kingdom Hearts: Final Mix"], ["SLUS-20370"]]]);
+  assert.deepEqual(data.launchbox.gamecube, [["8", "007: Agent Under Fire", [], ["DL-DOL-GW7E-USA"]]]);
+  assert.deepEqual(data.launchbox.nes, []);
+  const tag = first.headers.get("etag")!;
+  assert.equal((await get(tag)).status, 304);
+  // The same catalogue keeps its tag, a new game changes it
+  assert.equal(`"${await writeTitles()}"`, tag);
+  saveGames([{ shop: "steam", objectId: "777", title: "Lucky" }], 1);
+  await writeTitles();
+  const second = await get(tag);
+  assert.equal(second.status, 200);
+  assert.notEqual(second.headers.get("etag"), tag);
+  catalogue.run("DELETE FROM games_fts WHERE rowid = (SELECT id FROM games WHERE object_id = '777')");
+  catalogue.run("DELETE FROM games WHERE object_id = '777'");
 });
 
 test("a renamed game is found by its new name, a removed one no more", async () => {

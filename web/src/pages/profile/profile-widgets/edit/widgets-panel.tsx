@@ -18,7 +18,9 @@ import {
 } from "../registry/widget-registry";
 import { WidgetMini } from "../registry/widget-mini";
 import { GameGroups } from "./game-groups";
+import { ENGLISH, matchesSearch, toSearchText } from "../search-text";
 import { TrayPanel } from "./tray-panel";
+import { useSlidingTab } from "./use-sliding-tab";
 import "./widgets-panel.scss";
 import { FilterEmpty, SearchEmpty } from "../settings/list-empty";
 import { CloudTag, NoSaveTag } from "../settings/setting-controls";
@@ -32,11 +34,21 @@ import {
   hasUsableHollowKnightSlot,
   useHollowKnightSlots,
 } from "../widgets/hollow-knight/use-hollow-knight";
+import { hasUsableRe4Save, useRe4Saves } from "../widgets/re4/use-re4";
+import { useHasDaveSave } from "../widgets/dave/use-dave";
+import { hasUsableHadesSlot, useHadesSlots } from "../widgets/hades/use-hades";
+import {
+  hasUsableHades2Slot,
+  useHades2Slots,
+} from "../widgets/hades2/use-hades2";
+import { useHasRe7Save } from "../widgets/re7/use-re7";
+import { useHasNineSolsSave } from "../widgets/nine-sols/use-nine-sols";
 
 type Filter = "all" | WidgetCategory;
 
 const FILTERS: readonly Filter[] = ["all", "profile", "stats", "games"];
 const GROUPS: readonly WidgetCategory[] = ["profile", "stats", "games"];
+const PLACED_ORDER = { missing: 0, repeatable: 1, used: 2 } as const;
 
 interface WidgetsPanelProps {
   placedTypes: ReadonlySet<WidgetType>;
@@ -63,16 +75,28 @@ export function WidgetsPanel({
   openGames,
   onToggleGame,
 }: Readonly<WidgetsPanelProps>) {
-  const { t } = useTranslation("user_profile");
+  const { t, i18n } = useTranslation("user_profile");
   const { hasActiveSubscription } = useUserDetails();
   const balatroSlots = useBalatroSlots();
   const hasBalatroStats = hasUsableBalatroSlot(balatroSlots?.slots ?? null);
   const cupheadSlots = useCupheadSlots();
   const hollowKnightSlots = useHollowKnightSlots();
+  const re4Saves = useRe4Saves();
+  const hasDaveSave = useHasDaveSave();
+  const hadesSlots = useHadesSlots();
+  const hades2Slots = useHades2Slots();
+  const hasRe7Save = useHasRe7Save();
+  const hasNineSolsSave = useHasNineSolsSave();
   const statsKnown: Record<StatsGame, boolean> = {
     balatro: balatroSlots !== null,
     cuphead: cupheadSlots !== null,
     "hollow-knight": hollowKnightSlots !== null,
+    re4: re4Saves !== null,
+    "dave-the-diver": hasDaveSave !== null,
+    hades: hadesSlots !== null,
+    hades2: hades2Slots !== null,
+    "resident-evil-7": hasRe7Save !== null,
+    "nine-sols": hasNineSolsSave !== null,
   };
   const hasStats: Record<StatsGame, boolean> = {
     balatro: hasBalatroStats,
@@ -80,9 +104,16 @@ export function WidgetsPanel({
     "hollow-knight": hasUsableHollowKnightSlot(
       hollowKnightSlots?.slots ?? null
     ),
+    re4: hasUsableRe4Save(re4Saves?.slots ?? null),
+    "dave-the-diver": hasDaveSave === true,
+    hades: hasUsableHadesSlot(hadesSlots?.slots ?? null),
+    hades2: hasUsableHades2Slot(hades2Slots?.slots ?? null),
+    "resident-evil-7": hasRe7Save === true,
+    "nine-sols": hasNineSolsSave === true,
   };
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const { listRef, pillRef } = useSlidingTab(filter);
 
   const targetCol = target?.col;
   const targetRow = target?.row;
@@ -90,12 +121,22 @@ export function WidgetsPanel({
     if (targetCol !== undefined) setQuery("");
   }, [targetCol, targetRow]);
 
-  const needle = query.trim().toLowerCase();
+  const needle = toSearchText(query);
+  const inEnglish = i18n.getFixedT(ENGLISH, "user_profile");
   const matches = (spec: WidgetSpec) =>
     !needle ||
-    `${t(`widget_${spec.id}_name`)} ${t(`widget_${spec.id}_desc`)}`
-      .toLowerCase()
-      .includes(needle);
+    matchesSearch(
+      needle,
+      [t, inEnglish].map(
+        (say) =>
+          `${say(`widget_${spec.id}_name`)} ${say(`widget_${spec.id}_desc`)}`
+      )
+    );
+
+  const placedOrder = (spec: WidgetSpec) =>
+    placedTypes.has(spec.id)
+      ? PLACED_ORDER[spec.singleton ? "used" : "repeatable"]
+      : PLACED_ORDER.missing;
 
   const groups = GROUPS.filter((group) => filter === "all" || filter === group)
     .map((group) => ({
@@ -104,7 +145,8 @@ export function WidgetsPanel({
         (spec) => spec.category === group && hasWidgetRule(spec.id)
       )
         .map((spec) => widgetSpec(spec.id))
-        .filter(matches),
+        .filter(matches)
+        .sort((a, b) => placedOrder(a) - placedOrder(b)),
     }))
     .filter(({ items }) => items.length > 0);
 
@@ -192,6 +234,7 @@ export function WidgetsPanel({
         <SearchIcon size={16} />
         <input
           type="text"
+          spellCheck={false}
           value={query}
           placeholder={t("widgets_search")}
           aria-label={t("widgets_search")}
@@ -199,10 +242,16 @@ export function WidgetsPanel({
         />
       </label>
       <div
+        ref={listRef}
         className="widgets-panel__tabs"
         role="tablist"
         aria-label={t("widgets_category")}
       >
+        <span
+          ref={pillRef}
+          className="widgets-panel__pill"
+          aria-hidden="true"
+        />
         {FILTERS.map((value) => (
           <button
             key={value}

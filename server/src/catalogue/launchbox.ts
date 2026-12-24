@@ -173,11 +173,21 @@ export async function syncLaunchbox() {
     const all = [...games.values()];
     for (let i = 0; i < all.length; i += 500) saveGames(all.slice(i, i + 500), run);
     forgetUnseen("launchbox", run);
+    saveAlternates(alternates);
     await syncRoms(alternates);
     return games.size;
   } finally {
     await rm(archive, { force: true });
   }
+}
+
+/** The other names of the games, for the titles the app matches its sources with. */
+export function saveAlternates(alternates: [id: string, name: string][]) {
+  db.tx(() => {
+    for (const [id, name] of alternates) {
+      if (name) db.run("INSERT OR IGNORE INTO labels SELECT 'alternate', ?, id FROM games WHERE shop = 'launchbox' AND object_id = ?", name, id);
+    }
+  });
 }
 
 /** A disc's serial as the emulators write it: `SLUS-01234`, or the four letters of a GameCube / Wii disc. */
