@@ -8,6 +8,7 @@ pub mod achievements;
 pub mod ally_power; // Dev-OS fork
 pub mod analytics;
 pub mod app_update;
+pub mod app_updated;
 pub mod auth;
 #[cfg(target_os = "linux")]
 pub mod auth_gtk;

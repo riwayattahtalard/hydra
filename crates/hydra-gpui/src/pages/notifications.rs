@@ -685,6 +685,8 @@ impl NotificationsPage {
             let glyph = match kind.as_str() {
                 "EXTRACTION_COMPLETE" => "package",
                 "UPDATE_AVAILABLE" | "SCAN_GAMES_COMPLETE" => "sync",
+                // Dev-OS fork
+                "UPDATE_INSTALLED" => "check-circle",
                 "ACHIEVEMENT_UNLOCKED" => "trophy",
                 _ => "download",
             };
@@ -805,6 +807,7 @@ impl NotificationsPage {
                             "download" => "download-24",
                             "package" => "package-24",
                             "sync" => "sync-24",
+                            "check-circle" => "check-circle", // Dev-OS fork
                             "trophy" => "trophy-24",
                             "star" => "star-fill-24",
                             "thumbsup" => "thumbsup-24",

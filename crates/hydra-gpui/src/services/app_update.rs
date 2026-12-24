@@ -12,7 +12,7 @@
 //! and while Hydra waits hidden in the tray, by a restart the user doesn't
 //! see once nothing is going on ([`idle_restart`]).
 //!
-//! Dev hooks: `HYDRA_DEV_UPDATE_STATE=manual|downloading|ready|failed|flow`
+//! Dev hooks: `HYDRA_DEV_UPDATE_STATE=manual|downloading|ready|failed|installed|flow`
 //! shows the indicator without a feed; `HYDRA_DEV_UPDATE_RESTART=1` restarts as
 //! soon as a real update is ready (to test the restart path unattended);
 //! `HYDRA_DEV_UPDATE_IDLE_SECS=<n>` checks for the tray's idle restart every
@@ -257,6 +257,8 @@ pub fn init(cx: &mut App) {
             if let Some(result) = result {
                 if result.ok {
                     log::info!("Updated to version {}", result.version);
+                    // Dev-OS fork: tell the user too
+                    super::app_updated::announce(&result.version);
                 } else {
                     hydra_update::health::push_report(
                         &updater_dir(),
@@ -899,6 +901,11 @@ fn dev_state(state: &str, cx: &mut App) {
         },
         "ready" => Phase::Ready { version },
         "failed" => Phase::Failed { version },
+        // Dev-OS fork: the notification of the first start after an update
+        "installed" => {
+            super::app_updated::announce(hydra_core::config::app_version());
+            return;
+        }
         "flow" => {
             // downloading 0 -> 100% over 5s, then ready
             cx.spawn(async move |cx| {

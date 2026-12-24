@@ -80,6 +80,21 @@ pub fn delete(db: &Db, id: &str) -> Result<()> {
     db.delete_in(keys::LOCAL_NOTIFICATIONS, id)
 }
 
+/// Dev-OS fork: deletes the notifications of one `kind`. Returns how many.
+pub fn delete_kind(db: &Db, kind: &str) -> Result<usize> {
+    let mut batch = Batch::default();
+    for (key, notification) in db.entries::<Value>(keys::LOCAL_NOTIFICATIONS)? {
+        if notification.get("type").and_then(Value::as_str) == Some(kind) {
+            batch.delete_in(keys::LOCAL_NOTIFICATIONS, &key);
+        }
+    }
+    let deleted = batch.len();
+    if deleted > 0 {
+        db.write(batch)?;
+    }
+    Ok(deleted)
+}
+
 /// Deletes every notification, in one batch.
 pub fn clear_all(db: &Db) -> Result<()> {
     let mut batch = Batch::default();
@@ -90,4 +105,36 @@ pub fn clear_all(db: &Db) -> Result<()> {
         db.write(batch)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_kind_goes_and_the_others_stay() {
+        let dir =
+            std::env::temp_dir().join(format!("marelle-notifications-{}", std::process::id()));
+        {
+            let db = Db::open(dir.join("db")).unwrap();
+            for (id, kind) in [
+                ("a", "UPDATE_AVAILABLE"),
+                ("b", "DOWNLOAD_COMPLETE"),
+                ("c", "UPDATE_AVAILABLE"),
+            ] {
+                db.put_in(
+                    keys::LOCAL_NOTIFICATIONS,
+                    id,
+                    &json!({ "id": id, "type": kind }),
+                )
+                .unwrap();
+            }
+            assert_eq!(delete_kind(&db, "UPDATE_AVAILABLE").unwrap(), 2);
+            let left = notifications(&db);
+            assert_eq!(left.len(), 1);
+            assert_eq!(left[0]["id"], "b");
+            assert_eq!(delete_kind(&db, "UPDATE_AVAILABLE").unwrap(), 0);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
