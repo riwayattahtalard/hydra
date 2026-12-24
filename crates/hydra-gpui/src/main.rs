@@ -76,6 +76,7 @@ mod theme;
 // Dev-OS fork
 mod oled_theme;
 mod titlebar;
+mod touch_rows; // Dev-OS fork
 #[cfg(windows)]
 mod touch_scroll; // Dev-OS fork
 mod ui_thread;

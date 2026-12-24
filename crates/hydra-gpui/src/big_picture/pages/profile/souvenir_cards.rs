@@ -190,6 +190,7 @@ pub fn row(
                 // its text LCD, as the screenshot row does
                 .bg(theme::background())
                 .overflow_x_scroll()
+                .map(crate::touch_rows::row) // Dev-OS fork
                 .restrict_scroll_to_axis()
                 .on_scroll_wheel(
                     crate::big_picture::components::scroll_area::wheel_to_horizontal(

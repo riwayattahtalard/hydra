@@ -799,6 +799,7 @@ impl HomePage {
                 .flex_none()
                 .gap(px(column_gap))
                 .overflow_x_scroll()
+                .map(crate::touch_rows::row) // Dev-OS fork
                 .px(px(24.))
                 .pb(px(24.))
                 .map(|d| {

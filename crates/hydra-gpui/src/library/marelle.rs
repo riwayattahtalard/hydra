@@ -354,7 +354,10 @@ impl LibraryPage {
                                 .id("library-choices")
                                 .min_w_0()
                                 .overflow_x_scroll()
-                                .child(self.choices(cx)),
+                                .map(crate::touch_rows::row)
+                                // its own width, or nothing is left to scroll
+                                .flex()
+                                .child(self.choices(cx).flex_none()),
                         )
                         .child(div().flex_none().child(filters)),
                 )

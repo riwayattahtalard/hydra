@@ -767,6 +767,7 @@ impl ImageCrop {
                             .absolute()
                             .inset_0(),
                     )
+                    .child(crate::touch_rows::dragged()) // Dev-OS fork
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|c, ev: &MouseDownEvent, _, cx| {

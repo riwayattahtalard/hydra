@@ -837,6 +837,7 @@ pub fn render(viewer: &mut Viewer, props: Props, window: &mut Window) -> AnyElem
                 .bg(rgba8(0, 0, 0, 1.))
                 .text_color(theme::text())
                 .opacity(opened)
+                .child(crate::touch_rows::dragged()) // Dev-OS fork
                 // over the whole window: a press ends here, so nothing under
                 // it gets one (a text field there would take the focus); one
                 // on nothing focusable still blurs a text field (the

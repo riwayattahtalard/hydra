@@ -1562,6 +1562,7 @@ impl RecompilationPage {
                         .flex()
                         .gap(px(4.))
                         .overflow_x_scroll()
+                        .map(crate::touch_rows::row) // Dev-OS fork
                         .children(thumbs),
                 )
             })
