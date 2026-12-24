@@ -25,6 +25,9 @@ pub(crate) fn open_window<V: Render + 'static>(
         if taskbar_window {
             windows_impl::configure(window);
         }
+        // Dev-OS fork: the finger scrolls
+        #[cfg(windows)]
+        crate::touch_scroll::install(window);
 
         build(window, cx)
     })
