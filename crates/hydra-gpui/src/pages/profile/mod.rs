@@ -114,6 +114,8 @@ pub struct ProfilePage {
     pinned: Vec<Value>,
     library_page: usize,
     has_more: bool,
+    /// The games of the platform filter (none: not counted).
+    library_total: Option<f64>,
     loading_library: bool,
     loaded_library: bool,
     library_request: u64,
@@ -224,6 +226,7 @@ impl ProfilePage {
             pinned: Vec::new(),
             library_page: 0,
             has_more: true,
+            library_total: None,
             loading_library: false,
             loaded_library: false,
             library_request: 0,
@@ -391,6 +394,7 @@ impl ProfilePage {
             self.library.clear();
             self.pinned.clear();
             self.library_page = 0;
+            self.library_total = None;
             self.has_more = true;
             self.loading_library = false;
             self.loaded_library = false;
@@ -722,14 +726,16 @@ impl ProfilePage {
                     }
                     page.loaded_sort = Some(sort);
                     match result {
-                        Ok((library, pinned)) => {
-                            page.has_more = library.len() == profile::LIBRARY_PAGE_SIZE;
-                            page.library = library;
-                            page.pinned = pinned;
+                        Ok(loaded) => {
+                            page.has_more = loaded.more;
+                            page.library_total = loaded.total;
+                            page.library = loaded.library;
+                            page.pinned = loaded.pinned;
                         }
                         Err(error) => {
                             log::error!(target: "renderer", "profile library: {error}");
                             page.library.clear();
+                            page.library_total = None;
                             page.pinned.clear();
                             page.has_more = false;
                         }
@@ -780,12 +786,13 @@ impl ProfilePage {
                     }
                     page.loading_library = false;
                     match result {
-                        Ok((library, _)) if !library.is_empty() => {
+                        Ok(loaded) if loaded.more || !loaded.library.is_empty() => {
                             let existing: HashSet<String> =
                                 page.library.iter().map(|g| text(g, "objectId")).collect();
-                            page.has_more = library.len() == profile::LIBRARY_PAGE_SIZE;
+                            page.has_more = loaded.more;
                             page.library.extend(
-                                library
+                                loaded
+                                    .library
                                     .into_iter()
                                     .filter(|g| !existing.contains(&text(g, "objectId"))),
                             );

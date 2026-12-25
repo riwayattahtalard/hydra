@@ -139,3 +139,19 @@ test("the live connection wants its own token", async () => {
   const status = await new Promise((done) => socket.once("unexpected-response", (_req, res) => done(res.statusCode)).once("open", () => done("open")).on("error", () => {}));
   assert.equal(status, 401);
 });
+
+test("a profile's library tells the ports from the console games", async () => {
+  const a = await account("nadia");
+  for (const [shop, objectId] of [["steam", "400"], ["launchbox", "12"], ["launchbox", "ext_longshot"], ["launchbox", "extra"]]) {
+    await ok(a, "POST", "/profile/games", { objectId, shop });
+  }
+  const ids = async (query: string) => {
+    const { library, totalCount } = await ok(a, "GET", `/users/${a.id}/library?${query}`);
+    assert.equal(totalCount, library.length);
+    return library.map((game: { objectId: string }) => game.objectId).sort();
+  };
+  assert.deepEqual(await ids("shop=launchbox&ports=only"), ["ext_longshot"]);
+  assert.deepEqual(await ids("shop=launchbox&ports=none"), ["12", "extra"]);
+  assert.deepEqual(await ids("shop=launchbox"), ["12", "ext_longshot", "extra"]);
+  assert.equal((await ids("")).length, 4);
+});

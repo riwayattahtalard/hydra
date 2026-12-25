@@ -472,7 +472,9 @@ impl HydraApi {
         let body: Option<Value> = serde_json::from_str(&text).ok();
         call.log_response(status, body.as_ref());
         if (200..300).contains(&status) {
-            return Ok(body.unwrap_or(Value::Null));
+            let mut body = body.unwrap_or(Value::Null);
+            crate::port_looks::fill(&mut body); // Dev-OS fork
+            return Ok(body);
         }
         let error = ApiError::Status { status, body };
         if options.needs_auth {

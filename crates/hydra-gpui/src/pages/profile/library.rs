@@ -999,6 +999,7 @@ impl ProfilePage {
         let (platform_label, platform_glyph) = match platform {
             Platform::Pc => (tr("user_profile.platform_pc"), "device-desktop-14"),
             Platform::Classics => (tr("user_profile.platform_classics"), "classics"),
+            Platform::Recomps => ("Recomps".into(), "bp-puzzle-piece"), // Dev-OS fork
             Platform::All => (tr("user_profile.platform_all"), "stack-14"),
         };
         let (sort_label, sort_glyph) = match sort {
@@ -1039,6 +1040,9 @@ impl ProfilePage {
                         Item::new("classics", tr("user_profile.platform_classics"), "classics")
                             .color_icon()
                             .checked(platform == Platform::Classics),
+                        // Dev-OS fork
+                        Item::new("recomps", "Recomps", "bp-puzzle-piece")
+                            .checked(platform == Platform::Recomps),
                     ];
                     let weak = cx.entity().downgrade();
                     // the filter dropdown's menu
@@ -1292,10 +1296,8 @@ impl ProfilePage {
                 cards.extend(super::marelle::caption(game, x, y + card_h, card_w));
             }
             let count = self
-                .stats
-                .as_ref()
-                .and_then(|st| st.get("libraryCount"))
-                .and_then(Value::as_f64)
+                .library_total // Dev-OS fork: the filter's own count
+                .or_else(|| self.stats.as_ref()?.get("libraryCount")?.as_f64())
                 .map(format_number)
                 .unwrap_or_default();
             column = column

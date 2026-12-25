@@ -906,9 +906,23 @@ impl Render for RecompCatalogPage {
     }
 }
 
+/// A port's name and pictures, for the servers' answers. Worker thread.
+fn look(object_id: &str) -> Option<hydra_core::port_looks::Look> {
+    let (catalog, _) = hydra_recomp::fetch::shared_or_disk(&hydra_recomp::default_cache_dir())?;
+    let item = catalog.find(object_id.strip_prefix(hydra_recomp::OBJECT_ID_PREFIX)?)?;
+    Some(hydra_core::port_looks::Look {
+        title: item.name.clone(),
+        cover: item.cover_url.clone(),
+        hero: item.hero_url.clone().or_else(|| item.cover_url.clone()),
+        logo: item.logo_url.clone(),
+        icon: item.icon_url.clone(),
+    })
+}
+
 /// At startup: the catalog is read from disk (and refreshed when stale) so
 /// the page has it ready, and RecompLauncher's installs are adopted.
 pub fn warm() {
+    hydra_core::port_looks::set_lookup(look);
     let _ = std::thread::Builder::new()
         .name("recomp-catalog-warm".into())
         .spawn(|| {

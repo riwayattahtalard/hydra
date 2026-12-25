@@ -30,6 +30,8 @@ pub enum Platform {
     All,
     Pc,
     Classics,
+    /// Dev-OS fork: the catalog's ports, kept with the classics' shop.
+    Recomps,
 }
 
 impl Platform {
@@ -38,6 +40,7 @@ impl Platform {
         match value {
             Some("pc") => Platform::Pc,
             Some("classics") => Platform::Classics,
+            Some("recomps") => Platform::Recomps,
             _ => Platform::All,
         }
     }
@@ -47,15 +50,39 @@ impl Platform {
             Platform::All => "all",
             Platform::Pc => "pc",
             Platform::Classics => "classics",
+            Platform::Recomps => "recomps",
         }
     }
 
     /// The shops the filter keeps.
     pub fn shops(self) -> &'static [&'static str] {
         match self {
-            Platform::Classics => &["launchbox"],
+            Platform::Classics | Platform::Recomps => &["launchbox"],
             Platform::Pc => &["steam", "epic"],
             Platform::All => &["steam", "epic", "launchbox"],
+        }
+    }
+
+    /// Dev-OS fork: our server's `ports` parameter, which tells the ports from
+    /// the classics.
+    fn ports(self) -> Option<&'static str> {
+        match self {
+            Platform::Recomps => Some("only"),
+            Platform::Classics => Some("none"),
+            _ => None,
+        }
+    }
+
+    /// Dev-OS fork: the same choice here, for a server without it.
+    fn keeps(self, game: &Value) -> bool {
+        let port = game
+            .get("objectId")
+            .and_then(Value::as_str)
+            .is_some_and(|id| id.starts_with(crate::port_looks::PREFIX));
+        match self {
+            Platform::Recomps => port,
+            Platform::Classics => !port,
+            _ => true,
         }
     }
 }
@@ -123,6 +150,9 @@ pub fn library_query(
             .iter()
             .map(|shop| ("shop", shop.to_string())),
     );
+    if let Some(ports) = platform.ports() {
+        query.push(("ports", ports.to_string()));
+    }
     if let Some(sort) = sort {
         query.push(("sortBy", sort.as_str().to_string()));
     }
@@ -150,6 +180,16 @@ pub fn get_user_library(
     api.get(&format!("/users/{user_id}/library"), query, options)
 }
 
+#[derive(Debug, Default)]
+pub struct LibraryPage {
+    pub library: Vec<Value>,
+    pub pinned: Vec<Value>,
+    /// Another page may follow.
+    pub more: bool,
+    /// Every game of the filter, when the server counted them.
+    pub total: Option<f64>,
+}
+
 /// A library page, the request retried once when it fails.
 pub fn fetch_library_page(
     api: &HydraApi,
@@ -157,7 +197,7 @@ pub fn fetch_library_page(
     skip: usize,
     platform: Platform,
     sort: Option<Sort>,
-) -> Result<(Vec<Value>, Vec<Value>), ApiError> {
+) -> Result<LibraryPage, ApiError> {
     let query = library_query(skip, platform, sort);
     let options = Options {
         needs_auth: false,
@@ -172,7 +212,21 @@ pub fn fetch_library_page(
             .cloned()
             .unwrap_or_default()
     };
-    Ok((list("library"), list("pinnedGames")))
+    let (mut library, mut pinned) = (list("library"), list("pinnedGames"));
+    let received = library.len();
+    library.retain(|game| platform.keeps(game));
+    pinned.retain(|game| platform.keeps(game));
+    // a server that mixes them counted them all
+    let total = response
+        .get("totalCount")
+        .and_then(Value::as_f64)
+        .filter(|_| library.len() == received);
+    Ok(LibraryPage {
+        more: received == LIBRARY_PAGE_SIZE,
+        library,
+        pinned,
+        total,
+    })
 }
 
 /// `GET /profile/friends` (`user_id` None: the signed-in user) or

@@ -142,7 +142,9 @@ route("GET", "/users/:id", async (ctx) => {
 route("GET", "/users/:id/library", async (ctx) => {
   const user = openUser(ctx.userId, ctx.params.id!);
   const shops = list(ctx, "shop");
-  const filter = shops.length ? " AND shop IN (SELECT value FROM json_each(?))" : "";
+  // The catalog's ports are kept with the console games: `ports=only` or `ports=none` tells them apart
+  const ports = { only: " AND object_id GLOB 'ext_*'", none: " AND object_id NOT GLOB 'ext_*'" }[ctx.query.get("ports") ?? ""] ?? "";
+  const filter = (shops.length ? " AND shop IN (SELECT value FROM json_each(?))" : "") + ports;
   const args = [user.id, ctx.userId, ...(shops.length ? [JSON.stringify(shops)] : [])];
   const order = SORTS[ctx.query.get("sortBy") ?? ""] ?? SORTS.playtime;
   const page = db.all(`SELECT * FROM library WHERE ${VISIBLE}${filter} ORDER BY ${order}, id LIMIT ? OFFSET ?`, ...args, take(ctx, 12, 100), skip(ctx));
