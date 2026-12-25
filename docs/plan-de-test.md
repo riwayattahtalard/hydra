@@ -8,6 +8,7 @@ Préparé le 24 décembre 2026, pour la ROG Xbox Ally X. Tout ce qui demande le 
 - **P1** : doit marcher avant de publier la 5.0.8. **P2** : important. **P3** : confort, ou demande un compte ou du matériel en plus.
 - En cas de problème, notez l'heure : elle permet de retrouver l'erreur dans les journaux (**Réglages > Général > Affichage et diagnostic > Ouvrir le dossier des logs**).
 - Suivez l'ordre des parties : la partie 3 change de serveur, et les suivantes se font dessus.
+- **Prochains tests, sur la 5.0.12 : partie 15.** Elle vérifie les nouveautés des versions 5.0.11 et 5.0.12.
 
 ---
 
@@ -452,6 +453,43 @@ Chaque test demande un compte ou un second appareil. Ne notez jamais un mot de p
 - [ ] **14.5 · Installateur sur un PC neuf (P2)** — demande un autre PC ou une machine virtuelle
   - Faire : installer avec `Marelle-5.0.8-devos-setup.exe`, créer un compte, puis désinstaller.
   - Attendu : le serveur de ce PC démarre tout seul, sans rien choisir.
+  - Note :
+
+## 15. Nouveautés des versions 5.0.11 et 5.0.12
+
+À faire avec la version **installée**, pas avec la version de développement, et dans cet ordre. Après 15.3, faites 5.2 (overlay), 5.3 (compteur de FPS), 5.4 (limite d'images) et 6.5 (M1 et M2).
+
+- [ ] **15.1 · Passer à la 5.0.12 (P1)**
+  - Faire : quitter la version de développement, ouvrir la Marelle installée, puis **Réglages > Général > Rechercher des mises à jour**. Quitter, puis rouvrir.
+  - Attendu : « Marelle 5.0.12-devos est bien installée ». Compte, bibliothèque et temps de jeu sont là. Windows affiche 5.0.12 dans **Paramètres > Applications installées** (vaut aussi pour 14.3 et 14.4).
+  - Note :
+- [ ] **15.2 · Donner l'overlay à M1 (P1)**
+  - Faire : **Réglages > Captures d'écran > ROG Ally M1/M2**, mettre « Ouvrir l'overlay » sur l'appui long de M1. Redémarrer Marelle, puis ouvrir les propriétés d'un jeu.
+  - Attendu : le réglage est gardé, et les trois autres appuis n'ont pas changé. Sous « Overlay en jeu », le texte finit par « Sur la ROG Ally : M1 (appui long). »
+  - Note :
+- [ ] **15.3 · Ouvrir l'overlay avec M1 (P1)** — jamais essayé dans un jeu
+  - Faire : activer l'overlay de Kingdom Hearts HD ReMIX, lancer le jeu, maintenir M1 une demi-seconde. Recommencer cinq fois. Essayer aussi sur le bureau, sans jeu.
+  - Attendu : un appui ouvre, le suivant ferme, jamais les deux d'un coup. Le jeu reprend normalement. En bas de l'overlay : « M1 (appui long) » au lieu de « Alt+H ». Sans jeu, rien ne s'ouvre.
+  - Note :
+- [ ] **15.4 · Jeu Steam lancé depuis Marelle (P1)**
+  - Faire : noter le temps d'un jeu Steam installé (Stardew Valley par exemple). Le lancer depuis Marelle, jouer 5 minutes, le fermer, attendre une minute.
+  - Attendu : environ 5 minutes de plus, pas 10.
+  - Note :
+- [ ] **15.5 · Catégorie Steam (P2)**
+  - Faire : dans la bibliothèque, ouvrir la catégorie Steam. Puis masquer Steam dans **Filtres > Afficher les jeux de**. Regarder Big Picture (**Trier et filtrer > Comptes**), redémarrer, puis réafficher.
+  - Attendu : masqués, ces jeux quittent la bibliothèque dans les deux modes, même après un redémarrage, et la catégorie reste. Réaffichés, ils reviennent tous.
+  - Note :
+- [ ] **15.6 · Temps joué avant le compte (P2)** — seulement si Phantom Blade Zero est encore installé
+  - Faire : le rajouter à la bibliothèque **avec la 5.0.12**, noter son temps, puis y jouer 5 minutes.
+  - Attendu : environ 5 minutes de plus. Une heure de plus voudrait dire que l'ancien temps est compté deux fois.
+  - Note :
+- [ ] **15.7 · Composants Windows (P2)**
+  - Faire : ouvrir **Réglages > Compatibilité**, dans les deux modes. S'il manque quelque chose, l'installer et accepter la demande de Windows.
+  - Attendu : « Tout est installé sur ce PC », ou la liste de ce qui manque. Après l'installation, l'état change sans redémarrer.
+  - Note :
+- [ ] **15.8 · Relier Steam de nouveau (P3)**
+  - Faire : **Réglages > Intégrations**, dissocier Steam, puis le relier.
+  - Attendu : les jeux venus de Steam partent, puis reviennent avec leur temps et leurs succès. Le temps joué dans Marelle (Duskfade, Elden Ring) ne bouge pas.
   - Note :
 
 ---
