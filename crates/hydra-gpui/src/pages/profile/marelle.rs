@@ -216,6 +216,8 @@ impl ProfilePage {
             value
                 .get("topPercentile")
                 .and_then(Value::as_f64)
+                // "Top 100%" is everybody: alone on a server, or last
+                .filter(|percent| *percent < 100.)
                 .map(|_| super::rail::percentile(value))
         };
         let mut tiles: Vec<AnyElement> = Vec::new();
