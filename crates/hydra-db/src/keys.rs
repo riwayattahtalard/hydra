@@ -58,6 +58,9 @@ pub const THEMES: &str = "themes";
 /// Dev-OS fork: how well a Steam game takes a controller (`full`, `partial`,
 /// `none`), by game key.
 pub const PAD_SUPPORT: &str = "padSupport";
+/// Dev-OS fork: the play time counted twice was looked for
+/// (`hydra_core::counted_playtime`).
+pub const PLAYTIME_COUNTED_ONCE: &str = "playtimeCountedOnce";
 
 /// The Electron app's `localStorage` (sidebar width, filters, …), imported
 /// once from Chromium's storage and kept here afterwards.

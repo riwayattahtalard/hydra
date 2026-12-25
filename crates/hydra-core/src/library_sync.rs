@@ -1013,13 +1013,18 @@ fn merge_chunk(
     collection_order_revision: u64,
     report: &mut MergeReport,
 ) -> Result<(), MergeStop> {
+    let repair = crate::counted_playtime::to_repair(db); // Dev-OS fork
     let artwork: Vec<(String, Obj, Option<Obj>, Obj)> = library_actions::with_write_lock(|| {
         let mut batch = Batch::default();
         let mut artwork = Vec::new();
         let now = now_ms();
         for remote in remote_games {
             let key = game_key_of(remote);
-            let local: Option<Obj> = db.get_in(keys::GAMES, &key);
+            let mut local: Option<Obj> = db.get_in(keys::GAMES, &key);
+            // Dev-OS fork
+            if repair && let Some(local) = &mut local {
+                crate::counted_playtime::forget(local, remote);
+            }
             let local_assets: Option<Obj> = db.get_in(keys::GAME_SHOP_ASSETS, &key);
             let mut merged =
                 build_merged_game(remote, local.as_ref(), ctx.can_reconcile_custom_artwork);
@@ -1300,6 +1305,10 @@ pub fn merge_fetched_games(
             progress(processed, total);
         }
     }
+    // Dev-OS fork
+    if crate::counted_playtime::to_repair(db) {
+        crate::counted_playtime::repaired(db)?;
+    }
     report.hidden_steam_imports = library_actions::with_write_lock(|| {
         if !(ctx.current)() {
             return Err(MergeStop::Stale);
@@ -1453,10 +1462,10 @@ pub fn upload_local_games(
         // playtime PUT still out), read again.
         let chunk_keys: Vec<&str> = chunk.iter().map(|(key, _)| key.as_str()).collect();
         let upload = || {
-            let latest: Vec<Obj> = chunk
+            let latest: Vec<(String, Obj)> = chunk
                 .iter()
-                .filter_map(|(key, _)| db.get_in::<Obj>(keys::GAMES, key))
-                .filter(|game| {
+                .filter_map(|(key, _)| Some((key.clone(), db.get_in::<Obj>(keys::GAMES, key)?)))
+                .filter(|(_, game)| {
                     !truthy(game.get("isDeleted"))
                         && game.get("remoteId") == Some(&Value::Null)
                         && str_of(game, "source") != Some("epic")
@@ -1465,7 +1474,7 @@ pub fn upload_local_games(
             if latest.is_empty() || !api.is_logged_in() {
                 return 0;
             }
-            let body = Value::Array(latest.iter().map(upload_item).collect());
+            let body = Value::Array(latest.iter().map(|(_, game)| upload_item(game)).collect());
             if dry {
                 if !DRY_RUN_LOGGED.swap(true, Ordering::SeqCst) {
                     eprintln!("[library-sync] dry run: uploads are printed, not sent");
@@ -1485,7 +1494,13 @@ pub fn upload_local_games(
                 },
             );
             match answer {
-                Ok(_) => latest.len(),
+                Ok(_) => {
+                    // Dev-OS fork: their whole time went up
+                    if let Err(error) = crate::counted_playtime::settle_sent(db, &latest, current) {
+                        log::error!("[library-sync] the time sent still waits: {error}");
+                    }
+                    latest.len()
+                }
                 Err(ApiError::NotLoggedIn) => 0,
                 Err(error) => {
                     log::error!("[library-sync] games batch failed: {error}");

@@ -25,6 +25,7 @@ pub mod checkout;
 pub mod cloud_save_visibility;
 pub mod collection_order;
 pub mod config;
+pub mod counted_playtime; // Dev-OS fork
 pub mod debrid;
 pub mod decky;
 pub mod dominant_color;

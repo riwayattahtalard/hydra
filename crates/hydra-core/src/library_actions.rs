@@ -591,6 +591,8 @@ fn create_game_claimed(
                 response.get("id").cloned().unwrap_or(Value::Null),
             );
             latest.insert("source".into(), json!("hydra"));
+            // Dev-OS fork: the whole time went up
+            crate::counted_playtime::settle(&mut latest, &local);
             // a manual playtime change while the request was out wins
             if hydra_playtime_revision(Some(&key)) <= revision {
                 latest.insert("playTimeInMilliseconds".into(), json!(hydra));

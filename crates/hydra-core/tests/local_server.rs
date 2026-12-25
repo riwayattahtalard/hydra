@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hydra_core::api::{HydraApi, Options};
-use hydra_core::{download_sources, library_sync, local_server, own_server};
-use hydra_db::Db;
+use hydra_core::{download_sources, library_actions, library_sync, local_server, own_server};
+use hydra_db::{Db, keys};
 use serde_json::{Value, json};
 
 struct Pi(Child);
@@ -111,6 +111,62 @@ fn sources_find_their_games(db: &Db, api: &HydraApi, server: &str, data: &std::p
     assert_eq!(found["edges"][0]["objectId"], "777");
 }
 
+/// Time played before the account goes up once, with the game.
+fn play_time_is_counted_once(db: &Db, api: &HydraApi) {
+    const WAITING: &str = "unsyncedDeltaPlayTimeInMilliseconds";
+    let put = |id: &str, remote: Value, waiting: i64| {
+        let game = json!({
+            "objectId": id, "shop": "steam", "title": id, "remoteId": remote, "isDeleted": false,
+            "playTimeInMilliseconds": 2_275_501, WAITING: waiting,
+            "lastTimePlayed": "2026-12-01T20:00:00.000Z",
+        });
+        db.put_in(keys::GAMES, &format!("steam:{id}"), &game)
+            .unwrap();
+    };
+    let game = |id: &str| -> Value { db.get_in(keys::GAMES, &format!("steam:{id}")).unwrap() };
+    let on_server = |id: &str| {
+        let answer = api.get(
+            &format!("/profile/games/steam/{id}"),
+            &[],
+            Options::default(),
+        );
+        answer.unwrap()["playTimeInSeconds"].as_f64()
+    };
+    let merge = || {
+        let context = library_sync::MergeContext {
+            can_reconcile_custom_artwork: false,
+            auth: None,
+            current: &|| true,
+            progress: None,
+            epic_connection_id: None,
+        };
+        library_sync::merge_with_remote_games(db, api, &context).unwrap();
+    };
+    // the library's first upload, and a game added on its own
+    put("801", Value::Null, 2_037_191);
+    assert_eq!(
+        library_sync::upload_local_games(db, api, &|| true).unwrap(),
+        1
+    );
+    put("802", Value::Null, 2_037_191);
+    let added = game("802");
+    library_actions::create_game(db, api, added.as_object().unwrap()).unwrap();
+    for id in ["801", "802"] {
+        assert_eq!(on_server(id), Some(2275.), "{id}");
+        assert_eq!(game(id)[WAITING].as_f64(), Some(0.), "{id}");
+    }
+    // a library an older version left waiting is put right, once
+    put("801", json!("known"), 2_037_191);
+    merge();
+    assert_eq!(game("801")[WAITING].as_f64(), Some(0.));
+    put("801", json!("known"), 60_000);
+    merge();
+    assert_eq!(game("801")[WAITING].as_f64(), Some(60_000.));
+    for id in ["801", "802"] {
+        db.delete_in(keys::GAMES, &format!("steam:{id}")).unwrap();
+    }
+}
+
 #[test]
 #[ignore = "needs Node and server/node_modules"]
 fn everything_moves_and_the_session_goes_on() {
@@ -169,6 +225,8 @@ fn everything_moves_and_the_session_goes_on() {
     let ours = json!({ "coverImageUrl": "https://catalog/cover.jpg" });
     let merged = library_sync::build_remote_shop_assets(port, None, ours.as_object(), 1);
     assert_eq!(merged["coverImageUrl"], ours["coverImageUrl"]);
+
+    play_time_is_counted_once(&db, &api);
 
     // A copy of the accounts, one more game, and back: still signed in
     let server = concat!(env!("CARGO_MANIFEST_DIR"), "/../../server");
