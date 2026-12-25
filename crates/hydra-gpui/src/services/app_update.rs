@@ -247,6 +247,7 @@ pub fn init(cx: &mut App) {
     if super::pr_builds::running().is_some() {
         return;
     }
+    super::installed_version::refresh(); // Dev-OS fork
     let dir = updater_dir();
     let current = hydra_core::config::app_version().to_string();
     let previous_dir = dir.clone();
