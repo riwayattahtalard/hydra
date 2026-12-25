@@ -238,6 +238,13 @@ impl LibraryPage {
                 }
                 crate::services::collection_modals::create_collection_modal(None, cx);
             }
+            // Dev-OS fork: Marelle's row shows or hides an account's games
+            MenuAction::Source(source) if super::marelle::on() => {
+                if let Some(store) = hydra_core::library_stores::Store::from_key(&source) {
+                    crate::services::library_stores::toggle(store);
+                    self.filters_changed(true, false);
+                }
+            }
             MenuAction::Source(source) => {
                 let sources = &mut self.filters.sources;
                 if sources.contains(&source) {

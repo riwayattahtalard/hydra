@@ -276,7 +276,17 @@ pub fn filter_ordered(groups: &[Rc<Presentation>], f: &PageFilters) -> Vec<Rc<Pr
             .collect()
     };
     let mut base: Vec<Rc<Presentation>> = groups.to_vec();
-    match f.collection.as_deref() {
+    // Dev-OS fork: the games of a linked account, alone or left out
+    use crate::services::library_stores::{self, Store};
+    let store = f.collection.as_deref().and_then(Store::parse);
+    if f.collection.as_deref() != Some(HIDDEN_COLLECTION_ID) {
+        let hidden = library_stores::hidden();
+        base.retain(|g| library_stores::shown(g, &hidden, store));
+    }
+    if let Some(store) = store {
+        base.retain(|g| store.holds(g));
+    }
+    match f.collection.as_deref().filter(|_| store.is_none()) {
         Some(FAVORITES_COLLECTION_ID) => base.retain(|g| g.game.flag("favorite")),
         Some(HIDDEN_COLLECTION_ID) | None => {}
         Some(collection) => match hydra_core::smart_shelves::Shelf::parse(collection) {

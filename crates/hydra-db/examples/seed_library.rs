@@ -106,6 +106,14 @@ fn main() {
             "executablePath": exe,
             "installedSizeInBytes": (gigas > 0).then(|| gigas << 30),
         });
+        // some came with a linked account (Epic's need a signed-in one)
+        match id {
+            "504230" | "753640" | "620" | "1174180" | "1086940" => {
+                game["hasActiveSteamImport"] = Value::Bool(true);
+            }
+            "292030" => game["gogId"] = Value::from("1207664663"),
+            _ => {}
+        }
         if !status.is_empty() {
             game["playStatus"] = Value::from(status);
             game["playStatusAt"] = Value::from(iso(DAY));

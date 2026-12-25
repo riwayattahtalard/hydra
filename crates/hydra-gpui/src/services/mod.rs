@@ -61,6 +61,7 @@ pub mod installer;
 pub mod instance;
 pub mod leaderboard_notifications;
 pub mod leaderboards;
+pub mod library_stores; // Dev-OS fork
 pub mod library_sync;
 pub mod main_window;
 pub mod mem_stats;

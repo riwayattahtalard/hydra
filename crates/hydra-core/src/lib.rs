@@ -46,6 +46,7 @@ pub mod integrations;
 pub mod leaderboards;
 pub mod library;
 pub mod library_actions;
+pub mod library_stores; // Dev-OS fork
 pub mod library_sync;
 pub mod linux_compat;
 pub mod local_notifications;

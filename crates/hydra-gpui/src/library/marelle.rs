@@ -14,6 +14,7 @@ use crate::assets::icon;
 use crate::data::{self, ViewMode};
 use crate::marelle::{self, say};
 use crate::pages::home::marelle_view::chip;
+use crate::services::library_stores::{self, Store};
 use crate::theme::hex;
 
 /// The title's row, the gap and the choices.
@@ -98,9 +99,25 @@ impl LibraryPage {
         )
     }
 
+    /// The linked accounts that have games here, with how many.
+    pub(super) fn stores(&self) -> Vec<(Store, usize)> {
+        library_stores::filled(self.groups.iter().map(|g| &**g))
+    }
+
+    /// The library without the accounts left out.
+    pub(super) fn kept(&self) -> Vec<&Presentation> {
+        let hidden = library_stores::hidden();
+        self.groups
+            .iter()
+            .map(|g| &**g)
+            .filter(|g| library_stores::shown(g, &hidden, None))
+            .collect()
+    }
+
     fn heading(&self) -> Div {
-        let games = self.groups.len();
-        let installed = self.groups.iter().filter(|g| g.game.is_installed()).count();
+        let kept = self.kept();
+        let games = kept.len();
+        let installed = kept.iter().filter(|g| g.game.is_installed()).count();
         let line = match (marelle::french(), games) {
             (true, 0) => "Aucun jeu pour l’instant".to_string(),
             (true, 1) => format!("1 jeu, {installed} installé"),
@@ -231,7 +248,15 @@ impl LibraryPage {
             ))
         };
         // the ones the library fills by itself, while they hold something
-        let mut shelves = hydra_core::smart_shelves::filled(self.groups.iter().map(|g| &**g));
+        let kept = self.kept();
+        let mut shelves = hydra_core::smart_shelves::filled(kept.iter().copied());
+        // the linked accounts, the open one even when it has nothing left
+        let mut stores = self.stores();
+        if let Some(open) = f.collection.as_deref().and_then(Store::parse)
+            && !stores.iter().any(|(store, _)| *store == open)
+        {
+            stores.push((open, 0));
+        }
         if let Some(open) = f
             .collection
             .as_deref()
@@ -271,6 +296,13 @@ impl LibraryPage {
                 Category::Recompilations,
                 cx,
             ))
+            .children(stores.into_iter().map(|(store, count)| {
+                collection(
+                    store.id().to_string(),
+                    format!("{} · {count}", store.name()).into(),
+                    cx,
+                )
+            }))
             .child(
                 chip(
                     "installed",

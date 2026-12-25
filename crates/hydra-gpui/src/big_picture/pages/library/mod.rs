@@ -347,6 +347,7 @@ impl LibraryPage {
         let available = data::is_builtin_tab(&self.tab)
             // Dev-OS fork
             || hydra_core::smart_shelves::Shelf::parse(&self.tab).is_some()
+            || hydra_core::library_stores::Store::parse(&self.tab).is_some()
             || self
                 .collections
                 .collections
@@ -363,8 +364,12 @@ impl LibraryPage {
         let library = crate::big_picture::library::games();
         let search = self.search.value(cx);
         let tab = self.active_tab();
+        // Dev-OS fork: the games of a linked account, alone or left out
+        use crate::services::library_stores::{self, Store};
+        let store = Store::parse(&tab);
+        let hidden = library_stores::hidden();
         let key = format!(
-            "{tab}:{}:{}:{search}",
+            "{tab}:{hidden:?}:{}:{}:{search}",
             self.sort_by.as_str(),
             self.filter_by.as_str()
         );
@@ -378,10 +383,11 @@ impl LibraryPage {
         if same_library && key == self.data_key {
             return;
         }
-        self.data = Rc::new(if same_library {
+        let tab = if store.is_some() { "all" } else { &tab };
+        let mut page = if same_library {
             data::regroup(
                 self.data.grouped.clone(),
-                &tab,
+                tab,
                 &search,
                 self.sort_by,
                 self.filter_by,
@@ -390,12 +396,18 @@ impl LibraryPage {
             data::page_data(
                 &library,
                 &running,
-                &tab,
+                tab,
                 &search,
                 self.sort_by,
                 self.filter_by,
             )
+        };
+        let (grouped, filtered) = (&page.grouped, &mut page.filtered);
+        filtered.retain(|&i| {
+            library_stores::shown(&grouped[i], &hidden, store)
+                && store.is_none_or(|store| store.holds(&grouped[i]))
         });
+        self.data = Rc::new(page);
         self.source = Some(library);
         self.data_key = key;
         self.running_ids = running;

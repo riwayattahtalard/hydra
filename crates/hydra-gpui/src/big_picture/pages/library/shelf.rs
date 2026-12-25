@@ -27,6 +27,7 @@ use crate::big_picture::nav::{
 };
 use crate::big_picture::theme;
 use crate::marelle::{self, Kind, say};
+use crate::services::library_stores::{self, Store};
 
 const SEARCH_ID: &str = "library-choice-search";
 const PANEL_ID: &str = "library-choice-panel";
@@ -36,9 +37,10 @@ const PANEL_SCROLL_ID: &str = "library-panel-scroll";
 const SORT_ROW_ID: &str = "library-panel-sort";
 const SHOW_ROW_ID: &str = "library-panel-show";
 const COLLECTION_ROW_ID: &str = "library-panel-collection";
+const STORES_ROW_ID: &str = "library-panel-stores";
 const FIRST_PICK_ID: &str = "library-pick-0";
 /// The choices of the top line that are tabs, in the order LT and RT step
-/// them.
+/// them. The linked accounts come after them (`LibraryPage::tabs`).
 const TABS: [&str; 5] = ["all", "favorites", "moderns", "emulation", "recomps"];
 const ROW_GAP: f32 = 20.;
 
@@ -48,6 +50,7 @@ fn tab_name(tab: &str) -> &'static str {
         "moderns" => "PC",
         "emulation" => say("Emulation", "Émulation"),
         "recomps" => "Recomps",
+        store if Store::parse(store).is_some() => Store::parse(store).map_or("", Store::name),
         _ => say("All", "Tout"),
     }
 }
@@ -78,6 +81,8 @@ pub enum Picker {
     Sort,
     Show,
     Collection,
+    /// The linked accounts whose games are shown
+    Stores,
 }
 
 impl Picker {
@@ -86,6 +91,7 @@ impl Picker {
             Picker::Sort => SORT_ROW_ID,
             Picker::Show => SHOW_ROW_ID,
             Picker::Collection => COLLECTION_ROW_ID,
+            Picker::Stores => STORES_ROW_ID,
         }
     }
 }
@@ -125,6 +131,29 @@ pub fn under_cover(row: &Presentation) -> String {
 }
 
 impl LibraryPage {
+    /// The linked accounts that have games here.
+    fn stores(&self) -> Vec<Store> {
+        library_stores::filled(self.data.grouped.iter())
+            .into_iter()
+            .map(|(store, _)| store)
+            .collect()
+    }
+
+    /// The tabs of the top line, the open account's even when it is empty.
+    fn tabs(&self) -> Vec<&'static str> {
+        let open = Store::parse(&self.tab);
+        let stores = self.stores();
+        let accounts = Store::ALL
+            .into_iter()
+            .filter(|s| stores.contains(s) || open == Some(*s))
+            .map(Store::id);
+        TABS.into_iter().chain(accounts).collect()
+    }
+
+    fn is_choice(&self, tab: &str) -> bool {
+        TABS.contains(&tab) || Store::parse(tab).is_some()
+    }
+
     fn show_picker(&mut self, next: Option<Picker>) {
         let before = std::mem::replace(&mut self.shelf.picker, next);
         self.shelf
@@ -247,6 +276,7 @@ impl LibraryPage {
         let body = if rows.is_empty() {
             let filtered = self.tab != "all"
                 || self.filter_by != SecondaryFilter::AllGames
+                || !library_stores::hidden().is_empty()
                 || !self.search.value(cx).is_empty();
             let (title, line, button, handler) = if filtered {
                 (
@@ -331,6 +361,7 @@ impl LibraryPage {
     fn show_all(&mut self, cx: &mut Context<BigPicture>) {
         self.search.set_value("", cx);
         self.set_tab("all");
+        library_stores::show_all();
         self.choose_filter(SecondaryFilter::AllGames.as_str());
         self.back_to_top();
     }
@@ -361,7 +392,7 @@ impl LibraryPage {
                 PANEL_ID.into(),
                 Face::Icon("funnel", say("Sort and filter", "Trier et filtrer").into()),
                 self.shelf.panel_open
-                    || !TABS.contains(&self.tab.as_str())
+                    || !self.is_choice(&self.tab)
                     || matches!(
                         self.filter_by,
                         SecondaryFilter::NotInstalled | SecondaryFilter::NeverPlayed
@@ -369,7 +400,7 @@ impl LibraryPage {
                 page_handler(this, |page, _, _| page.shelf.panel_open = true),
             ),
         ];
-        for tab in TABS {
+        for tab in self.tabs() {
             line.push((
                 ids::tab_focus_id(tab),
                 Face::Words(tab_name(tab).into()),
@@ -435,7 +466,8 @@ impl LibraryPage {
         if !nav::page_layer_active() || self.settings_modal.visible() {
             return;
         }
-        let at = TABS.iter().position(|tab| *tab == self.tab);
+        let tabs = self.tabs();
+        let at = tabs.iter().position(|tab| *tab == self.tab);
         let steps = [
             (
                 PadButton::LeftTrigger,
@@ -444,7 +476,7 @@ impl LibraryPage {
             (PadButton::RightTrigger, Some(at.map_or(0, |i| i + 1))),
         ];
         for (button, to) in steps {
-            let Some(tab) = to.and_then(|i| TABS.get(i)).copied() else {
+            let Some(tab) = to.and_then(|i| tabs.get(i)).copied() else {
                 continue;
             };
             nav::input::listen(
@@ -469,7 +501,7 @@ impl LibraryPage {
     ) -> AnyElement {
         let scale = window.scale_factor();
         let id_at = |i: usize| ids::grid_item_id(rows[i].game.id());
-        let up = ids::tab_focus_id(if TABS.contains(&self.tab.as_str()) {
+        let up = ids::tab_focus_id(if self.is_choice(&self.tab) {
             &self.tab
         } else {
             "all"
@@ -647,14 +679,18 @@ impl LibraryPage {
             ),
         ];
         // the ones the library fills by itself
-        collections.extend(
-            hydra_core::smart_shelves::filled(self.data.grouped.iter())
-                .into_iter()
-                .map(|(shelf, count)| {
-                    let name = crate::services::play_status::shelf(shelf);
-                    (shelf.id().to_string(), format!("{name} · {count}"))
-                }),
-        );
+        let hidden = library_stores::hidden();
+        let kept = self
+            .data
+            .grouped
+            .iter()
+            .filter(|row| library_stores::shown(row, &hidden, None));
+        collections.extend(hydra_core::smart_shelves::filled(kept).into_iter().map(
+            |(shelf, count)| {
+                let name = crate::services::play_status::shelf(shelf);
+                (shelf.id().to_string(), format!("{name} · {count}"))
+            },
+        ));
         collections.extend(self.collection_names());
         match self.shelf.picker {
             Some(Picker::Sort) => {
@@ -695,7 +731,7 @@ impl LibraryPage {
                 let mut rows = vec![filter_panel::title("Collection").into_any_element()];
                 for (i, (id, name)) in collections.into_iter().enumerate() {
                     let on = if i == 0 {
-                        TABS.contains(&self.tab.as_str())
+                        self.is_choice(&self.tab)
                     } else {
                         self.tab == id
                     };
@@ -707,6 +743,26 @@ impl LibraryPage {
                             page.set_tab(&id);
                             page.back_to_top();
                             page.show_picker(None);
+                        }),
+                    ));
+                }
+                rows
+            }
+            Some(Picker::Stores) => {
+                let hidden = library_stores::hidden();
+                let mut rows = vec![
+                    filter_panel::title(say("Show the games from", "Afficher les jeux de"))
+                        .into_any_element(),
+                ];
+                for (i, store) in self.stores().into_iter().enumerate() {
+                    rows.push(pick(
+                        i,
+                        store.name().into(),
+                        !hidden.contains(&store),
+                        // several can change: the list stays
+                        page_handler(this, move |page, _, _| {
+                            library_stores::toggle(store);
+                            page.back_to_top();
                         }),
                     ));
                 }
@@ -730,7 +786,27 @@ impl LibraryPage {
                     .skip(1)
                     .find(|(id, _)| *id == self.tab)
                     .map(|(_, name)| name.clone());
-                vec![
+                let stores = self.stores();
+                let left_out: Vec<&str> = library_stores::hidden()
+                    .into_iter()
+                    .filter(|s| stores.contains(s))
+                    .map(Store::name)
+                    .collect();
+                let accounts = (!stores.is_empty()).then(|| {
+                    opens(
+                        STORES_ROW_ID,
+                        "eye",
+                        say("Accounts", "Comptes"),
+                        if left_out.is_empty() {
+                            say("All shown", "Tous affichés").to_string()
+                        } else {
+                            format!("{} {}", say("Without", "Sans"), left_out.join(", "))
+                        },
+                        !left_out.is_empty(),
+                        Picker::Stores,
+                    )
+                });
+                let mut rows = vec![
                     filter_panel::title(say("Sort and filter", "Trier et filtrer"))
                         .into_any_element(),
                     opens(
@@ -759,6 +835,9 @@ impl LibraryPage {
                         collection.is_some(),
                         Picker::Collection,
                     ),
+                ];
+                rows.extend(accounts);
+                rows.push(
                     div()
                         .pt(px(8.))
                         .child(filter_panel::button(
@@ -775,7 +854,8 @@ impl LibraryPage {
                             page_handler(this, |page, _, _| page.close_panel()),
                         ))
                         .into_any_element(),
-                ]
+                );
+                rows
             }
         }
     }

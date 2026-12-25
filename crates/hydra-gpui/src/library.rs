@@ -164,6 +164,8 @@ pub struct LibraryPage {
     /// The library load the hidden games are being read after.
     hidden_after: u64,
     filters: PageFilters,
+    /// Dev-OS fork: the accounts left out of the cards shown
+    stores_left_out: Vec<hydra_core::library_stores::Store>,
     /// Every card (library or hidden) in the sort, before the filters: what a
     /// drag reorders.
     ordered: Vec<Rc<Presentation>>,
@@ -275,7 +277,11 @@ impl LibraryPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let filters = PageFilters::stored(&shared.db);
+        let mut filters = PageFilters::stored(&shared.db);
+        if marelle::on() {
+            // Dev-OS fork: the accounts are categories, or left out
+            filters.sources.clear();
+        }
         let (tx, mut rx) = futures::channel::mpsc::unbounded();
         cx.spawn(async move |this, cx| {
             while let Some(done) = rx.next().await {
@@ -327,6 +333,7 @@ impl LibraryPage {
             hidden_failed: false,
             hidden_after: 0,
             filters,
+            stores_left_out: Vec::new(),
             ordered: Vec::new(),
             shown: Vec::new(),
             shown_keys: Vec::new(),
@@ -570,6 +577,12 @@ impl LibraryPage {
 
     /// At the start of a frame: a toolbar change reaches the cards once due.
     fn flush_filters(&mut self, now: Instant) {
+        // Dev-OS fork: an account hidden or shown from Big Picture
+        if self.filters_due.is_none()
+            && self.stores_left_out != crate::services::library_stores::hidden()
+        {
+            self.apply_filters(false);
+        }
         let Some(due) = self.filters_due else {
             return;
         };
@@ -648,6 +661,7 @@ impl LibraryPage {
             });
             base
         };
+        self.stores_left_out = crate::services::library_stores::hidden(); // Dev-OS fork
         self.shown = data::filter_ordered(&self.ordered, &self.filters);
         self.shown_keys = self
             .shown
@@ -2675,7 +2689,16 @@ impl LibraryPage {
         let collections = crate::services::collections::entity(cx)
             .map(|c| c.read(cx).items.clone())
             .unwrap_or_default();
-        let (available, has_imported) = data::available_sources(&self.groups);
+        // Dev-OS fork: Marelle's rows show or hide the games of an account
+        let by_store = marelle::on();
+        let hidden_stores = crate::services::library_stores::hidden();
+        let (available, has_imported) = if by_store {
+            let stores = self.stores();
+            let any = !stores.is_empty();
+            (stores.into_iter().map(|(s, _)| s.key()).collect(), any)
+        } else {
+            data::available_sources(&self.groups)
+        };
         let platform_options = data::platform_options(&self.groups);
         let show_sources = f.category.shows_sources() && has_imported;
         let show_platforms = f.category.shows_platforms() && !platform_options.is_empty();
@@ -2718,11 +2741,8 @@ impl LibraryPage {
             }
             menu_surface::row(id, r)
         };
-        let favorites = self
-            .groups
-            .iter()
-            .filter(|g| g.game.flag("favorite"))
-            .count();
+        let kept = self.kept(); // Dev-OS fork: without the accounts left out
+        let favorites = kept.iter().filter(|g| g.game.flag("favorite")).count();
         let hidden_row = (crate::app::api().is_logged_in()
             && (!self.hidden.is_empty() || self.hidden_selected()))
         .then(|| {
@@ -2786,8 +2806,7 @@ impl LibraryPage {
         ];
         collection_rows.extend(hidden_row);
         for (id, name) in collections {
-            let count = self
-                .groups
+            let count = kept
                 .iter()
                 .filter(|g| g.game.collection_ids().iter().any(|c| *c == id))
                 .count();
@@ -2882,7 +2901,11 @@ impl LibraryPage {
                         Some(glyph),
                         crate::services::gog::source_name(s),
                         None,
-                        Some(effective_sources.iter().any(|e| e == s)),
+                        Some(if by_store {
+                            !hidden_stores.iter().any(|h| h.key() == *s)
+                        } else {
+                            effective_sources.iter().any(|e| e == s)
+                        }),
                         false,
                     )
                     .on_hover(cx.listener(move |this, h: &bool, _, cx| this.menu_hover(i, *h, cx)))
@@ -3065,7 +3088,11 @@ impl LibraryPage {
             .child(create)
             .when_some(sources, |d, rows| {
                 d.child(separator())
-                    .child(label(tr("sidebar.libraries_label")))
+                    .child(label(if by_store {
+                        crate::marelle::say("Show the games from", "Afficher les jeux de").into()
+                    } else {
+                        tr("sidebar.libraries_label")
+                    }))
                     .children(rows)
             })
             .when_some(platforms, |d, list| {
