@@ -7,7 +7,8 @@ use std::cell::RefCell;
 
 use gpui::App;
 use hydra_core::integrations::{
-    OpenIdReturn, parse_steam_openid_error_body, parse_steam_openid_return,
+    OpenIdReturn, STEAM_REFUSED_SCRIPT, parse_steam_openid_error_body, parse_steam_openid_return,
+    parse_steam_refusal,
 };
 
 use super::steam_browser::{STEAM_USER_AGENT, profile_dir};
@@ -93,6 +94,63 @@ fn read_body(url: String) {
     });
 }
 
+/// Dev-OS fork: Steam refused its own sign-in after the press on its button.
+/// This PC's server then takes the account this window is signed in to; a
+/// server that others use wants Steam's word, and the page stays as it is.
+fn read_refusal(url: String) {
+    if !hydra_core::own_server::saved().is_some_and(|server| server.local) {
+        return;
+    }
+    OPEN.with(|o| {
+        let open = o.borrow();
+        let Some(host) = open
+            .as_ref()
+            .filter(|open| !open.finished)
+            .and_then(|open| open.host.as_ref())
+        else {
+            return;
+        };
+        let _ = host.webview.evaluate_script_with_callback(
+            STEAM_REFUSED_SCRIPT,
+            move |json: String| {
+                let found = serde_json::from_str(&json).unwrap_or_default();
+                if let Some(steam_id64) = parse_steam_refusal(&url, &found) {
+                    ui_thread::invoke(move |_| link_session(steam_id64));
+                }
+            },
+        );
+    });
+}
+
+fn link_session(steam_id64: String) {
+    log::warn!(target: "steam-sync", "Steam refused its sign-in, linking the open session");
+    let api = crate::app::api();
+    ui_thread::spawn(
+        "steam-session-link",
+        move || {
+            api.post(
+                "/profile/oauth/steam/session",
+                &serde_json::json!({ "steamId64": steam_id64 }),
+                Default::default(),
+            )
+        },
+        |result, cx| {
+            let result = match result {
+                Ok(_) => OpenIdReturn::Success,
+                Err(error) => {
+                    log::error!(target: "steam-sync", "Steam session not linked: {error}");
+                    OpenIdReturn::Error(if error.to_string().contains("already-linked") {
+                        "already-linked"
+                    } else {
+                        "generic"
+                    })
+                }
+            };
+            finish(result, "(open session)", cx);
+        },
+    );
+}
+
 /// The sign-in window, on `authorization_url`.
 pub fn open(authorization_url: &str, cx: &mut App) {
     log::info!("Opening Steam OpenID authorization window");
@@ -136,7 +194,10 @@ pub fn open(authorization_url: &str, cx: &mut App) {
                 // a finished load: an API error page instead of a redirect
                 .with_on_page_load_handler(|event, url| {
                     if matches!(event, wry::PageLoadEvent::Finished) {
-                        ui_thread::invoke(move |_| read_body(url));
+                        ui_thread::invoke(move |_| {
+                            read_refusal(url.clone());
+                            read_body(url);
+                        });
                     }
                 })
         }),

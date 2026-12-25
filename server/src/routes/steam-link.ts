@@ -2,6 +2,7 @@
 // and achievements the app reads and sends.
 
 import { requireUser } from "../auth.ts";
+import { config } from "../config.ts";
 import type { Row } from "../db.ts";
 import { ApiError, HANDLED, rateLimit, route, str, type Ctx } from "../http.ts";
 import {
@@ -56,21 +57,37 @@ async function profileOf(id: string) {
     return { name: id, picture: null };
   }
 }
+async function linkSteam(userId: string, id: string) {
+  const profile = await profileOf(id);
+  // Another Steam account: the first one's games don't stay
+  if (linkOf(userId, "steam") && linkOf(userId, "steam")!.account_id !== id) forgetImports(userId, "steam");
+  link(userId, "steam", { id, ...profile });
+}
 route("GET", RETURN, async (ctx) => {
   let error = "";
   try {
     const userId = openToken("steam-link", ctx.query.get("state") ?? "");
     if (!userId) throw new ApiError(400, "steam-openid-expired");
     const id = await steamIdOf(ctx);
-    // Another Steam account: the first one's games don't stay
-    if (linkOf(userId, "steam") && linkOf(userId, "steam")!.account_id !== id) forgetImports(userId, "steam");
-    link(userId, "steam", { id, ...(await profileOf(id)) });
+    await linkSteam(userId, id);
   } catch (caught) {
     error = caught instanceof ApiError ? caught.code : "steam-openid-failed";
     if (!(caught instanceof ApiError)) logError("Steam sign-in", caught);
   }
   ctx.res.writeHead(302, { Location: error ? `${APP}?error=${encodeURIComponent(error)}` : APP, "Cache-Control": "no-store" }).end();
   return HANDLED;
+});
+/** Steam sometimes refuses its own sign-in, to every site. The app then names
+ *  the account its Steam window is signed in to. Only for this PC's server: one
+ *  that others use wants Steam's word. */
+route("POST", "/profile/oauth/steam/session", async (ctx) => {
+  const userId = requireUser(ctx);
+  if (!config.local) throw new ApiError(403, "steam-openid-required");
+  rateLimit(`steam-link:${userId}`, 20, 60 * 60_000);
+  const id = str((await ctx.json()).steamId64, "steam-id-invalid", 17);
+  if (!/^\d{17}$/.test(id)) throw new ApiError(400, "steam-id-invalid");
+  await linkSteam(userId, id);
+  return {};
 });
 route("DELETE", "/profile/oauth/steam", (ctx) => {
   const userId = requireUser(ctx);

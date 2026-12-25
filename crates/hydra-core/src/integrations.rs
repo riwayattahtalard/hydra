@@ -340,6 +340,31 @@ pub fn parse_steam_openid_error_body(body: &str) -> Option<OpenIdReturn> {
         .then_some(OpenIdReturn::Error("already-linked"))
 }
 
+/// Dev-OS fork: the signed-in account when Steam's sign-in page shows an
+/// error, or null.
+pub const STEAM_REFUSED_SCRIPT: &str = r#"(function () {
+  var box = document.getElementById("error_display");
+  if (!box || !box.innerText.trim() || typeof g_steamID !== "string") return null;
+  return g_steamID;
+})()"#;
+
+/// Dev-OS fork: what [`STEAM_REFUSED_SCRIPT`] found. Steam can refuse its own
+/// sign-in, to every site: it shows the page again with an error. Returns the
+/// account that is signed in there.
+pub fn parse_steam_refusal(page_url: &str, found: &Value) -> Option<String> {
+    let url = reqwest::Url::parse(page_url).ok()?;
+    if url.scheme() != "https"
+        || url.host_str() != Some("steamcommunity.com")
+        || url.path().trim_end_matches('/') != "/openid/login"
+    {
+        return None;
+    }
+    found
+        .as_str()
+        .filter(|id| id.len() == 17 && id.bytes().all(|b| b.is_ascii_digit()))
+        .map(str::to_owned)
+}
+
 fn has_local_steam_install(game: &Obj) -> bool {
     game.get("executablePath")
         .and_then(Value::as_str)
@@ -611,5 +636,32 @@ pub fn ra_error_key(message: Option<&str>) -> &'static str {
             "retroachievements_missing_credentials"
         }
         _ => "retroachievements_connect_error",
+    }
+}
+
+#[cfg(test)]
+mod steam_refusal_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn names_the_account_only_on_steams_page() {
+        let id = json!("76561190000000001");
+        let page = "https://steamcommunity.com/openid/login";
+        assert_eq!(
+            parse_steam_refusal(page, &id).as_deref(),
+            Some("76561190000000001")
+        );
+        for url in [
+            "https://steamcommunity.com/openid/loginform/",
+            "https://steamcommunity.com.evil.example/openid/login",
+            "http://steamcommunity.com/openid/login",
+            "about:blank",
+        ] {
+            assert_eq!(parse_steam_refusal(url, &id), None);
+        }
+        for found in [json!(null), json!(false), json!(""), json!("7656119x")] {
+            assert_eq!(parse_steam_refusal(page, &found), None);
+        }
     }
 }

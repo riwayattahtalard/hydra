@@ -4,6 +4,7 @@
 import "./env.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { config } from "../src/config.ts";
 import { otherImages, pickFiles, setLaunchboxUp } from "../src/catalogue/covers.ts";
 import { account, base, call, catalogue, db, ok, type Account } from "./setup.ts";
 
@@ -71,6 +72,27 @@ test("Steam sign-in: only what Steam vouches for", async () => {
   assert.deepEqual([status.connected, status.steamId64, status.username, status.avatarUrl, status.lastSyncedAt], [true, ID, "Gordon", "https://avatars.example/a.jpg", null]);
   // One Steam account, one Marelle account
   assert.match(await linkSteam(await account("sam2"), ID), /already-linked/);
+});
+
+test("Steam sign-in refused by Steam: this PC's server takes the open session", async () => {
+  const user = await account("sam3");
+  const ID = "76561190000000033";
+  const send = (steamId64: unknown) => call(user, "POST", "/profile/oauth/steam/session", { steamId64 });
+  outside = (url) => (url.pathname.startsWith("/profiles/") ? "<profile><steamID><![CDATA[Alyx]]></steamID></profile>" : undefined);
+  // Others use this server: Steam's word is needed
+  assert.equal((await send(ID)).status, 403);
+  assert.deepEqual(await ok(user, "GET", STEAM), { connected: false });
+  config.local = true;
+  try {
+    for (const wrong of ["", "123", "7656119000000000x", 5, undefined]) assert.equal((await send(wrong)).status, 400);
+    assert.equal((await send(ID)).status, 200);
+    const status = await ok(user, "GET", STEAM);
+    assert.deepEqual([status.connected, status.steamId64, status.username], [true, ID, "Alyx"]);
+    assert.equal((await send("76561190000000001")).status, 409); // linked to sam
+    assert.equal((await ok(user, "GET", STEAM)).steamId64, ID);
+  } finally {
+    config.local = false;
+  }
 });
 
 test("a Steam library joins, follows and leaves", async () => {
