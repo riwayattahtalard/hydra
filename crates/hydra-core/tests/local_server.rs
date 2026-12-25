@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hydra_core::api::{HydraApi, Options};
-use hydra_core::{download_sources, local_server, own_server};
+use hydra_core::{download_sources, library_sync, local_server, own_server};
 use hydra_db::Db;
 use serde_json::{Value, json};
 
@@ -151,6 +151,24 @@ fn everything_moves_and_the_session_goes_on() {
         auth,
     )
     .unwrap();
+
+    // A port of the catalog: the server has no picture of it, ours stays
+    api.post(
+        "/profile/games",
+        &json!({ "shop": "launchbox", "objectId": "ext_longshot" }),
+        auth,
+    )
+    .unwrap();
+    let games = library_sync::fetch_remote_profile_games(&api).unwrap();
+    let port = games
+        .iter()
+        .find(|game| game["objectId"] == "ext_longshot")
+        .and_then(Value::as_object)
+        .unwrap();
+    assert!(port["coverImageUrl"].is_null());
+    let ours = json!({ "coverImageUrl": "https://catalog/cover.jpg" });
+    let merged = library_sync::build_remote_shop_assets(port, None, ours.as_object(), 1);
+    assert_eq!(merged["coverImageUrl"], ours["coverImageUrl"]);
 
     // A copy of the accounts, one more game, and back: still signed in
     let server = concat!(env!("CARGO_MANIFEST_DIR"), "/../../server");

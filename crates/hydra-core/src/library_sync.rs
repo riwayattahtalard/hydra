@@ -587,6 +587,29 @@ pub(crate) fn preserve_epic_default_artwork(mut assets: Obj, cached: Option<&Obj
     assets
 }
 
+/// Dev-OS fork: no server knows the catalog's ports (`ext_…`), so it answers
+/// without a picture: the ones the catalog gave stay.
+fn keep_port_artwork(assets: &mut Obj, local: Option<&Obj>) {
+    if !str_of(assets, "objectId").is_some_and(|id| id.starts_with("ext_")) {
+        return;
+    }
+    for key in [
+        "coverImageUrl",
+        "libraryImageUrl",
+        "libraryHeroImageUrl",
+        "libraryHeroImagePositionY",
+        "logoImageUrl",
+        "logoPosition",
+        "iconUrl",
+    ] {
+        if nn(assets, key).is_none()
+            && let Some(kept) = local.and_then(|l| nn(l, key))
+        {
+            assets.insert(key.into(), kept.clone());
+        }
+    }
+}
+
 /// The shop assets of a remote row, over the local ones.
 pub fn build_remote_shop_assets(
     remote: &Obj,
@@ -625,6 +648,7 @@ pub fn build_remote_shop_assets(
     ] {
         assign(&mut assets, key, remote.get(key).cloned());
     }
+    keep_port_artwork(&mut assets, local_assets); // Dev-OS fork
     let mut images = Obj::new();
     for source in [
         local_assets.and_then(|a| a.get("images")),
@@ -1638,4 +1662,42 @@ pub fn summarize(db: &Db) -> HashMap<&'static str, usize> {
             .count(),
     );
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn obj(value: Value) -> Obj {
+        value.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn a_port_keeps_the_pictures_no_server_knows() {
+        let local = obj(json!({
+            "coverImageUrl": "https://catalog/cover.jpg",
+            "libraryImageUrl": "https://catalog/cover.jpg",
+            "iconUrl": "https://catalog/icon.png",
+        }));
+        let remote = |id: &str| {
+            obj(json!({
+                "shop": "launchbox", "objectId": id, "title": id, "iconUrl": null,
+                "coverImageUrl": null, "libraryImageUrl": null, "logoImageUrl": null,
+            }))
+        };
+        let game = obj(json!({ "title": "Longshot" }));
+        let port = build_remote_shop_assets(&remote("ext_longshot"), Some(&game), Some(&local), 1);
+        assert_eq!(port["title"], "Longshot");
+        for key in ["coverImageUrl", "libraryImageUrl", "iconUrl"] {
+            assert_eq!(port[key], local[key], "{key}");
+        }
+        // for a game the servers know, their answer still counts
+        let known = build_remote_shop_assets(&remote("123"), Some(&game), Some(&local), 1);
+        assert_eq!(known["coverImageUrl"], Value::Null);
+        // and a picture a server does give wins
+        let mut given = remote("ext_longshot");
+        given.insert("coverImageUrl".into(), json!("https://server/cover.jpg"));
+        let port = build_remote_shop_assets(&given, Some(&game), Some(&local), 1);
+        assert_eq!(port["coverImageUrl"], "https://server/cover.jpg");
+    }
 }

@@ -268,16 +268,58 @@ pub fn ensure_library_entries(db: &hydra_db::Db, catalog: &Catalog) {
         }
         recomp::add_disc(db, &r, folder, &title, icon.as_deref());
     }
+    if restore_art(db, catalog) > 0 {
+        // the library may be on screen already
+        crate::ui_thread::invoke(crate::shell::reload_library);
+    }
 }
 
-/// The game and its shop art; true when the game was added (or restored).
-fn ensure_game(
+/// The pictures of the library's ports, installed or not, where they are
+/// missing: up to 5.0.8 a library sync emptied them. Returns how many.
+fn restore_art(db: &hydra_db::Db, catalog: &Catalog) -> usize {
+    use serde_json::{Map, Value};
+    let mut restored = 0;
+    let games: Vec<(String, Map<String, Value>)> = db.entries(keys::GAMES).unwrap_or_default();
+    for (_, game) in games {
+        let Some(object_id) = game.get("objectId").and_then(Value::as_str) else {
+            continue;
+        };
+        if game.get("isDeleted").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
+        let Some(item) = object_id
+            .strip_prefix(hydra_recomp::OBJECT_ID_PREFIX)
+            .and_then(|slug| catalog.find(slug))
+        else {
+            continue;
+        };
+        let assets: Option<Map<String, Value>> =
+            db.get_in(keys::GAME_SHOP_ASSETS, &keys::game("launchbox", object_id));
+        let has_cover = assets
+            .as_ref()
+            .and_then(|a| a.get("coverImageUrl"))
+            .is_some_and(|url| !url.is_null());
+        if has_cover || item.cover_url.is_none() {
+            continue;
+        }
+        let title = game
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or(&item.name);
+        fill_art(db, object_id, title, item.icon_url.as_deref(), Some(item));
+        restored += 1;
+    }
+    restored
+}
+
+/// The port's shop art, only where there is none; its banner and its logo.
+fn fill_art(
     db: &hydra_db::Db,
     object_id: &str,
     title: &str,
     icon: Option<&str>,
     item: Option<&hydra_recomp::model::CatalogItem>,
-) -> bool {
+) -> (Option<String>, Option<String>) {
     use serde_json::{Map, Value, json};
     let key = keys::game("launchbox", object_id);
     let cover = item.and_then(|i| i.cover_url.clone());
@@ -303,6 +345,20 @@ fn ensure_game(
     assets.insert("shop".into(), json!("launchbox"));
     assets.entry("title").or_insert_with(|| json!(title));
     let _ = db.put_in(keys::GAME_SHOP_ASSETS, &key, &assets);
+    (hero, logo)
+}
+
+/// The game and its shop art; true when the game was added (or restored).
+fn ensure_game(
+    db: &hydra_db::Db,
+    object_id: &str,
+    title: &str,
+    icon: Option<&str>,
+    item: Option<&hydra_recomp::model::CatalogItem>,
+) -> bool {
+    use serde_json::{Map, Value, json};
+    let key = keys::game("launchbox", object_id);
+    let (hero, logo) = fill_art(db, object_id, title, icon, item);
 
     let existing: Option<Map<String, Value>> = db.get_in(keys::GAMES, &key);
     if existing
@@ -556,5 +612,54 @@ fn undo_weak_adoptions(db: &hydra_db::Db, catalog: &Catalog, library: &launcher_
             "[recomp-scan] undid the guessed adoption {slug} at {}",
             folder.display()
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    #[test]
+    fn ports_without_a_picture_get_the_catalog_s_back() {
+        let dir = std::env::temp_dir().join(format!("hydra-port-art-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = hydra_db::Db::open(&dir).unwrap();
+        let game = |id: &str, deleted: bool, cover: Value| {
+            let key = keys::game("launchbox", id);
+            let game = json!({ "objectId": id, "title": "Mine", "isDeleted": deleted });
+            db.put_in(keys::GAMES, &key, &game).unwrap();
+            let assets = json!({ "coverImageUrl": cover, "title": "Mine" });
+            db.put_in(keys::GAME_SHOP_ASSETS, &key, &assets).unwrap();
+        };
+        game("ext_longshot", false, Value::Null);
+        game("ext_other", false, json!("https://own/cover.jpg"));
+        game("ext_gone", true, Value::Null);
+        game("123", false, Value::Null);
+        let item = |slug: &str| hydra_recomp::model::CatalogItem {
+            slug: slug.into(),
+            name: slug.into(),
+            cover_url: Some(format!("https://catalog/{slug}.jpg")),
+            ..Default::default()
+        };
+        let catalog = Catalog {
+            items: ["longshot", "other", "gone"].map(item).to_vec(),
+            origins: Vec::new(),
+            updated_at: None,
+            offline: false,
+        };
+        assert_eq!(restore_art(&db, &catalog), 1);
+        let cover = |id: &str| {
+            let key = keys::game("launchbox", id);
+            db.get_in::<Value>(keys::GAME_SHOP_ASSETS, &key).unwrap()["coverImageUrl"].clone()
+        };
+        assert_eq!(cover("ext_longshot"), "https://catalog/longshot.jpg");
+        assert_eq!(cover("ext_other"), "https://own/cover.jpg");
+        assert_eq!(cover("ext_gone"), Value::Null);
+        assert_eq!(cover("123"), Value::Null);
+        assert_eq!(restore_art(&db, &catalog), 0);
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
