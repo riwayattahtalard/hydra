@@ -1,10 +1,11 @@
-//! The release file to install for a catalog port: the latest GitHub release
-//! of its repo, and the asset for this OS (catalog pattern first, then a guess
+//! The release file to install for a catalog port: the latest release of its
+//! repo (`hosts`), and the asset for this OS (catalog pattern first, then a guess
 //! from the file name). Same rules as 4.x `mapGitHubAssets`.
 
 use regex::Regex;
 use serde::Deserialize;
 
+use crate::hosts::Host;
 use crate::model::{CatalogItem, RecompOs};
 
 #[derive(Debug, Clone, Deserialize)]
@@ -32,7 +33,9 @@ pub struct ReleaseFile {
     pub tag: String,
     pub asset_name: String,
     pub asset_url: String,
+    /// 0: not told
     pub asset_size: u64,
+    pub asset_sha256: Option<String>,
 }
 
 pub fn current_os() -> RecompOs {
@@ -204,18 +207,6 @@ pub fn pick_asset<'a>(
     candidates(&|a| is_usable_asset(&a.name) && infer_asset_os(&a.name).as_ref() == Some(os))
 }
 
-/// `owner/name` only: GitHub is the host the Rust port handles for now.
-fn github_repo(repo: &str) -> Option<&str> {
-    let repo = repo
-        .trim()
-        .trim_start_matches("https://github.com/")
-        .trim_end_matches('/')
-        .trim_end_matches(".git");
-    let mut parts = repo.split('/');
-    let ok = matches!((parts.next(), parts.next(), parts.next()), (Some(a), Some(b), None) if !a.is_empty() && !b.is_empty());
-    ok.then_some(repo)
-}
-
 pub fn select(
     item: &CatalogItem,
     releases: &[GitHubRelease],
@@ -248,6 +239,7 @@ pub fn select(
         asset_name: asset.name.clone(),
         asset_url: asset.browser_download_url.clone(),
         asset_size: asset.size,
+        asset_sha256: None,
     })
 }
 
@@ -256,23 +248,16 @@ pub fn fetch(
     client: &reqwest::blocking::Client,
     item: &CatalogItem,
 ) -> Result<ReleaseFile, String> {
-    let repo = github_repo(&item.repo).ok_or("no_release_file: unsupported host")?;
-    let get = |path: String| {
-        client
-            .get(format!("https://api.github.com/repos/{repo}/{path}"))
-            .header("Accept", "application/vnd.github+json")
-            .send()
-            .and_then(|r| r.error_for_status())
-    };
-    let mut releases: Vec<GitHubRelease> = get("releases?per_page=30".into())
-        .and_then(|r| r.json())
-        .map_err(|e| format!("install_failed: {e}"))?;
-    // the catalog's release can be older than the 30 newest
-    if let Some(tag) = &item.tag
-        && !releases.iter().any(|r| &r.tag_name == tag)
-        && let Ok(release) = get(format!("releases/tags/{tag}")).and_then(|r| r.json())
-    {
-        releases.insert(0, release);
+    let host = item.project().ok_or("no_release_file: unsupported host")?;
+    let releases = host.releases(client, item, item.tag.as_deref())?;
+    let mut file = select(item, &releases, &current_os()).ok_or("no_release_file")?;
+    if !file.asset_url.starts_with("https://") {
+        return Err("no_release_file: unsafe address".into());
     }
-    select(item, &releases, &current_os()).ok_or_else(|| "no_release_file".into())
+    // A file from someone's own server is the one the catalog checked. On
+    // GitHub, authors replace files under the same tag: left as it was.
+    if !matches!(host, Host::GitHub(_)) {
+        file.asset_sha256 = item.hashes.get(&file.asset_name).cloned();
+    }
+    Ok(file)
 }

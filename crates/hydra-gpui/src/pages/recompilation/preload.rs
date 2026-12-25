@@ -7,6 +7,7 @@ use hydra_core::api_gate;
 use serde_json::Value;
 
 use crate::app;
+use crate::pages::recomp_withdrawn;
 use crate::ui_thread;
 
 #[derive(Clone)]
@@ -48,24 +49,19 @@ pub(super) fn find_catalog_item(
             .iter()
             .find(|i| i.object_id == object_id)
             .cloned()
+            .or_else(|| recomp_withdrawn::item(&catalog, object_id, slug))
     })
 }
 
-fn repo_info(repo: &str) -> (String, String) {
-    let trimmed = repo.trim().trim_end_matches('/');
-    if let Some(rest) = trimmed.strip_prefix("https://github.com/") {
-        (trimmed.to_string(), rest.to_string())
-    } else if let Some(rest) = trimmed.strip_prefix("http://github.com/") {
-        (format!("https://github.com/{rest}"), rest.to_string())
-    } else if trimmed.contains('/') {
-        (format!("https://github.com/{trimmed}"), trimmed.to_string())
-    } else {
-        (String::new(), String::new())
-    }
+/// The project's page and its short name.
+fn repo_info(item: &hydra_recomp::model::CatalogItem) -> (String, String) {
+    item.page_url()
+        .map(|url| (url, item.repo.clone()))
+        .unwrap_or_default()
 }
 
 fn synthesize_details(item: &hydra_recomp::model::CatalogItem) -> Value {
-    let (repo_url, repo_full) = repo_info(&item.repo);
+    let (repo_url, repo_full) = repo_info(item);
     let systems: Vec<Value> = item
         .systems
         .iter()
@@ -109,10 +105,11 @@ fn synthesize_details(item: &hydra_recomp::model::CatalogItem) -> Value {
 }
 
 /// The systems the port has a file for, as the page's install button reads
-/// them (the install itself asks GitHub for the file).
+/// them (the install itself asks the project's host for the file).
 fn synthesize_assets(item: &hydra_recomp::model::CatalogItem) -> Vec<Value> {
     use hydra_recomp::model::RecompOs;
-    if item.status == Some(hydra_recomp::filters::RecompStatus::Soon) {
+    if item.status == Some(hydra_recomp::filters::RecompStatus::Soon) || recomp_withdrawn::is(item)
+    {
         return Vec::new();
     }
     let size = item
@@ -138,7 +135,7 @@ fn synthesize_assets(item: &hydra_recomp::model::CatalogItem) -> Vec<Value> {
 }
 
 fn synthesize_releases(item: &hydra_recomp::model::CatalogItem) -> Value {
-    let (repo_url, _) = repo_info(&item.repo);
+    let (repo_url, _) = repo_info(item);
     let release_name = item
         .tag
         .clone()
@@ -160,11 +157,11 @@ fn synthesize_releases(item: &hydra_recomp::model::CatalogItem) -> Value {
 
 fn synthesize_readme(item: &hydra_recomp::model::CatalogItem, language: &str) -> Value {
     let fr = language.starts_with("fr");
-    let (repo_url, repo_full) = repo_info(&item.repo);
-    if !repo_full.is_empty() {
+    let (repo_url, _) = repo_info(item);
+    if let Some(project) = item.project() {
         let http = hydra_store::http_client();
         for branch in ["main", "master"] {
-            let url = format!("https://raw.githubusercontent.com/{repo_full}/{branch}/README.md");
+            let url = format!("{}README.md", project.raw(branch));
             if let Ok(resp) = http.get(&url).send()
                 && resp.status().is_success()
                 && let Ok(text) = resp.text()
@@ -204,7 +201,7 @@ fn synthesize_readme(item: &hydra_recomp::model::CatalogItem, language: &str) ->
             md.push_str(&format!("- **Fichiers requis** : {needs}\n"));
         }
         if !repo_url.is_empty() {
-            md.push_str(&format!("- **Dépôt GitHub** : {repo_url}\n"));
+            md.push_str(&format!("- **Page du projet** : {repo_url}\n"));
         }
     } else {
         md.push_str("## Details\n\n");
@@ -224,7 +221,7 @@ fn synthesize_readme(item: &hydra_recomp::model::CatalogItem, language: &str) ->
             md.push_str(&format!("- **Required files**: {needs}\n"));
         }
         if !repo_url.is_empty() {
-            md.push_str(&format!("- **GitHub repository**: {repo_url}\n"));
+            md.push_str(&format!("- **Project page**: {repo_url}\n"));
         }
     }
     serde_json::json!({

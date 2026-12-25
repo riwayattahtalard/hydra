@@ -1002,13 +1002,19 @@ fn fetch_release(api: &HydraApi, r: &Ref) -> Result<Release, InstallError> {
     })
 }
 
-/// Dev-OS fork: the release of a RecompLauncher catalog port (GitHub), in
-/// the shape the API's releases have.
+/// Dev-OS fork: the release of a RecompLauncher catalog port, in the shape
+/// the API's releases have.
 fn fetch_catalog_release(
     client: &reqwest::blocking::Client,
     r: &Ref,
+    installed: Option<&Path>,
 ) -> Result<Release, InstallError> {
     let found = hydra_recomp::catalog_release(client, &r.slug).map_err(InstallError)?;
+    // its launcher keeps itself up to date, with the player's builds and
+    // saves beside it: a second one would start without them
+    if found.own_launcher && installed.is_some_and(Path::is_file) {
+        return Err(InstallError("own_launcher".into()));
+    }
     Ok(Release {
         details: json!({ "name": found.name, "iconUrl": found.icon_url }),
         asset_os: String::new(),
@@ -1016,7 +1022,7 @@ fn fetch_catalog_release(
         asset_name: found.file.asset_name,
         asset_url: found.file.asset_url,
         asset_size: found.file.asset_size,
-        asset_sha256: None,
+        asset_sha256: found.file.asset_sha256,
     })
 }
 
@@ -1401,9 +1407,10 @@ fn install_release(
         }
     }
     *install_dir = Some(dir.clone());
-    // Dev-OS fork: a catalog port's release comes from GitHub
+    // Dev-OS fork: a catalog port's release comes from its project's page
     let mut release = if hydra_recomp::is_catalog_object_id(&r.object_id) {
-        fetch_catalog_release(ctx.client, r)?
+        let program = read_marker(&dir).and_then(|m| m.executable_path);
+        fetch_catalog_release(ctx.client, r, program.as_deref().map(Path::new))?
     } else {
         fetch_release(ctx.api, r)?
     };
@@ -1427,7 +1434,7 @@ fn install_release(
         &r.slug,
         "downloading",
         Some(0),
-        Some(release.asset_size),
+        Some(release.asset_size).filter(|size| *size > 0),
         None,
     );
     let on_progress = |loaded: u64, total: Option<u64>| {
@@ -1435,7 +1442,7 @@ fn install_release(
             &r.slug,
             "downloading",
             Some(loaded),
-            Some(total.unwrap_or(release.asset_size)),
+            total.or(Some(release.asset_size).filter(|size| *size > 0)),
             None,
         )
     };
@@ -1448,7 +1455,9 @@ fn install_release(
     }
     .map_err(|e| InstallError(format!("install_failed: {e}")))?;
     let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-    if size != release.asset_size {
+    // Dev-OS fork: GitLab doesn't tell sizes
+    let untold = release.asset_size == 0 && hydra_recomp::is_catalog_object_id(&r.object_id);
+    if size == 0 || (size != release.asset_size && !untold) {
         return Err(InstallError(format!(
             "install_failed: unexpected size {size}"
         )));
@@ -1600,7 +1609,9 @@ pub fn install(ctx: &Ctx, r: &Ref, parent: Option<&str>) -> ActionResult {
                 | "install_folder_unwritable"
                 | "other_port"
                 | "shared_folder"
-                | "invalid_folder" => &code,
+                | "invalid_folder"
+                | "not_in_catalog" // Dev-OS fork
+                | "own_launcher" => &code,
                 _ => "install_failed",
             })
         }

@@ -32,6 +32,7 @@ use crate::big_picture::nav::{
 };
 use crate::big_picture::theme;
 use crate::marelle;
+use crate::pages::recomp_withdrawn;
 use crate::pages::recomp_words as words;
 use crate::theme::{hex, white};
 
@@ -185,6 +186,7 @@ fn load_details(object_id: String, slug: String, force_refresh: bool) {
             c.find(&slug_clean)
                 .cloned()
                 .or_else(|| c.items.iter().find(|i| i.object_id == obj_clean).cloned())
+                .or_else(|| recomp_withdrawn::item(c, &obj_clean, &slug_clean))
         });
         let r_obj = item
             .as_ref()
@@ -216,19 +218,15 @@ fn load_details(object_id: String, slug: String, force_refresh: bool) {
             ),
         };
 
-        let missing_error = if item.is_none() {
-            Some(
+        crate::ui_thread::invoke(move |cx| {
+            // the language is only known here, on the UI thread
+            let missing_error = item.is_none().then(|| {
                 t(
                     "Could not find this recompilation port in the catalog.",
                     "Impossible de trouver cette recompilation dans le catalogue.",
                 )
-                .to_string(),
-            )
-        } else {
-            None
-        };
-
-        crate::ui_thread::invoke(move |cx| {
+                .to_string()
+            });
             STATE.with(|s| {
                 let mut s = s.borrow_mut();
                 if s.route_key != route_key {
@@ -353,8 +351,12 @@ fn action_install(item: CatalogItem, cx: &mut App) {
                     ToastType::Error,
                     item_clone.name,
                     format!(
-                        "{}: {reason}",
-                        t("Installation failed", "Échec de l'installation")
+                        "{}. {}",
+                        t("Installation failed", "Échec de l'installation"),
+                        crate::app::tr(&format!(
+                            "recompilation.{}",
+                            crate::pages::recompilation::install_error_key(Some(&reason))
+                        ))
                     ),
                     cx,
                 );
@@ -898,7 +900,9 @@ impl View {
     fn installable(&self) -> bool {
         let os = hydra_recomp::release::current_os();
         let soon = matches!(self.item.status, Some(RecompStatus::Soon));
-        !soon && (self.item.systems.is_empty() || self.item.systems.contains(&os))
+        !soon
+            && !recomp_withdrawn::is(&self.item)
+            && (self.item.systems.is_empty() || self.item.systems.contains(&os))
     }
 
     /// What going down from the buttons reaches.
@@ -972,6 +976,8 @@ impl View {
                     ),
                 ));
         let wide = self.vw >= 980.;
+        // a withdrawn port has nothing more to tell than its first screen
+        let gone = recomp_withdrawn::is(&self.item);
         let first = div()
             .relative()
             .w_full()
@@ -992,7 +998,7 @@ impl View {
             // them shows all of it
             .child(nav::elements::region_probe(ACTIONS_REGION_ID))
             .child(self.headline())
-            .child(self.numbers(wide));
+            .when(!gone, |d| d.child(self.numbers(wide)));
         div()
             .relative()
             .w_full()
@@ -1000,7 +1006,9 @@ impl View {
             .flex_col()
             .child(backdrop)
             .child(first)
-            .child(self.below(wide))
+            .when(!gone || self.install.installed, |d| {
+                d.child(self.below(wide))
+            })
             .into_any_element()
     }
 
@@ -1019,7 +1027,7 @@ impl View {
         }
         if self.install.installed {
             add(t("Installed", "Installé").into());
-        } else if hydra_recomp::query::is_easy_setup(item) {
+        } else if !recomp_withdrawn::is(item) && hydra_recomp::query::is_easy_setup(item) {
             add(t("Easy setup", "Configuration facile").into());
         }
         if !self.install.installed
@@ -1032,9 +1040,9 @@ impl View {
             15..=24 => 62.,
             _ => 48.,
         };
-        let text = item
-            .blurb
-            .clone()
+        let gone = recomp_withdrawn::is(item).then(|| recomp_withdrawn::note().to_string());
+        let text = gone
+            .or_else(|| item.blurb.clone())
             .or_else(|| item.status_note.clone())
             .unwrap_or_else(|| {
                 t(
@@ -1197,7 +1205,9 @@ impl View {
         } else if !self.installable() {
             let soon = matches!(self.item.status, Some(RecompStatus::Soon));
             (
-                if soon {
+                if recomp_withdrawn::is(&self.item) {
+                    t("No longer available", "Plus disponible").into()
+                } else if soon {
                     t("Coming soon", "Bientôt disponible").into()
                 } else {
                     t("Not for this system", "Pas pour ce système").into()
@@ -1242,10 +1252,13 @@ impl View {
     /// The catalog's numbers, at the right of the first screen.
     fn numbers(&self, wide: bool) -> gpui::Div {
         let item = &self.item;
-        let mut rows = vec![fact(
-            "Version",
-            item.version.trim_start_matches('v').to_string(),
-        )];
+        let mut rows = Vec::new();
+        if !item.version.is_empty() && item.version != "latest" {
+            rows.push(fact(
+                "Version",
+                item.version.trim_start_matches('v').to_string(),
+            ));
+        }
         if let Some(date) = words::date(&item.released_at) {
             rows.push(fact(t("Released", "Publiée le"), date));
         }
@@ -1289,7 +1302,7 @@ impl View {
             .flex_col()
             .gap(px(28.))
             .when(!item.games.is_empty(), |d| d.child(self.pack_games()))
-            .child(self.about());
+            .when(!recomp_withdrawn::is(item), |d| d.child(self.about()));
         div()
             .relative()
             .w_full()
@@ -1481,8 +1494,7 @@ impl View {
                         Handler::new(move |_, _| crate::game::reveal(std::path::Path::new(&path))),
                     ));
                 }
-                let page = format!("https://github.com/{}", self.item.repo);
-                if !self.item.repo.is_empty() {
+                if let Some(page) = self.item.page_url() {
                     buttons.push(quiet_button(
                         PROJECT_BTN_ID,
                         t("Project page", "Page du projet"),
@@ -1505,10 +1517,22 @@ impl View {
             .map(|d| if wide { d.w(px(430.)) } else { d.w_full() })
             .gap(px(16.))
             .child(marelle::title(
-                t("What you need", "Ce qu'il vous faut"),
+                if recomp_withdrawn::is(&self.item) {
+                    t("Your copy", "Votre copie")
+                } else {
+                    t("What you need", "Ce qu'il vous faut")
+                },
                 24.,
             ))
-            .child(line(t("Your files", "Vos fichiers"), needs))
+            .when(!recomp_withdrawn::is(&self.item), |d| {
+                d.child(line(t("Your files", "Vos fichiers"), needs))
+            })
+            .when(self.item.own_launcher, |d| {
+                d.child(line(
+                    t("Its launcher", "Son lanceur"),
+                    words::own_launcher().to_string(),
+                ))
+            })
             .children(
                 self.rom
                     .rom_path
@@ -1543,7 +1567,7 @@ impl View {
                 handler,
             )
         };
-        let page = format!("https://github.com/{}", self.item.repo);
+        let page = self.item.page_url();
         let (object_id, slug) = (self.item.object_id.clone(), self.item.slug.clone());
         let mut rows = vec![
             filter_panel::title("Options").into_any_element(),
@@ -1553,7 +1577,9 @@ impl View {
                 t("Project page", "Page du projet"),
                 self.item.repo.clone(),
                 Handler::new(move |_, cx| {
-                    crate::services::checkout::open_external(&page);
+                    if let Some(page) = &page {
+                        crate::services::checkout::open_external(page);
+                    }
                     set_dialog(None, cx);
                 }),
             ),

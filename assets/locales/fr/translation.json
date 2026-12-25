@@ -4464,6 +4464,8 @@
     "extracting": "Extraction",
     "size_of_total": "{{loaded}} sur {{total}}",
     "install_failed": "Installation impossible. Réessayez.",
+    "install_not_in_catalog": "Ce portage n'est plus dans le catalogue : il ne peut pas être téléchargé.",
+    "install_own_launcher": "Il est déjà installé. Son propre lanceur met le jeu à jour.",
     "install_no_executable": "Jeu introuvable dans cette version. Réessayez plus tard.",
     "install_running": "Fermez le jeu avant de le mettre à jour.",
     "play_failed": "Impossible d'ouvrir le jeu.",

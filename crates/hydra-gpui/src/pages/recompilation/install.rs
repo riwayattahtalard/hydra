@@ -1170,7 +1170,11 @@ impl RecompilationPage {
                 let tested_level = Some(self.detail("/tested/level"))
                     .filter(|l| !l.is_empty())
                     .unwrap_or_else(|| "untested".into());
-                let mut rows: Vec<(SharedString, String)> = vec![(t("version"), version)];
+                let mut rows: Vec<(SharedString, String)> = Vec::new();
+                // Dev-OS fork: "latest" is no version to show
+                if version != "latest" {
+                    rows.push((t("version"), version));
+                }
                 if let Some(size) = asset_size {
                     rows.push((t("row_size"), crate::data::format_bytes(size)));
                 }

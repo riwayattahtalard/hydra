@@ -5245,6 +5245,8 @@
     "extracting": "Extracting",
     "size_of_total": "{{loaded}} of {{total}}",
     "install_failed": "Couldn't install. Try again.",
+    "install_not_in_catalog": "This port is no longer in the catalog, so it can't be downloaded.",
+    "install_own_launcher": "It is already installed. Its own launcher keeps the game up to date.",
     "install_no_executable": "Couldn't find the game in this release. Try again later.",
     "install_running": "Close the game before updating it.",
     "play_failed": "Couldn't open the game.",

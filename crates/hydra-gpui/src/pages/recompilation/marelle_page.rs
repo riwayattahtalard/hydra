@@ -70,6 +70,20 @@ impl RecompilationPage {
         hydra_recomp::is_catalog_object_id(&self.object_id())
     }
 
+    /// The catalog no longer has it (`recomp_withdrawn`).
+    pub(super) fn withdrawn(&self) -> bool {
+        self.from_catalog()
+            && self.catalog_text("/slug").is_some()
+            && self.catalog_text("/repo").is_none()
+    }
+
+    fn presentation(&self) -> Option<String> {
+        if self.withdrawn() {
+            return Some(crate::pages::recomp_withdrawn::note().into());
+        }
+        self.catalog_text("/blurb")
+    }
+
     /// Whether the installed port is older than the one to download.
     pub(super) fn update_ready(&self) -> bool {
         let latest = self.detail("/version");
@@ -246,7 +260,7 @@ impl RecompilationPage {
                     .child(div().flex().flex_wrap().gap(px(8.)).children(tags))
                     .child(marelle::title(name, size))
                     .children(credit)
-                    .children(self.catalog_text("/blurb").map(|text| {
+                    .children(self.presentation().map(|text| {
                         div()
                             .max_w(px(620.))
                             .line_height(px(24.))
@@ -272,7 +286,8 @@ impl RecompilationPage {
                             .gap(px(10.))
                             .children(actions),
                     )
-                    .when(self.shows_no_file_note(), |d| {
+                    // a withdrawn port says why above
+                    .when(self.shows_no_file_note() && !self.withdrawn(), |d| {
                         d.child(
                             div()
                                 .text_size(px(14.))
@@ -336,7 +351,11 @@ impl RecompilationPage {
                         ),
                 )
         });
-        let about = self.render_about(width, window, cx);
+        let launcher = self
+            .catalog("/own_launcher")
+            .is_some_and(|own| own.as_bool() == Some(true));
+        // nothing is left of a withdrawn port's project to read
+        let about = (!self.withdrawn()).then(|| self.render_about(width, window, cx));
         let reviews = self.render_reviews(width, window, cx);
         column
             .child(
@@ -348,6 +367,14 @@ impl RecompilationPage {
                         22.,
                     ))
                     .children(needs)
+                    .when(launcher, |d| {
+                        d.child(
+                            div()
+                                .text_size(px(14.))
+                                .text_color(hex(marelle::MUTE))
+                                .child(words::own_launcher()),
+                        )
+                    })
                     // the section keeps its own 16px sides
                     .child(div().mx(px(-16.)).mb(px(-16.)).mt(px(-8.)).child(play)),
             )
@@ -356,7 +383,7 @@ impl RecompilationPage {
                 div()
                     .flex()
                     .flex_col()
-                    .child(about)
+                    .children(about)
                     .children(reviews.map(|r| div().w(px(width)).child(r))),
             )
     }
@@ -424,7 +451,7 @@ impl RecompilationPage {
     fn marelle_side(&mut self, width: f32, cx: &mut Context<Self>) -> Div {
         let mut facts: Vec<(&'static str, String)> = Vec::new();
         let version = self.detail("/version");
-        if !version.is_empty() {
+        if !version.is_empty() && version != "latest" {
             facts.push((
                 say("Latest version", "Dernière version"),
                 super::format_version(Some(&version)),
@@ -506,8 +533,15 @@ impl RecompilationPage {
         if !repository.is_empty() {
             manage.push(
                 button("recomp-side-github", ButtonTheme::Outline)
-                    .glyph("mark-github-16", 16.)
-                    .label(say("Open on GitHub", "Ouvrir sur GitHub"))
+                    .map(|b| {
+                        if repository.starts_with("https://github.com/") {
+                            b.glyph("mark-github-16", 16.)
+                                .label(say("Open on GitHub", "Ouvrir sur GitHub"))
+                        } else {
+                            b.glyph("link-external-14", 14.)
+                                .label(say("Project page", "Page du projet"))
+                        }
+                    })
                     .on_click(move |_, _, _| crate::services::checkout::open_external(&repository))
                     .into_any_element(),
             );
@@ -541,11 +575,13 @@ impl RecompilationPage {
             .flex()
             .flex_col()
             .gap(px(16.))
-            .child(
-                panel()
-                    .child(marelle::title(say("In short", "En bref"), 22.))
-                    .children(facts.into_iter().map(|(label, value)| fact(label, value))),
-            )
+            .when(!facts.is_empty(), |d| {
+                d.child(
+                    panel()
+                        .child(marelle::title(say("In short", "En bref"), 22.))
+                        .children(facts.into_iter().map(|(label, value)| fact(label, value))),
+                )
+            })
             .children(tested)
             .when(!manage.is_empty(), |d| {
                 d.child(

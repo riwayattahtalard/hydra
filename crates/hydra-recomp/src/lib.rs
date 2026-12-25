@@ -14,6 +14,7 @@ pub mod emulators;
 pub mod fetch;
 pub mod filters;
 pub mod folder_matcher;
+pub mod hosts;
 pub mod launcher_library;
 pub mod manifest;
 pub mod mod_stores;
@@ -47,6 +48,8 @@ pub struct CatalogRelease {
     pub file: release::ReleaseFile,
     pub name: String,
     pub icon_url: Option<String>,
+    /// The port's own launcher, which keeps itself and the game up to date
+    pub own_launcher: bool,
 }
 
 /// The hook `hydra-emulators` calls for `ext_` ports. Blocking.
@@ -55,12 +58,11 @@ pub fn catalog_release(
     slug: &str,
 ) -> Result<CatalogRelease, String> {
     let catalog = fetch::load_catalog(client, &default_cache_dir(), false)?;
-    let item = catalog
-        .find(slug)
-        .ok_or("no_release_file: not in catalog")?;
+    let item = catalog.find(slug).ok_or("not_in_catalog")?;
     Ok(CatalogRelease {
         file: release::fetch(client, item)?,
         name: item.name.clone(),
         icon_url: item.icon_url.clone(),
+        own_launcher: item.own_launcher,
     })
 }

@@ -23,6 +23,7 @@ pub mod home_updates;
 pub mod recomp_adopt;
 pub mod recomp_catalog;
 pub mod recomp_shelf;
+pub mod recomp_withdrawn;
 pub mod recomp_words;
 pub mod settings;
 pub mod shop;

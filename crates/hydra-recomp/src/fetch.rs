@@ -14,7 +14,7 @@ pub const CATALOG_TTL: Duration = Duration::from_secs(60 * 60);
 
 /// What the kept catalog holds. Raise it when [`RawCatalog`] keeps more of
 /// the published file: a copy written before that is then out of date.
-const SHAPE: u32 = 1;
+const SHAPE: u32 = 2;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct CacheMeta {

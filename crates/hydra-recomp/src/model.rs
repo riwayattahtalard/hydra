@@ -19,10 +19,11 @@ where
     Ok(serde_json::from_value(value).ok())
 }
 
-/// The apps that parse; a broken entry is skipped, not the catalog.
-fn lenient_apps<'de, D>(d: D) -> Result<Option<Vec<RawApp>>, D::Error>
+/// The entries that parse; a broken one is skipped, not the catalog.
+fn lenient_list<'de, D, T>(d: D) -> Result<Option<Vec<T>>, D::Error>
 where
     D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
 {
     let value = serde_json::Value::deserialize(d)?;
     Ok(value.as_array().map(|apps| {
@@ -147,6 +148,28 @@ pub struct RawApp {
     pub about: Option<RawAbout>,
     #[serde(default, deserialize_with = "lenient")]
     pub ours: Option<RawOurs>,
+    /// Where the repo is, when it isn't GitHub: `gitlab`, `forgejo`
+    #[serde(default, deserialize_with = "lenient")]
+    pub host: Option<String>,
+    /// The files the catalog checked, by system
+    #[serde(default, deserialize_with = "lenient")]
+    pub files: Option<BTreeMap<String, RawFile>>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct RawFile {
+    #[serde(default, deserialize_with = "lenient")]
+    pub name: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub sha256: Option<String>,
+}
+
+/// The apps only a recent enough RecompLauncher lists (`apps_min`): the ports
+/// that aren't on GitHub are there.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct RawNewer {
+    #[serde(default, deserialize_with = "lenient_list")]
+    pub apps: Option<Vec<RawApp>>,
 }
 
 /// RecompLauncher's own profile of a port: what is read of it, its mods.
@@ -176,8 +199,15 @@ pub struct RawCatalog {
     pub updated: Option<String>,
     #[serde(default, deserialize_with = "lenient")]
     pub origins: Option<Vec<RawOrigin>>,
-    #[serde(default, deserialize_with = "lenient_apps")]
+    #[serde(default, deserialize_with = "lenient_list")]
     pub apps: Option<Vec<RawApp>>,
+    /// Joined to `apps` by [`merge`]
+    #[serde(
+        default,
+        deserialize_with = "lenient_list",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub apps_min: Option<Vec<RawNewer>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -226,6 +256,12 @@ pub struct CatalogItem {
     pub origin: Option<String>,
     pub origin_name: Option<String>,
     pub repo: String,
+    /// The catalog's word for a repo that isn't on GitHub
+    pub host: Option<String>,
+    /// SHA-256 of the files the catalog checked, by name
+    pub hashes: BTreeMap<String, String>,
+    /// It installs the authors' launcher (`hosts::use_own_launcher`)
+    pub own_launcher: bool,
     pub version: String,
     pub tag: Option<String>,
     pub released_at: String,
@@ -271,6 +307,17 @@ pub struct Catalog {
     pub origins: Vec<Origin>,
     pub updated_at: Option<String>,
     pub offline: bool,
+}
+
+impl CatalogItem {
+    pub fn project(&self) -> Option<crate::hosts::Host> {
+        crate::hosts::Host::of(&self.repo, self.host.as_deref())
+    }
+
+    /// The project's page; none when the catalog names no usable one.
+    pub fn page_url(&self) -> Option<String> {
+        self.project().map(|host| host.page())
+    }
 }
 
 impl Catalog {
@@ -352,7 +399,13 @@ pub fn merge(primary: Option<RawCatalog>, web: Option<RawCatalog>) -> RawCatalog
                 origins.push(origin);
             }
         }
-        for app in payload.apps.unwrap_or_default() {
+        let newer = payload.apps_min.into_iter().flatten();
+        let apps_of = payload
+            .apps
+            .into_iter()
+            .chain(newer.filter_map(|group| group.apps))
+            .flatten();
+        for app in apps_of {
             let Some(id) = app.id.as_deref() else {
                 continue;
             };
@@ -367,6 +420,7 @@ pub fn merge(primary: Option<RawCatalog>, web: Option<RawCatalog>) -> RawCatalog
         updated,
         origins: Some(origins),
         apps: Some(apps),
+        apps_min: None,
     }
 }
 
@@ -424,7 +478,7 @@ pub fn parse(raw: &RawCatalog, offline: bool) -> Catalog {
             .map(|(os, pattern)| (os.clone(), pattern.clone()))
             .collect();
 
-        items.push(CatalogItem {
+        let mut item = CatalogItem {
             object_id: object_id(&slug),
             emulator: None,
             slug,
@@ -440,6 +494,14 @@ pub fn parse(raw: &RawCatalog, offline: bool) -> Catalog {
                     .to_string()
             }),
             repo,
+            host: non_empty(&app.host),
+            hashes: app
+                .files
+                .iter()
+                .flatten()
+                .filter_map(|(_, file)| Some((non_empty(&file.name)?, non_empty(&file.sha256)?)))
+                .collect(),
+            own_launcher: false,
             version,
             tag: app.tag.clone(),
             released_at: non_empty(&app.released_at)
@@ -507,7 +569,9 @@ pub fn parse(raw: &RawCatalog, offline: bool) -> Catalog {
                 })
                 .collect(),
             id,
-        });
+        };
+        crate::hosts::use_own_launcher(&mut item);
+        items.push(item);
     }
 
     Catalog {

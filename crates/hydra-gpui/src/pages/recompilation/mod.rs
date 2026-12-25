@@ -908,6 +908,16 @@ impl RecompilationPage {
             .or_else(|| details.pointer("/repository/defaultBranch"))
             .and_then(Value::as_str)
             .unwrap_or("main");
+        // Dev-OS fork: a catalog port can be on another host
+        let text = |pointer| details.pointer(pointer).and_then(Value::as_str);
+        if let Some(repo) = text("/catalog/repo")
+            && let Some(project) = hydra_recomp::hosts::Host::of(repo, text("/catalog/host"))
+        {
+            return markdown::Base {
+                links: project.files(branch),
+                images: project.raw(branch),
+            };
+        }
         markdown::base_urls(repository, branch)
     }
 
@@ -1677,6 +1687,8 @@ impl RecompilationPage {
 pub(super) fn format_version(version: Option<&str>) -> String {
     match version {
         Some(v) if v.starts_with(|c: char| c.is_ascii_digit()) => format!("v{v}"),
+        // Dev-OS fork: a port of the catalog that doesn't tell its version
+        Some("latest") => crate::marelle::say("latest version", "dernière version").to_string(),
         Some(v) => v.to_string(),
         None => String::new(),
     }
@@ -1689,7 +1701,7 @@ fn rom_folder_version(rom: &recomp::RomState) -> Option<String> {
         .flatten()
 }
 
-fn install_error_key(reason: Option<&str>) -> &'static str {
+pub(crate) fn install_error_key(reason: Option<&str>) -> &'static str {
     match reason {
         Some("running") => "install_running",
         Some("no_executable") => "install_no_executable",
@@ -1697,6 +1709,10 @@ fn install_error_key(reason: Option<&str>) -> &'static str {
         Some("other_port") => "link_folder_other_port",
         Some("invalid_folder") => "link_folder_invalid",
         Some("shared_folder") => "link_folder_shared",
+        // Dev-OS fork
+        Some("not_in_catalog") => "install_not_in_catalog",
+        Some("own_launcher") => "install_own_launcher",
+        Some("no_release_file") => "no_file_for_this_pc",
         _ => "install_failed",
     }
 }
@@ -2501,7 +2517,12 @@ impl RecompilationPage {
                     )
                     .children(url.map(|url| {
                         button(id, ButtonTheme::Outline)
-                            .label(t("view_on_github"))
+                            // Dev-OS fork: a catalog port can be on another host
+                            .label(if url.starts_with("https://github.com/") {
+                                t("view_on_github")
+                            } else {
+                                crate::marelle::say("Project page", "Page du projet").into()
+                            })
                             .glyph("link-external-16", 16.)
                             .on_click(move |_, _, _| crate::services::checkout::open_external(&url))
                     })),

@@ -229,6 +229,7 @@ impl RecompilationPage {
                 None => t("not_installed"),
             },
             None if !self.releases_loaded => t("not_installed"),
+            None if self.withdrawn() => t("not_installed"), // Dev-OS fork
             None => t("no_file_for_this_pc"),
         };
         let mut body = vec![sub(line).into_any_element()];

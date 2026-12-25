@@ -183,6 +183,14 @@ pub fn badge_ink(background: Rgba) -> Rgba {
     }
 }
 
+/// Of a port that installs its authors' launcher (`CatalogItem::own_launcher`).
+pub fn own_launcher() -> &'static str {
+    say(
+        "Marelle installs its launcher. On its first start it asks for your copy of the game, then builds the game on this PC. It also keeps the game up to date.",
+        "Marelle installe son lanceur. Au premier démarrage, il demande votre copie du jeu, puis construit le jeu sur ce PC. Il s'occupe aussi des mises à jour.",
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
