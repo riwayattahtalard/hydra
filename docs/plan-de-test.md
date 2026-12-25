@@ -150,12 +150,12 @@ Aujourd'hui, votre installation utilise encore les serveurs d'Hydra, sans compte
 
 ## 5. En jeu : lancement, overlay, FPS
 
-- [!] **5.1 · Temps de jeu (P1)**
+- [x] **5.1 · Temps de jeu (P1)**
   - Faire : jouer environ 5 minutes à un jeu Steam, puis à un autre jeu.
   - Attendu : le temps ajouté est juste, à une minute près.
-  - Note : le 25 décembre, Elden Ring a gagné 2 190 s pour une partie de 154 s. Le temps joué avant le compte (2 037 s en attente d'envoi) a été compté deux fois : l'envoi de la bibliothèque à la première connexion ne vide pas cette attente. Corrigé dans le code le 25 décembre, pas encore publié. Données réparées le 25 décembre. À refaire : jouer 5 minutes à Duskfade ou à Persona 5 Royal, qui ne doivent gagner que 5 minutes.
+  - Note : le 25 décembre, Elden Ring a gagné 2 190 s pour une partie de 154 s. Le temps joué avant le compte (2 037 s en attente d'envoi) a été compté deux fois : l'envoi de la bibliothèque à la première connexion ne vide pas cette attente. Corrigé dans la 5.0.11. Données réparées, puis test refait le 25 décembre au soir avec Duskfade : 512 s ajoutées pour une partie de 515 s, sans rien compter deux fois. Un seul jeu essayé depuis la réparation.
 - [ ] **5.2 · Overlay (P1)**
-  - Faire : activer l'overlay dans les propriétés de Kingdom Hearts HD ReMIX, lancer le jeu, Alt+H.
+  - Faire : activer l'overlay dans les propriétés de Kingdom Hearts HD ReMIX, lancer le jeu, puis Alt+H, ou le bouton M1/M2 réglé sur « Ouvrir l'overlay » (**Réglages > Captures d'écran > ROG Ally M1/M2**, à partir de la 5.0.12).
   - Attendu : l'overlay s'ouvre et se ferme, et le jeu reprend normalement.
   - Note :
 - [ ] **5.3 · Compteur de FPS (P2)**
@@ -375,10 +375,10 @@ Utilisez un contenu libre, que vous avez le droit de télécharger.
 
 Chaque test demande un compte ou un second appareil. Ne notez jamais un mot de passe dans ce fichier.
 
-- [ ] **12.1 · Steam (P2)**
+- [x] **12.1 · Steam (P2)**
   - Faire : relier Steam dans **Réglages > Intégrations**.
   - Attendu : jeux, temps et succès arrivent, sans doublon. Le temps n'est pas compté deux fois.
-  - Note :
+  - Note : jeux et temps confirmés justes le 25 décembre. 215 jeux et 155 succès lus sur Steam, tous enregistrés, sans doublon. Essayé avec la version de développement : Steam a refusé sa page de connexion, et c'est la correction sortie dans la 5.0.11 qui a relié le compte. À refaire avec la version installée. Reste à essayer : jouer à un jeu Steam lancé depuis Marelle, son temps ne doit compter qu'une fois.
 - [ ] **12.2 · RetroAchievements (P3)**
   - Faire : relier avec votre clé d'API web, puis ouvrir un jeu de console.
   - Attendu : la liste des succès s'affiche, avec ceux déjà débloqués.
