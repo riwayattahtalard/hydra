@@ -75,7 +75,11 @@ thread_local! {
 }
 
 pub(crate) fn downloads_path() -> PathBuf {
-    let path = crate::services::prefs::get()
+    downloads_path_in(&crate::services::prefs::get())
+}
+
+fn downloads_path_in(prefs: &serde_json::Map<String, Value>) -> PathBuf {
+    let path = prefs
         .get("downloadsPath")
         .and_then(Value::as_str)
         .filter(|p| !p.is_empty())
@@ -136,10 +140,19 @@ pub fn install(_cx: &mut App) {
     }));
     let h = handles();
     std::thread::spawn(move || recomp::reconcile_discs(&h.db, &h.api, &downloads_path()));
+    // Dev-OS fork: reads the preferences through its own handle, since
+    // `app::db()` is gone while an update installs at exit
+    let db = app::db();
     recomp::start_external_launch_watch(
-        app::db(),
+        db.clone(),
         app::core().api.clone(),
-        Box::new(downloads_path),
+        Box::new(move || {
+            if crate::services::quit::exiting() {
+                return None;
+            }
+            let prefs = db.get(hydra_db::keys::USER_PREFERENCES).unwrap_or_default();
+            Some(downloads_path_in(&prefs))
+        }),
     );
     hydra_core::library_actions::set_on_added(Box::new(|db, api, shop, object_id| {
         if shop == "launchbox" {

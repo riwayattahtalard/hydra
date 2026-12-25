@@ -5169,18 +5169,33 @@ fn detect_external_launches(db: &Arc<Db>, api: &Arc<HydraApi>, downloads: &Path)
     }
 }
 
+fn poll_until_quit(
+    every: Duration,
+    downloads: impl Fn() -> Option<PathBuf>,
+    mut look: impl FnMut(&Path),
+) {
+    loop {
+        std::thread::sleep(every);
+        let Some(downloads) = downloads() else {
+            return;
+        };
+        look(&downloads);
+    }
+}
+
+/// Dev-OS fork: `downloads` gives `None` once the app quits, which ends the
+/// watch: the process lives on while an update installs.
 pub fn start_external_launch_watch(
     db: Arc<Db>,
     api: Arc<HydraApi>,
-    downloads: Box<dyn Fn() -> PathBuf + Send + Sync>,
+    downloads: Box<dyn Fn() -> Option<PathBuf> + Send + Sync>,
 ) {
     std::thread::Builder::new()
         .name("recompilation-external-launch".into())
         .spawn(move || {
-            loop {
-                std::thread::sleep(EXTERNAL_LAUNCH_POLL);
-                detect_external_launches(&db, &api, &downloads());
-            }
+            poll_until_quit(EXTERNAL_LAUNCH_POLL, downloads, |downloads| {
+                detect_external_launches(&db, &api, downloads)
+            })
         })
         .ok();
 }
@@ -5210,6 +5225,21 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn the_external_launch_watch_ends_when_the_app_quits() {
+        let asked = std::cell::Cell::new(0);
+        let mut looked = 0;
+        poll_until_quit(
+            Duration::from_millis(1),
+            || {
+                asked.set(asked.get() + 1);
+                (asked.get() < 3).then(PathBuf::new)
+            },
+            |_| looked += 1,
+        );
+        assert_eq!((asked.get(), looked), (3, 2));
     }
 
     fn write(path: &Path) {
