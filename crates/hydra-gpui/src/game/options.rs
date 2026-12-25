@@ -1288,7 +1288,10 @@ impl GamePage {
                             .gap(px(12.))
                             .child(general_header(
                                 tr("game_details.overlay_title"),
-                                Some(tr("game_details.overlay_description")),
+                                // Dev-OS fork: M1/M2 on a ROG Ally
+                                Some(crate::screenshots::ally::overlay_hint(tr(
+                                    "game_details.overlay_description",
+                                ))),
                             ))
                             .child(
                                 checkbox(

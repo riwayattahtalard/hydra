@@ -28,6 +28,7 @@ fn action_label(action: Action) -> &'static str {
         Action::QuitGame => t("Quit the game", "Quitter le jeu"),
         Action::OpenHydra => t("Open Marelle", "Ouvrir Marelle"),
         Action::OpenBigPicture => t("Open Big Picture", "Ouvrir Big Picture"),
+        Action::ToggleOverlay => t("Open the overlay", "Ouvrir l'overlay"),
     }
 }
 

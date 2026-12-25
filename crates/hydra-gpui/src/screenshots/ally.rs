@@ -14,15 +14,19 @@ pub enum Action {
     QuitGame,
     OpenHydra,
     OpenBigPicture,
+    /// Alt+H without a keyboard: opens the overlay of the game in front, or
+    /// closes it.
+    ToggleOverlay,
 }
 
 impl Action {
-    pub const ALL: [Action; 5] = [
+    pub const ALL: [Action; 6] = [
         Action::None,
         Action::Screenshot,
         Action::QuitGame,
         Action::OpenHydra,
         Action::OpenBigPicture,
+        Action::ToggleOverlay,
     ];
 
     pub fn id(self) -> &'static str {
@@ -32,6 +36,7 @@ impl Action {
             Action::QuitGame => "quitGame",
             Action::OpenHydra => "openHydra",
             Action::OpenBigPicture => "openBigPicture",
+            Action::ToggleOverlay => "toggleOverlay",
         }
     }
 
@@ -80,7 +85,10 @@ impl ButtonConfig {
         ButtonConfig {
             key,
             short_press: Action::parse(value.and_then(|v| v.get("shortPress")), Action::Screenshot),
-            long_press: Action::parse(value.and_then(|v| v.get("longPress")), Action::None),
+            long_press: Action::parse(
+                value.and_then(|v| v.get("longPress")),
+                Action::ToggleOverlay,
+            ),
         }
     }
 
@@ -123,6 +131,60 @@ impl AllyConfig {
     pub fn can_tell_apart(&self) -> bool {
         self.m1.key != "original" || self.m2.key != "original"
     }
+
+    /// The press that opens the overlay: the button's name, and whether it is
+    /// a long one.
+    fn overlay_press(&self) -> Option<(&'static str, bool)> {
+        let apart = self.can_tell_apart();
+        let buttons = [
+            (if apart { "M1" } else { "M1/M2" }, &self.m1, true),
+            ("M2", &self.m2, apart),
+        ];
+        buttons
+            .into_iter()
+            .filter(|(_, _, used)| self.enabled && *used)
+            .find_map(|(name, button, _)| {
+                if button.short_press == Action::ToggleOverlay {
+                    Some((name, false))
+                } else {
+                    (button.long_press == Action::ToggleOverlay).then_some((name, true))
+                }
+            })
+    }
+}
+
+/// What opens the overlay on a ROG Ally, to show instead of Alt+H. `None`
+/// elsewhere, and when no button does it.
+pub fn overlay_shortcut() -> Option<String> {
+    if !super::input::ally_present() {
+        return None;
+    }
+    let (name, long) = AllyConfig::from_prefs(&crate::services::prefs::get()).overlay_press()?;
+    let french = crate::app::i18n().language().starts_with("fr");
+    Some(match (long, french) {
+        (false, _) => name.to_string(),
+        (true, true) => format!("{name} (appui long)"),
+        (true, false) => format!("{name} (long press)"),
+    })
+}
+
+/// How to open the overlay, for the game's options.
+pub fn overlay_hint(description: gpui::SharedString) -> gpui::SharedString {
+    if !super::input::ally_present() {
+        return description;
+    }
+    let french = crate::app::i18n().language().starts_with("fr");
+    let hint = match (overlay_shortcut(), french) {
+        (Some(press), true) => format!("Sur la ROG Ally : {press}."),
+        (Some(press), false) => format!("On the ROG Ally: {press}."),
+        (None, true) => {
+            "Sur la ROG Ally, donnez l'action « Ouvrir l'overlay » à M1 ou M2 dans Réglages > Captures d'écran.".into()
+        }
+        (None, false) => {
+            "On the ROG Ally, give M1 or M2 the \"Open the overlay\" action in Settings > Screenshots.".into()
+        }
+    };
+    format!("{description} {hint}").into()
 }
 
 /// The action an event source (`back-button-m2-long`) runs, if it is one.
@@ -166,6 +228,7 @@ pub fn run(action: Action, cx: &mut gpui::App) {
         }
         Action::OpenHydra => crate::services::deeplink::show_main_window(cx),
         Action::OpenBigPicture => crate::big_picture::open(cx),
+        Action::ToggleOverlay => crate::game_overlay::toggle(),
     }
 }
 
@@ -179,6 +242,7 @@ mod tests {
         assert!(empty.enabled && !empty.can_tell_apart());
         assert_eq!(empty.m1.short_press, Action::Screenshot);
         assert_eq!(empty.m1.scan_code(), None);
+        assert_eq!(empty.overlay_press(), Some(("M1/M2", true)));
 
         let prefs: Map<String, Value> = serde_json::from_value(json!({
             "allyBackButtons": {
@@ -201,6 +265,13 @@ mod tests {
             Some(Action::OpenBigPicture)
         );
         assert_eq!(action_for("keyboard", &config), None);
+        let mut other = config.clone();
+        other.m1.long_press = Action::None;
+        assert_eq!(other.overlay_press(), None);
+        other.m2.short_press = Action::ToggleOverlay;
+        assert_eq!(other.overlay_press(), Some(("M2", false)));
+        other.enabled = false;
+        assert_eq!(other.overlay_press(), None);
         assert_eq!(
             AllyConfig::from_prefs(
                 &serde_json::from_value(json!({"allyBackButtons": config.to_json()})).unwrap()

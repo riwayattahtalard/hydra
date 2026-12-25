@@ -324,7 +324,11 @@ impl Info {
                                         div()
                                             .font_weight(gpui::FontWeight::SEMIBOLD)
                                             .text_color(rgb(0xe4e4e4))
-                                            .child("Alt+H"),
+                                            // Dev-OS fork: M1/M2 on a ROG Ally
+                                            .child(
+                                                crate::screenshots::ally::overlay_shortcut()
+                                                    .unwrap_or_else(|| "Alt+H".into()),
+                                            ),
                                     )
                                     .child(
                                         div()

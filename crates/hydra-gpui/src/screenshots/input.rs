@@ -415,7 +415,7 @@ fn should_listen(state: &State) -> bool {
 }
 
 /// Dev-OS fork: the ROG Ally back-button collection, checked until found.
-fn ally_present() -> bool {
+pub(super) fn ally_present() -> bool {
     static FOUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if FOUND.load(std::sync::atomic::Ordering::Relaxed) {
         return true;
