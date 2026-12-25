@@ -11,7 +11,7 @@
 //! `HYDRA_COMMON_REDIST_SYSTEM_ROOT=<folder>` stands in for `%SystemRoot%`.
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use hydra_db::{Db, keys};
 
@@ -26,9 +26,6 @@ pub const REDISTRIBUTABLES: [&str; 6] = [
 ];
 const DOWNLOAD_BASE: &str =
     "https://github.com/hydralauncher/hydra-common-redist/raw/refs/heads/main/";
-/// How long install.bat gets.
-const INSTALL_TIMEOUT: Duration = Duration::from_secs(5 * 60);
-const INSTALL_COMPLETE: &str = "Installation complete";
 
 fn flag(name: &str) -> bool {
     std::env::var_os(name).is_some_and(|v| !v.is_empty() && v != "0")
@@ -41,6 +38,11 @@ fn dry_run() -> bool {
 /// The installers' folder.
 pub fn directory() -> Option<PathBuf> {
     hydra_db::paths::native_user_data().map(|d| d.join("CommonRedist"))
+}
+
+/// Dev-OS fork: [`can_install`] without a line in the logs.
+pub fn files_present(dir: &Path) -> bool {
+    REDISTRIBUTABLES.iter().all(|f| dir.join(f).exists())
 }
 
 /// Every installer file is there.
@@ -58,18 +60,18 @@ pub fn can_install(dir: &Path) -> bool {
     false
 }
 
-fn system_root() -> PathBuf {
+pub fn system_root() -> PathBuf {
     std::env::var_os("HYDRA_COMMON_REDIST_SYSTEM_ROOT")
         .or_else(|| std::env::var_os("SystemRoot"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
 }
 
-/// The runtimes missing from the system.
-pub fn missing_system_redistributables(system_root: &Path) -> Vec<&'static str> {
+/// Each runtime, and whether the system has it.
+pub fn system_checks(system_root: &Path) -> [(&'static str, bool); 5] {
     let system32 = system_root.join("System32");
     let net = system_root.join("Microsoft.NET");
-    let checks: [(&str, bool); 5] = [
+    [
         (
             "Visual C++ Runtime",
             system32.join("vcruntime140.dll").exists() && system32.join("msvcp140.dll").exists(),
@@ -95,9 +97,13 @@ pub fn missing_system_redistributables(system_root: &Path) -> Vec<&'static str> 
                     .join("Microsoft.Xna.Framework")
                     .exists(),
         ),
-    ];
+    ]
+}
+
+/// The runtimes missing from the system.
+pub fn missing_system_redistributables(system_root: &Path) -> Vec<&'static str> {
     let mut missing = Vec::new();
-    for (name, installed) in checks {
+    for (name, installed) in system_checks(system_root) {
         log::info!(
             "System check: {name} - {}",
             if installed { "installed" } else { "MISSING" }
@@ -173,54 +179,11 @@ fn install(dir: &Path) -> bool {
         eprintln!("[common-redist] dry run: install.bat not run");
         return false;
     }
-    let log = std::env::temp_dir().join("common_redist_install.log");
-    if !log.exists() {
-        let _ = std::fs::write(&log, "");
-    }
-    let mut command = hydra_core::process::command("cmd");
-    command.arg("/C").arg(dir.join("install.bat"));
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    let mut child = match command.spawn() {
-        Ok(child) => child,
-        Err(error) => {
-            log::error!("Failed to run preflight install.bat: {error}");
-            return false;
-        }
-    };
-    let started = Instant::now();
-    let mut last = String::new();
-    loop {
-        std::thread::sleep(Duration::from_millis(500));
-        let text = std::fs::read_to_string(&log).unwrap_or_default();
-        if text != last {
-            last = text.clone();
-            // the last complete line
-            let tail = text.split('\n').rev().nth(1).unwrap_or_default().trim();
-            if !tail.is_empty() {
-                log::info!("[common-redist] {tail}");
-                progress("installing", Some(tail.to_string()));
-            }
-            if tail.contains(INSTALL_COMPLETE) {
-                return true;
-            }
-        }
-        // install.bat failed to run
-        if let Ok(Some(status)) = child.try_wait()
-            && !status.success()
-        {
-            log::error!("Failed to run preflight install.bat: {status}");
-            return false;
-        }
-        if started.elapsed() > INSTALL_TIMEOUT {
-            log::error!("Preflight installation timed out");
-            return false;
-        }
-    }
+    // Dev-OS fork: shared with the settings
+    super::redist_install::run(dir, |line| {
+        log::info!("[common-redist] {line}");
+        progress("installing", Some(line.to_string()));
+    })
 }
 
 /// The game launcher window's status line.

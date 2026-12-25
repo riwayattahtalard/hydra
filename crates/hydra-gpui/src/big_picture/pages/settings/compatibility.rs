@@ -1,6 +1,6 @@
 //! The Compatibility settings tab on Windows: the Common Redist section
 //! (Proton, GameMode and MangoHud are Linux's). The button is disabled
-//! until `compat::can_install_common_redist` answers true (checked when
+//! until the installers are on the disk (checked when
 //! the tab mounts and every 5s). Install runs the main window's installer
 //! (`compat::run_common_redist_install`, refused in test mode).
 
@@ -13,6 +13,8 @@ use super::section::{header_return, settings_section, text};
 use crate::big_picture::components::button::Button;
 use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::big_picture::theme;
+use crate::marelle::say;
+use crate::services::redist_install;
 
 /// The install button's focus id.
 pub const COMMON_REDIST_BUTTON_ID: &str = "compatibility-common-redist";
@@ -23,11 +25,8 @@ const REGION_ID: &str = "compatibility-section-region";
 pub struct CompatibilityState {
     /// The poll was started for this mount.
     pub requested: bool,
-    /// Whether the redistributables can be installed (false until the check
-    /// answers).
-    pub can_install: bool,
-    /// An install is running.
-    pub installing: bool,
+    /// Dev-OS fork: the redistributables as last read.
+    pub redist: redist_install::Status,
 }
 
 /// Runs the main window's install (`compat::run_common_redist_install`,
@@ -35,7 +34,11 @@ pub struct CompatibilityState {
 /// it completes.
 fn install(cx: &mut App) {
     let started = crate::pages::settings::compat::run_common_redist_install(|complete, cx| {
-        with_state(cx, |state| state.installing = false);
+        with_state(cx, |state| {
+            if complete {
+                state.redist.missing.clear();
+            }
+        });
         if complete {
             crate::big_picture::components::toast::show_success(
                 "Installation Complete",
@@ -47,10 +50,20 @@ fn install(cx: &mut App) {
                 },
                 cx,
             );
+        } else {
+            let (title, message) = redist_install::failure();
+            crate::big_picture::components::toast::show_error(
+                title,
+                hydra_bp_data::toast::ToastOptions {
+                    message: Some(message.into()),
+                    ..Default::default()
+                },
+                cx,
+            );
         }
     });
     if started {
-        with_state(cx, |state| state.installing = true);
+        with_state(cx, |_| {});
     }
 }
 
@@ -71,9 +84,9 @@ pub fn poll(first: bool, _cx: &mut App) {
             if !first {
                 std::thread::sleep(Duration::from_secs(5));
             }
-            crate::pages::settings::compat::can_install_common_redist()
+            redist_install::Status::read()
         },
-        |can_install, cx| {
+        |status, cx| {
             let mounted = crate::big_picture::root().is_some_and(|root| {
                 let page = &root.read(cx).pages.settings;
                 page.compatibility.requested
@@ -81,7 +94,7 @@ pub fn poll(first: bool, _cx: &mut App) {
             if !mounted {
                 return;
             }
-            with_state(cx, |state| state.can_install = can_install);
+            with_state(cx, |state| state.redist = status);
             poll(false, cx);
         },
     );
@@ -89,6 +102,7 @@ pub fn poll(first: bool, _cx: &mut App) {
 
 /// The Compatibility tab (Windows).
 pub fn render(state: &CompatibilityState, window: &mut Window) -> AnyElement {
+    let installing = redist_install::running();
     let button = Group::vertical(REGION_ID).scope(|| {
         div()
             .relative()
@@ -100,15 +114,17 @@ pub fn render(state: &CompatibilityState, window: &mut Window) -> AnyElement {
             .child(
                 Button::new(
                     COMMON_REDIST_BUTTON_ID,
-                    if state.installing {
+                    if installing {
                         "Installing Common Redist..."
+                    } else if state.redist.all_installed() {
+                        say("Install again", "Réinstaller")
                     } else {
                         "Install Common Redist"
                     },
                 )
                 .full_width()
-                .disabled(!state.can_install)
-                .loading(state.installing)
+                .disabled(!state.redist.can_install)
+                .loading(installing)
                 .navigation_overrides(
                     FocusOverrides::new()
                         .with(FocusDirection::Up, header_return())
@@ -128,7 +144,15 @@ pub fn render(state: &CompatibilityState, window: &mut Window) -> AnyElement {
         .w_full()
         .child(settings_section(
             "Common Redist",
-            text("Install the Microsoft redistributables required by some Windows games."),
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(theme::spacing(2.)))
+                .child(text(
+                    "Install the Microsoft redistributables required by some Windows games.",
+                ))
+                .children(state.redist.line())
+                .into_any_element(),
             Some(button),
         ))
         .into_any_element()

@@ -81,6 +81,7 @@ pub mod pad_support;
 pub mod play_status;
 pub mod quit;
 pub mod realtime;
+pub mod redist_install; // Dev-OS fork
 pub mod rendering;
 pub mod run_as_admin;
 pub mod save_stats;
