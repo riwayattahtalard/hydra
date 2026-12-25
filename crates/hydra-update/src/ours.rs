@@ -6,7 +6,7 @@
 
 /// Where the newest release's files are. A prerelease is never "latest".
 #[cfg(windows)]
-pub const FEED: &str = "https://github.com/riwayattahtalard/hydra/releases/latest/download";
+pub const FEED: &str = "https://github.com/riwayattahtalard/marelle/releases/latest/download";
 /// Only Windows has packages.
 #[cfg(not(windows))]
 pub const FEED: &str = "";
@@ -44,10 +44,10 @@ mod tests {
         };
         assert_eq!(
             config.releases_page().as_deref(),
-            Some("https://github.com/riwayattahtalard/hydra/releases/latest")
+            Some("https://github.com/riwayattahtalard/marelle/releases/latest")
         );
         let info = manifest::parse(
-            "version: 5.0.6-devos\nfiles:\n  - url: https://github.com/riwayattahtalard/hydra/releases/download/neo-v5.0.6-devos/Hydra-Neo-5.0.6-devos-abc-windows-x64.zip\n    sha512: eA==\n    size: 1\n",
+            "version: 5.0.6-devos\nfiles:\n  - url: https://github.com/riwayattahtalard/marelle/releases/download/neo-v5.0.6-devos/Hydra-Neo-5.0.6-devos-abc-windows-x64.zip\n    sha512: eA==\n    size: 1\n",
         )
         .unwrap();
         assert!(manifest::is_newer(&info.version, "5.0.5-devos"));

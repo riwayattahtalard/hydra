@@ -6,8 +6,8 @@
 
 <p><strong>Tous vos jeux au même endroit : PC, émulation et recompilations, à la souris comme à la manette.</strong></p>
 
-[![Version](https://img.shields.io/github/v/release/riwayattahtalard/hydra?label=version&color=e8f15b&labelColor=1b1120)](https://github.com/riwayattahtalard/hydra/releases/latest)
-[![Vérifications](https://img.shields.io/github/actions/workflow/status/riwayattahtalard/hydra/marelle.yml?branch=main&label=v%C3%A9rifications&labelColor=1b1120)](https://github.com/riwayattahtalard/hydra/actions/workflows/marelle.yml)
+[![Version](https://img.shields.io/github/v/release/riwayattahtalard/marelle?label=version&color=e8f15b&labelColor=1b1120)](https://github.com/riwayattahtalard/marelle/releases/latest)
+[![Vérifications](https://img.shields.io/github/actions/workflow/status/riwayattahtalard/marelle/marelle.yml?branch=main&label=v%C3%A9rifications&labelColor=1b1120)](https://github.com/riwayattahtalard/marelle/actions/workflows/marelle.yml)
 
 ![L'accueil de Marelle en Big Picture](docs/images/big-picture.jpg)
 
@@ -17,7 +17,7 @@ Marelle est un lanceur de jeux pour Windows, écrit en Rust. C'est un fork de [H
 
 ## Télécharger
 
-Prenez la dernière version sur la [page des versions](https://github.com/riwayattahtalard/hydra/releases/latest) :
+Prenez la dernière version sur la [page des versions](https://github.com/riwayattahtalard/marelle/releases/latest) :
 
 - `Marelle-…-setup.exe` : l'installateur, qui garde vos réglages et vos données lors d'une mise à jour ;
 - `Hydra-Neo-…-windows-x64.zip` : la version portable, à décompresser où vous voulez.
