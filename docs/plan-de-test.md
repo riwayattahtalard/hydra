@@ -8,7 +8,7 @@ Préparé le 24 décembre 2026, pour la ROG Xbox Ally X. Tout ce qui demande le 
 - **P1** : doit marcher avant de publier la 5.0.8. **P2** : important. **P3** : confort, ou demande un compte ou du matériel en plus.
 - En cas de problème, notez l'heure : elle permet de retrouver l'erreur dans les journaux (**Réglages > Général > Affichage et diagnostic > Ouvrir le dossier des logs**).
 - Suivez l'ordre des parties : la partie 3 change de serveur, et les suivantes se font dessus.
-- **Prochains tests, sur la 5.0.13 : partie 15.** Elle vérifie les nouveautés des versions 5.0.11 à 5.0.13.
+- **Prochains tests, sur la 5.0.15 : partie 15.** Elle vérifie les nouveautés depuis la 5.0.11.
 
 ---
 
@@ -455,7 +455,7 @@ Chaque test demande un compte ou un second appareil. Ne notez jamais un mot de p
   - Attendu : le serveur de ce PC démarre tout seul, sans rien choisir.
   - Note :
 
-## 15. Nouveautés des versions 5.0.11 à 5.0.13
+## 15. Nouveautés depuis la 5.0.11
 
 À faire avec la version **installée**, pas avec la version de développement, et dans cet ordre. Après 15.3, faites 5.2 (overlay), 5.3 (compteur de FPS), 5.4 (limite d'images) et 6.5 (M1 et M2).
 
@@ -500,15 +500,21 @@ Chaque test demande un compte ou un second appareil. Ne notez jamais un mot de p
   - Faire : noter le temps du jour dans le Bilan. Lancer un jeu Steam depuis Marelle, jouer 5 minutes, le fermer, attendre une minute, puis rouvrir le Bilan.
   - Attendu : environ 5 minutes de plus dans le Bilan, et autant sur la page du jeu, pas le double.
   - Note : le 26 décembre, le serveur a bien compté une partie de Stardew Valley : 310 s dans l'activité du jour et 300 s de plus sur le jeu. Reste à voir ce que le Bilan affiche.
-- [ ] **15.11 · Mise à jour de Longshot annoncée (P1)** — nouveau, dans la version qui suivra la 5.0.14
-  - Avant : ne pas encore avoir accepté la mise à jour dans Longshot. Dans Longshot, copier le dossier que montre **Saves > Open save folder**.
+- [ ] **15.11 · Mise à jour de Longshot annoncée (P1)** — nouveau dans la 5.0.15
+  - Avant : passer à la 5.0.15, et ne pas encore avoir accepté la mise à jour dans Longshot. Dans Longshot, copier le dossier que montre **Saves > Open save folder**.
   - Faire : regarder **Mises à jour prêtes** sur l'accueil, dans la fenêtre puis en Big Picture. Presser **Lancer**, mettre à jour dans Longshot, puis le fermer.
   - Attendu : « 4.2.0 → 4.3.1 » dans la fenêtre, « Lancer · 4.3.1 » en Big Picture. Le bouton ouvre le lanceur de Longshot. Une fois Longshot à jour et fermé, l'annonce disparaît, la page du jeu dit 4.3.1 et la sauvegarde est là.
   - Note :
 
 - [ ] **15.12 · Quitter Duskfade pour de bon (P1)** — nouveau dans la 5.0.14, jamais essayé avec le vrai jeu
-  - Faire : passer à la 5.0.14. Lancer Duskfade depuis Marelle, aller jusqu'au menu du jeu, puis appui court sur M2 (« Quitter le jeu »). Ensuite, relancer le jeu, ouvrir et fermer l'overlay, puis prendre une capture avec M1. **Attention :** ce qui n'est pas sauvegardé est perdu.
+  - Faire : passer à la 5.0.14 ou plus récente. Lancer Duskfade depuis Marelle, aller jusqu'au menu du jeu, puis appui court sur M2 (« Quitter le jeu »). Ensuite, relancer le jeu, ouvrir et fermer l'overlay, puis prendre une capture avec M1. **Attention :** ce qui n'est pas sauvegardé est perdu.
   - Attendu : le jeu quitte vraiment l'écran, et `Duskfade-Win64-Shipping.exe` n'est plus dans le Gestionnaire des tâches. Si Windows demande une autorisation pour le fermer, accepter : le jeu a plus de droits que Marelle. Au second lancement, la capture est enregistrée.
+  - Note :
+
+- [ ] **15.13 · Jeu reconstruit après une mise à jour (P1)** — nouveau dans la 5.0.15. **Pas possible sur ce PC pour l'instant** : aucune recomp installée ne convient
+  - Avant : il faut une recomp que RecompLauncher a déjà construite avec votre copie du jeu, et qui a une mise à jour. Pas Longshot (son lanceur s'en charge) ni Mario Kart World (son propre écran de démarrage s'en charge). Il faudra en construire une depuis RecompLauncher, puis attendre une nouvelle version. Copier d'abord ses sauvegardes. Brancher la console : une construction peut durer 20 minutes ou plus.
+  - Faire : lancer la mise à jour depuis **Mises à jour prêtes**. Pendant la construction, choisir « Arrêter » (en Big Picture : A deux fois), puis « Reconstruire », et attendre la fin.
+  - Attendu : la carte affiche « Construction, x % », sans fenêtre noire, et **Jouer** attend la fin. « Arrêter » arrête vraiment, et la carte propose alors « Reconstruire ». À la fin, la carte disparaît et le jeu se lance avec ses sauvegardes.
   - Note :
 
 ---
