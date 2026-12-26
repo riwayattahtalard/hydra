@@ -16,6 +16,7 @@ pub mod batch;
 mod counted_elsewhere; // Dev-OS fork
 #[cfg(windows)]
 mod galaxy;
+mod game_children; // Dev-OS fork
 pub mod launcher_status;
 pub mod linux_match;
 pub mod overlay;
@@ -1165,6 +1166,10 @@ pub fn close_game(db: &Db, shop: &str, object_id: &str) {
                 to_close.push(fallback.pid);
             }
         }
+    }
+    // Dev-OS fork: the game itself, when the executable only started it
+    if cfg!(windows) {
+        to_close.extend(game_children::of(&list, &to_close));
     }
     for pid in to_close {
         processes::kill(pid);
