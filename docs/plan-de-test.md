@@ -8,7 +8,7 @@ Préparé le 24 décembre 2026, pour la ROG Xbox Ally X. Tout ce qui demande le 
 - **P1** : doit marcher avant de publier la 5.0.8. **P2** : important. **P3** : confort, ou demande un compte ou du matériel en plus.
 - En cas de problème, notez l'heure : elle permet de retrouver l'erreur dans les journaux (**Réglages > Général > Affichage et diagnostic > Ouvrir le dossier des logs**).
 - Suivez l'ordre des parties : la partie 3 change de serveur, et les suivantes se font dessus.
-- **Prochains tests, sur la 5.0.12 : partie 15.** Elle vérifie les nouveautés des versions 5.0.11 et 5.0.12.
+- **Prochains tests, sur la 5.0.13 : partie 15.** Elle vérifie les nouveautés des versions 5.0.11 à 5.0.13.
 
 ---
 
@@ -178,7 +178,7 @@ Aujourd'hui, votre installation utilise encore les serveurs d'Hydra, sans compte
 - [ ] **5.7 · Captures d'écran (P2)**
   - Faire : prendre une capture en jeu, puis une dans Marelle.
   - Attendu : les deux sont dans le dossier des captures et sur la page des captures.
-  - Note :
+  - Note : le 26 décembre, capture prise avec M1 dans Longshot et enregistrée dans `Pictures\Hydra\Longshot`. Dans Duskfade, elles étaient refusées après « Fermer le jeu », qui laissait tourner le vrai jeu : à refaire avec la 5.0.14. Reste aussi : une capture dans Marelle, et la page des captures.
 - [ ] **5.8 · Succès (P2)**
   - Faire : débloquer un succès facile dans un jeu suivi.
   - Attendu : une notification en jeu, puis le succès sur la page du jeu.
@@ -312,13 +312,13 @@ Posez la souris et le clavier. Si vous êtes bloqué à un endroit, c'est un éc
 - [ ] **9.4 · Longshot et Vodka (P1)** — corrigé dans la 5.0.10, à revérifier. Avait échoué chez vous le 24 décembre (« unsupported host »)
   - Avant : avoir la 5.0.10 installée. Garder votre copie du jeu Ocarina of Time à portée de main.
   - Faire (Longshot, votre copie actuelle) : ouvrir sa page, puis la lancer.
-  - Attendu : elle se lance comme avant, et Marelle ne propose pas de la mettre à jour (son lanceur s'en charge).
+  - Attendu : elle se lance comme avant. Marelle ne la met pas à jour elle-même (son lanceur s'en charge), mais annonce une nouvelle version : voir 15.11.
   - Faire (Longshot, installation neuve) : seulement si vous acceptez de retirer votre copie de Marelle, avec un retrait qui garde les fichiers (voir 9.5). Choisir **Installer**, dans un autre dossier que `C:\Games`, puis **Lecture**, et donner votre copie du jeu au lanceur.
   - Attendu : « Prêt à jouer » après environ 25 Mo, puis le lanceur s'ouvre, construit le jeu, et le jeu démarre. Votre ancienne copie est intacte.
   - Faire (Vodka) : ouvrir sa page, dans la fenêtre puis en Big Picture.
   - Attendu : « Ce portage a été retiré du catalogue ». **Installer** est grisé dans la fenêtre, et Big Picture affiche « Plus disponible ». Si vous avez déjà une copie, elle se lance toujours. Ne pas chercher Vodka ailleurs : de faux sites distribuent des virus.
   - Déjà vérifié par Claude le 25 décembre : l'installation du lanceur de Longshot dans un dossier d'essai, et les deux pages dans les deux modes. Pas essayé : lancer le lanceur, construire le jeu, lancer votre copie.
-  - Note :
+  - Note : Longshot se lance depuis Marelle, le 26 décembre : 2 minutes de jeu, comptées. Reste à vérifier : l'absence de mise à jour proposée, l'installation neuve et la page de Vodka.
 - [ ] **9.5 · « J'ai déjà le jeu » (P1)**
   - Faire : relier un dossier de portage déjà présent, le lancer, puis le retirer de Marelle (sans choisir de désinstaller).
   - Attendu : après le retrait, **le dossier et tous ses fichiers sont encore là**.
@@ -455,7 +455,7 @@ Chaque test demande un compte ou un second appareil. Ne notez jamais un mot de p
   - Attendu : le serveur de ce PC démarre tout seul, sans rien choisir.
   - Note :
 
-## 15. Nouveautés des versions 5.0.11 et 5.0.12
+## 15. Nouveautés des versions 5.0.11 à 5.0.13
 
 À faire avec la version **installée**, pas avec la version de développement, et dans cet ordre. Après 15.3, faites 5.2 (overlay), 5.3 (compteur de FPS), 5.4 (limite d'images) et 6.5 (M1 et M2).
 
@@ -466,15 +466,15 @@ Chaque test demande un compte ou un second appareil. Ne notez jamais un mot de p
 - [ ] **15.2 · Donner l'overlay à M1 (P1)**
   - Faire : **Réglages > Captures d'écran > ROG Ally M1/M2**, mettre « Ouvrir l'overlay » sur l'appui long de M1. Redémarrer Marelle, puis ouvrir les propriétés d'un jeu.
   - Attendu : le réglage est gardé, et les trois autres appuis n'ont pas changé. Sous « Overlay en jeu », le texte finit par « Sur la ROG Ally : M1 (appui long). »
-  - Note : action mise sur l'appui long de M2, le 26 décembre ; les trois autres appuis n'ont pas changé. Reste à vérifier : le réglage après un redémarrage, et le texte dans les propriétés du jeu.
+  - Note : action mise sur l'appui long de M2, le 26 décembre ; les trois autres appuis n'ont pas changé. Réglage gardé après le redémarrage de la 5.0.13. Reste à vérifier : le texte dans les propriétés du jeu.
 - [x] **15.3 · Ouvrir l'overlay avec M1 (P1)** — jamais essayé dans un jeu
   - Faire : activer l'overlay de Kingdom Hearts HD ReMIX, lancer le jeu, maintenir M1 une demi-seconde. Recommencer cinq fois. Essayer aussi sur le bureau, sans jeu.
   - Attendu : un appui ouvre, le suivant ferme, jamais les deux d'un coup. Le jeu reprend normalement. En bas de l'overlay : « M1 (appui long) » au lieu de « Alt+H ». Sans jeu, rien ne s'ouvre.
-  - Note : fait le 26 décembre avec l'appui long de M2, dans Kingdom Hearts Birth by Sleep : six appuis, chacun compté une seule fois, et « M2 (appui long) » affiché. Les boutons Succès, Résumé, Capture et Erreur répondaient mal : ils ne montraient que des notifications d'essai, ils sont retirés dans le code (pas encore publié). Pas essayé sans jeu.
+  - Note : fait le 26 décembre avec l'appui long de M2, dans Kingdom Hearts Birth by Sleep : six appuis, chacun compté une seule fois, et « M2 (appui long) » affiché. Les boutons Succès, Résumé, Capture et Erreur répondaient mal : ils ne montraient que des notifications d'essai, ils sont retirés dans la 5.0.13. Pas essayé sans jeu.
 - [x] **15.4 · Jeu Steam lancé depuis Marelle (P1)**
   - Faire : noter le temps d'un jeu Steam installé (Stardew Valley par exemple). Le lancer depuis Marelle, jouer 5 minutes, le fermer, attendre une minute.
   - Attendu : environ 5 minutes de plus, pas 10.
-  - Note : fait le 26 décembre avec Stardew Valley, de 4 h 28 à 4 h 43 (14 min 53 s). Le total passe de 74 h 06 à 74 h 21 : 15 minutes de plus, comptées une seule fois. Défaut trouvé : la partie compte 0 seconde dans l'activité du jour, donc elle manque au Bilan. Corrigé dans le code le 26 décembre, à revérifier dans la version qui suivra la 5.0.12 : après une partie lancée par Steam, le Bilan du mois doit augmenter d'autant.
+  - Note : fait le 26 décembre avec Stardew Valley, de 4 h 28 à 4 h 43 (14 min 53 s). Le total passe de 74 h 06 à 74 h 21 : 15 minutes de plus, comptées une seule fois. Défaut trouvé : la partie compte 0 seconde dans l'activité du jour, donc elle manque au Bilan. Corrigé dans la 5.0.13 et revérifié le 26 décembre : après une partie de 5 min 11 s, le Bilan de décembre passe de 13 min 58 s à 19 min 08 s, et le total du jeu de 74 h 21 à 74 h 26.
 - [ ] **15.5 · Catégorie Steam (P2)**
   - Faire : dans la bibliothèque, ouvrir la catégorie Steam. Puis masquer Steam dans **Filtres > Afficher les jeux de**. Regarder Big Picture (**Trier et filtrer > Comptes**), redémarrer, puis réafficher.
   - Attendu : masqués, ces jeux quittent la bibliothèque dans les deux modes, même après un redémarrage, et la catégorie reste. Réaffichés, ils reviennent tous.
@@ -490,6 +490,20 @@ Chaque test demande un compte ou un second appareil. Ne notez jamais un mot de p
 - [ ] **15.8 · Relier Steam de nouveau (P3)**
   - Faire : **Réglages > Intégrations**, dissocier Steam, puis le relier.
   - Attendu : les jeux venus de Steam partent, puis reviennent avec leur temps et leurs succès. Le temps joué dans Marelle (Duskfade, Elden Ring) ne bouge pas.
+  - Note :
+
+- [x] **15.9 · Overlay sans ses boutons d'essai (P2)** — nouveau dans la 5.0.13
+  - Faire : passer à la 5.0.13, puis ouvrir l'overlay dans Kingdom Hearts avec l'appui long de M2.
+  - Attendu : les boutons Succès, Résumé, Capture et Erreur ont disparu. M2 ouvre et ferme toujours l'overlay après la mise à jour (termine aussi 15.2).
+  - Note : fait le 26 décembre sur la 5.0.13 : les quatre boutons ont disparu, et l'appui long de M2 ouvre et ferme l'overlay dans Duskfade et Longshot.
+- [ ] **15.10 · Une partie Steam dans le Bilan (P1)** — nouveau dans la 5.0.13
+  - Faire : noter le temps du jour dans le Bilan. Lancer un jeu Steam depuis Marelle, jouer 5 minutes, le fermer, attendre une minute, puis rouvrir le Bilan.
+  - Attendu : environ 5 minutes de plus dans le Bilan, et autant sur la page du jeu, pas le double.
+  - Note : le 26 décembre, le serveur a bien compté une partie de Stardew Valley : 310 s dans l'activité du jour et 300 s de plus sur le jeu. Reste à voir ce que le Bilan affiche.
+- [ ] **15.11 · Mise à jour de Longshot annoncée (P1)** — nouveau, dans la version qui suivra la 5.0.14
+  - Avant : ne pas encore avoir accepté la mise à jour dans Longshot. Dans Longshot, copier le dossier que montre **Saves > Open save folder**.
+  - Faire : regarder **Mises à jour prêtes** sur l'accueil, dans la fenêtre puis en Big Picture. Presser **Lancer**, mettre à jour dans Longshot, puis le fermer.
+  - Attendu : « 4.2.0 → 4.3.1 » dans la fenêtre, « Lancer · 4.3.1 » en Big Picture. Le bouton ouvre le lanceur de Longshot. Une fois Longshot à jour et fermé, l'annonce disparaît, la page du jeu dit 4.3.1 et la sauvegarde est là.
   - Note :
 
 ---
