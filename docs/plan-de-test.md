@@ -178,7 +178,7 @@ Aujourd'hui, votre installation utilise encore les serveurs d'Hydra, sans compte
 - [ ] **5.7 · Captures d'écran (P2)**
   - Faire : prendre une capture en jeu, puis une dans Marelle.
   - Attendu : les deux sont dans le dossier des captures et sur la page des captures.
-  - Note : le 26 décembre, capture prise avec M1 dans Longshot et enregistrée dans `Pictures\Hydra\Longshot`. Dans Duskfade, elles étaient refusées après « Fermer le jeu », qui laissait tourner le vrai jeu : à refaire avec la 5.0.14. Reste aussi : une capture dans Marelle, et la page des captures.
+  - Note : le 26 décembre, capture prise avec M1 dans Longshot et enregistrée dans `Pictures\Hydra\Longshot`. Dans Duskfade, elles étaient refusées après « Fermer le jeu », qui laissait tourner le vrai jeu : à refaire avec la 5.0.14 (15.12). Reste aussi : une capture dans Marelle, et la page des captures.
 - [ ] **5.8 · Succès (P2)**
   - Faire : débloquer un succès facile dans un jeu suivi.
   - Attendu : une notification en jeu, puis le succès sur la page du jeu.
@@ -504,6 +504,11 @@ Chaque test demande un compte ou un second appareil. Ne notez jamais un mot de p
   - Avant : ne pas encore avoir accepté la mise à jour dans Longshot. Dans Longshot, copier le dossier que montre **Saves > Open save folder**.
   - Faire : regarder **Mises à jour prêtes** sur l'accueil, dans la fenêtre puis en Big Picture. Presser **Lancer**, mettre à jour dans Longshot, puis le fermer.
   - Attendu : « 4.2.0 → 4.3.1 » dans la fenêtre, « Lancer · 4.3.1 » en Big Picture. Le bouton ouvre le lanceur de Longshot. Une fois Longshot à jour et fermé, l'annonce disparaît, la page du jeu dit 4.3.1 et la sauvegarde est là.
+  - Note :
+
+- [ ] **15.12 · Quitter Duskfade pour de bon (P1)** — nouveau dans la 5.0.14, jamais essayé avec le vrai jeu
+  - Faire : passer à la 5.0.14. Lancer Duskfade depuis Marelle, aller jusqu'au menu du jeu, puis appui court sur M2 (« Quitter le jeu »). Ensuite, relancer le jeu, ouvrir et fermer l'overlay, puis prendre une capture avec M1. **Attention :** ce qui n'est pas sauvegardé est perdu.
+  - Attendu : le jeu quitte vraiment l'écran, et `Duskfade-Win64-Shipping.exe` n'est plus dans le Gestionnaire des tâches. Si Windows demande une autorisation pour le fermer, accepter : le jeu a plus de droits que Marelle. Au second lancement, la capture est enregistrée.
   - Note :
 
 ---
