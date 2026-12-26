@@ -155,14 +155,14 @@ Aujourd'hui, votre installation utilise encore les serveurs d'Hydra, sans compte
   - Faire : jouer environ 5 minutes à un jeu Steam, puis à un autre jeu.
   - Attendu : le temps ajouté est juste, à une minute près.
   - Note : le 25 décembre, Elden Ring a gagné 2 190 s pour une partie de 154 s. Le temps joué avant le compte (2 037 s en attente d'envoi) a été compté deux fois : l'envoi de la bibliothèque à la première connexion ne vide pas cette attente. Corrigé dans la 5.0.11. Données réparées, puis test refait le 25 décembre au soir avec Duskfade : 512 s ajoutées pour une partie de 515 s, sans rien compter deux fois. Un seul jeu essayé depuis la réparation.
-- [ ] **5.2 · Overlay (P1)**
+- [x] **5.2 · Overlay (P1)**
   - Faire : activer l'overlay dans les propriétés de Kingdom Hearts HD ReMIX, lancer le jeu, puis Alt+H, ou le bouton M1/M2 réglé sur « Ouvrir l'overlay » (**Réglages > Captures d'écran > ROG Ally M1/M2**, à partir de la 5.0.12).
   - Attendu : l'overlay s'ouvre et se ferme, et le jeu reprend normalement.
-  - Note :
+  - Note : fait le 26 décembre avec M2 (voir 15.3).
 - [ ] **5.3 · Compteur de FPS (P2)**
   - Faire : **Réglages > Général > Affichage et diagnostic**, activer le compteur, puis lancer le jeu.
   - Attendu : le compteur est en haut à gauche ; sa valeur est proche de celle d'Armoury Crate.
-  - Note :
+  - Note : le compteur s'affiche en haut à gauche de Kingdom Hearts (31 FPS, l'overlay indique 30), le 26 décembre. Reste à comparer avec Armoury Crate.
 - [ ] **5.4 · Limite d'images par seconde (P1)** — jamais essayée dans un vrai jeu
   - Faire : clic droit sur le jeu > **Performances**, limite à 30, jouer 2 minutes. Recommencer à 40, 60, puis « Aucune ».
   - Attendu : le compteur se stabilise sur la limite, sans saccades. « Aucune » rend la vitesse d'origine.
@@ -445,11 +445,11 @@ Chaque test demande un compte ou un second appareil. Ne notez jamais un mot de p
   - Note : notification confirmée le 24 décembre.
 - [ ] **14.3 · Rien n'est perdu (P1)**
   - Attendu : compte, bibliothèque, statuts, profils de performances et mods sont tous là.
-  - Note :
-- [ ] **14.4 · Version affichée par Windows (P3)**
+  - Note : compte, bibliothèque et temps de jeu gardés à la mise à jour vers la 5.0.12. Reste à vérifier : statuts, profils de performances et mods.
+- [x] **14.4 · Version affichée par Windows (P3)**
   - Faire : regarder **Paramètres > Applications installées**.
   - Attendu : 5.0.8. Aujourd'hui, Windows affiche encore 5.0.6 alors que la 5.0.7 est installée.
-  - Note :
+  - Note : Windows affiche 5.0.12-devos depuis la mise à jour du 25 décembre.
 - [ ] **14.5 · Installateur sur un PC neuf (P2)** — demande un autre PC ou une machine virtuelle
   - Faire : installer avec `Marelle-5.0.8-devos-setup.exe`, créer un compte, puis désinstaller.
   - Attendu : le serveur de ce PC démarre tout seul, sans rien choisir.
@@ -459,22 +459,22 @@ Chaque test demande un compte ou un second appareil. Ne notez jamais un mot de p
 
 À faire avec la version **installée**, pas avec la version de développement, et dans cet ordre. Après 15.3, faites 5.2 (overlay), 5.3 (compteur de FPS), 5.4 (limite d'images) et 6.5 (M1 et M2).
 
-- [ ] **15.1 · Passer à la 5.0.12 (P1)**
+- [x] **15.1 · Passer à la 5.0.12 (P1)**
   - Faire : quitter la version de développement, ouvrir la Marelle installée, puis **Réglages > Général > Rechercher des mises à jour**. Quitter, puis rouvrir.
   - Attendu : « Marelle 5.0.12-devos est bien installée ». Compte, bibliothèque et temps de jeu sont là. Windows affiche 5.0.12 dans **Paramètres > Applications installées** (vaut aussi pour 14.3 et 14.4).
-  - Note :
+  - Note : fait le 25 décembre, de la 5.0.11 à la 5.0.12. Téléchargée seule et installée en quittant, sans erreur dans les journaux. Les 222 jeux, les temps de jeu, les 155 succès et le lien Steam sont là.
 - [ ] **15.2 · Donner l'overlay à M1 (P1)**
   - Faire : **Réglages > Captures d'écran > ROG Ally M1/M2**, mettre « Ouvrir l'overlay » sur l'appui long de M1. Redémarrer Marelle, puis ouvrir les propriétés d'un jeu.
   - Attendu : le réglage est gardé, et les trois autres appuis n'ont pas changé. Sous « Overlay en jeu », le texte finit par « Sur la ROG Ally : M1 (appui long). »
-  - Note :
-- [ ] **15.3 · Ouvrir l'overlay avec M1 (P1)** — jamais essayé dans un jeu
+  - Note : action mise sur l'appui long de M2, le 26 décembre ; les trois autres appuis n'ont pas changé. Reste à vérifier : le réglage après un redémarrage, et le texte dans les propriétés du jeu.
+- [x] **15.3 · Ouvrir l'overlay avec M1 (P1)** — jamais essayé dans un jeu
   - Faire : activer l'overlay de Kingdom Hearts HD ReMIX, lancer le jeu, maintenir M1 une demi-seconde. Recommencer cinq fois. Essayer aussi sur le bureau, sans jeu.
   - Attendu : un appui ouvre, le suivant ferme, jamais les deux d'un coup. Le jeu reprend normalement. En bas de l'overlay : « M1 (appui long) » au lieu de « Alt+H ». Sans jeu, rien ne s'ouvre.
-  - Note :
-- [ ] **15.4 · Jeu Steam lancé depuis Marelle (P1)**
+  - Note : fait le 26 décembre avec l'appui long de M2, dans Kingdom Hearts Birth by Sleep : six appuis, chacun compté une seule fois, et « M2 (appui long) » affiché. Les boutons Succès, Résumé, Capture et Erreur répondaient mal : ils ne montraient que des notifications d'essai, ils sont retirés dans le code (pas encore publié). Pas essayé sans jeu.
+- [x] **15.4 · Jeu Steam lancé depuis Marelle (P1)**
   - Faire : noter le temps d'un jeu Steam installé (Stardew Valley par exemple). Le lancer depuis Marelle, jouer 5 minutes, le fermer, attendre une minute.
   - Attendu : environ 5 minutes de plus, pas 10.
-  - Note :
+  - Note : fait le 26 décembre avec Stardew Valley, de 4 h 28 à 4 h 43 (14 min 53 s). Le total passe de 74 h 06 à 74 h 21 : 15 minutes de plus, comptées une seule fois. Défaut trouvé : la partie compte 0 seconde dans l'activité du jour, donc elle manque au Bilan. Corrigé dans le code le 26 décembre, à revérifier dans la version qui suivra la 5.0.12 : après une partie lancée par Steam, le Bilan du mois doit augmenter d'autant.
 - [ ] **15.5 · Catégorie Steam (P2)**
   - Faire : dans la bibliothèque, ouvrir la catégorie Steam. Puis masquer Steam dans **Filtres > Afficher les jeux de**. Regarder Big Picture (**Trier et filtrer > Comptes**), redémarrer, puis réafficher.
   - Attendu : masqués, ces jeux quittent la bibliothèque dans les deux modes, même après un redémarrage, et la catégorie reste. Réaffichés, ils reviennent tous.
