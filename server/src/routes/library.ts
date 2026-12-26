@@ -199,17 +199,20 @@ route("PUT", ONE, async (ctx) => {
     game = findRow(userId, shop, objectId)!;
   }
   const delta = Math.min(seconds(body.playTimeDeltaInSeconds), 7 * 24 * 3600);
+  // Played, but counted by Steam or Epic: it belongs to the day, not to the total
+  const elsewhere = Math.min(seconds(body.accountPlayTimeDeltaInSeconds), 7 * 24 * 3600);
   const played = date(body.lastTimePlayed);
   db.tx(() => {
     db.run("UPDATE library SET play_time = play_time + ?, last_played = ?, source = CASE WHEN ? THEN 'hydra' ELSE source END WHERE id = ?", delta, later(game.last_played, played), delta > 0 || played ? 1 : 0, game.id);
-    if (delta) {
+    if (delta || elsewhere) {
       db.run(
-        "INSERT INTO play_days (user_id, day, shop, object_id, seconds) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET seconds = seconds + excluded.seconds",
-        userId, (played ?? nowIso()).slice(0, 10), shop, objectId, delta,
+        `INSERT INTO play_days (user_id, day, shop, object_id, seconds, account_seconds) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT DO UPDATE SET seconds = seconds + excluded.seconds, account_seconds = account_seconds + excluded.account_seconds`,
+        userId, (played ?? nowIso()).slice(0, 10), shop, objectId, delta + elsewhere, elsewhere,
       );
     }
   });
-  if (delta) giveBadges(userId);
+  if (delta || elsewhere) giveBadges(userId);
   // A late report (sent after a time offline) is not somebody playing now
   const started = played !== null && Date.now() - Date.parse(played) < 5 * 60_000 && playing(userId, shop, objectId);
   if (started) {
@@ -283,8 +286,8 @@ route("PUT", `${ONE}/playtime`, async (ctx) => {
 route("DELETE", `${ONE}/playtime`, (ctx) => {
   const userId = requireUser(ctx);
   const game = requireRow(userId, ctx.params.shop!, ctx.params.objectId!);
-  // Back to what was really counted
-  const counted = db.get("SELECT COALESCE(SUM(seconds), 0) AS n FROM play_days WHERE user_id = ? AND shop = ? AND object_id = ?", userId, game.shop, game.object_id)!.n;
+  // Back to what was really counted here
+  const counted = db.get("SELECT COALESCE(SUM(seconds - account_seconds), 0) AS n FROM play_days WHERE user_id = ? AND shop = ? AND object_id = ?", userId, game.shop, game.object_id)!.n;
   db.run("UPDATE library SET play_time = ?, manual_play_time = 0 WHERE id = ?", counted, game.id);
   return row(ctx, userId, game.shop, game.object_id);
 });

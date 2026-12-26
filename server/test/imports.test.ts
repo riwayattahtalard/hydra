@@ -134,6 +134,31 @@ test("a Steam library joins, follows and leaves", async () => {
   assert.deepEqual([own.playTimeInSeconds, own.unlockedAchievementCount, own.lastTimePlayed], [100, 1, DAY1], "what Marelle saw itself stays");
 });
 
+test("a session Steam counts is in the day, not twice in the total", async () => {
+  const user = await account("steamday");
+  await linkSteam(user, "76561190000000009");
+  await syncSteam(user, [{ steamAppId: 400, name: "Portal", playTimeInSeconds: 1000, lastPlayedAt: DAY1 }]);
+  const now = new Date().toISOString();
+  const played = (body: object) => ok(user, "PUT", "/profile/games/steam/400", { playTimeDeltaInSeconds: 0, lastTimePlayed: now, ...body });
+  await played({});
+  await played({ accountPlayTimeDeltaInSeconds: 600 });
+  await played({ accountPlayTimeDeltaInSeconds: 393 });
+  await ok(user, "PUT", `${STEAM}/games/400`, { playTimeInSeconds: 1900, lastPlayedAt: now });
+  const total = async () => (await ok(user, "GET", "/profile/games/steam/400")).playTimeInSeconds;
+  assert.equal(await total(), 1900, "Steam's own total");
+  const activity = async () => (await ok(user, "GET", "/users/me/play-activity")).days.map((day: any) => day.seconds);
+  assert.deepEqual(await activity(), [993]);
+  const bilan = await ok(user, "GET", `/profile/bilan?year=${now.slice(0, 4)}`);
+  assert.deepEqual([bilan.seconds, bilan.days, bilan.sessions, bilan.streak], [993, 1, 1, 1]);
+
+  // Counted here too on the same day, then set by hand and taken back
+  await played({ playTimeDeltaInSeconds: 100 });
+  assert.deepEqual([await total(), await activity()], [2000, [1093]]);
+  await ok(user, "PUT", "/profile/games/steam/400/playtime", { playTimeInSeconds: 5000 });
+  await ok(user, "DELETE", "/profile/games/steam/400/playtime");
+  assert.equal(await total(), 2000, "Steam's part isn't added again");
+});
+
 test("a sync that stops halfway changes nothing", async () => {
   const user = await account("sid");
   await linkSteam(user, "76561190000000003");

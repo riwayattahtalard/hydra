@@ -13,6 +13,7 @@ pub mod achievement_hook;
 pub mod anticheat;
 pub mod args;
 pub mod batch;
+mod counted_elsewhere; // Dev-OS fork
 #[cfg(windows)]
 mod galaxy;
 pub mod launcher_status;

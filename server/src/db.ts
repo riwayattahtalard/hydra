@@ -423,6 +423,8 @@ function addColumn(table: string, column: string, definition: string) {
 addColumn("feedback", "files", "TEXT NOT NULL DEFAULT '[]'");
 addColumn("feedback", "done", "INTEGER NOT NULL DEFAULT 0");
 addColumn("play_days", "sessions", "INTEGER NOT NULL DEFAULT 0");
+// The part of `seconds` that Steam or Epic counts in its own total
+addColumn("play_days", "account_seconds", "INTEGER NOT NULL DEFAULT 0");
 addColumn("review_votes", "created_at", "INTEGER NOT NULL DEFAULT 0");
 // What came from a linked account, apart from what was played with Marelle
 addColumn("library", "source", "TEXT NOT NULL DEFAULT 'hydra'");

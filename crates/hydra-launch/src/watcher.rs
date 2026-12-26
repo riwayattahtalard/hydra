@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use hydra_core::api::{HydraApi, Options};
 use hydra_core::executables;
@@ -15,7 +15,7 @@ use hydra_db::{Db, keys};
 use serde_json::{Map, Value, json};
 
 use crate::linux_match::{self, LinuxProcess};
-use crate::{processes, wine};
+use crate::{counted_elsewhere, processes, wine};
 
 /// How often the watcher looks at the running processes.
 pub const INTERVAL_MS: u64 = 2_000;
@@ -602,9 +602,13 @@ impl Watcher {
                     .get("unsyncedDeltaPlayTimeInMilliseconds")
                     .and_then(Value::as_f64)
                     .unwrap_or(0.0);
-                if track_playtime_in(&db, &api, &game, delta, &now_iso(), scope).is_ok() {
+                // Dev-OS fork: what an earlier session left to send
+                let elsewhere = counted_elsewhere::to_send(&game, true, Duration::ZERO);
+                if track_playtime_in(&db, &api, &game, delta, elsewhere, &now_iso(), scope).is_ok()
+                {
                     persist_playtime(&db, Some(&api), &key, scope, None, |g| {
                         g.insert("unsyncedDeltaPlayTimeInMilliseconds".into(), json!(0));
+                        counted_elsewhere::settle(g, true, elsewhere);
                     });
                 }
             } else {
@@ -674,6 +678,12 @@ impl Watcher {
             key.to_string(),
             game.clone(),
         );
+        // Dev-OS fork: the time Steam or Epic counts, for our server's days
+        let elsewhere = counted_elsewhere::to_send(
+            &game,
+            session.count_hydra_playtime,
+            now.duration_since(session.last_sync_tick),
+        );
         let first_tick = session.first_tick;
         let sessions = self.sessions.clone();
         std::thread::spawn(move || {
@@ -682,7 +692,7 @@ impl Watcher {
                 let last = str_field(&game, "lastTimePlayed")
                     .map(str::to_string)
                     .unwrap_or_else(now_iso);
-                track_playtime_in(&db, &api, &game, delta_to_sync, &last, scope).is_ok()
+                track_playtime_in(&db, &api, &game, delta_to_sync, elsewhere, &last, scope).is_ok()
             } else {
                 !hydra_core::test_mode::skip("watcher: POST /profile/games")
                     && library_actions::create_game_in(&db, &api, &game, scope.account(&api))
@@ -696,6 +706,7 @@ impl Watcher {
                     "unsyncedDeltaPlayTimeInMilliseconds".into(),
                     json!(if ok { 0.0 } else { delta_to_sync }),
                 );
+                counted_elsewhere::settle(g, ok, elsewhere);
             });
             // a manual change meanwhile restarted the session's count
             if library_actions::hydra_playtime_revision(Some(&key)) != scope.revision {
@@ -762,11 +773,25 @@ impl Watcher {
             key.to_string(),
             game.clone(),
         );
+        // Dev-OS fork: the time Steam or Epic counts, for our server's days
+        let elsewhere = counted_elsewhere::to_send(
+            &game,
+            session.count_hydra_playtime,
+            now.duration_since(session.last_sync_tick),
+        );
         track_close_sync(std::thread::spawn(move || {
             let Some(api) = api else { return };
             if game.get("remoteId").is_some_and(|v| !v.is_null()) {
-                let ok =
-                    track_playtime_in(&db, &api, &game, delta_to_sync, &last_played, scope).is_ok();
+                let ok = track_playtime_in(
+                    &db,
+                    &api,
+                    &game,
+                    delta_to_sync,
+                    elsewhere,
+                    &last_played,
+                    scope,
+                )
+                .is_ok();
                 if ok {
                     notify_synced(Synced::Session);
                 }
@@ -775,6 +800,7 @@ impl Watcher {
                         "unsyncedDeltaPlayTimeInMilliseconds".into(),
                         json!(if ok { 0.0 } else { delta_to_sync }),
                     );
+                    counted_elsewhere::settle(g, ok, elsewhere);
                 });
             } else if !hydra_core::test_mode::skip("watcher: POST /profile/games") {
                 let _ = library_actions::create_game_in(&db, &api, &game, scope.account(&api));
@@ -939,7 +965,7 @@ pub fn track_playtime(
         str_field(game, "objectId").unwrap_or_default()
     );
     let scope = PlaytimeScope::capture(Some(api), &key);
-    track_playtime_in(db, api, game, delta_millis, last_time_played, scope)
+    track_playtime_in(db, api, game, delta_millis, 0.0, last_time_played, scope)
 }
 
 /// The playtime upload with its guards: queued behind the game's other
@@ -947,11 +973,13 @@ pub fn track_playtime(
 /// changed by hand since `scope` was taken, refused once the account
 /// changed, sent with the 20 s timeout; a delta of a second or more claims
 /// the game (`with_hydra_claim`) and marks it a Hydra entry first.
+/// `elsewhere_millis` (Dev-OS fork, `counted_elsewhere`) does neither.
 pub fn track_playtime_in(
     db: &Db,
     api: &HydraApi,
     game: &Map<String, Value>,
     delta_millis: f64,
+    elsewhere_millis: f64,
     last_time_played: &str,
     scope: PlaytimeScope,
 ) -> Result<(), String> {
@@ -989,10 +1017,11 @@ pub fn track_playtime_in(
                     "/profile/games/{shop}/{}",
                     hydra_core::library_sync::encode_component(object_id)
                 );
-                let body = json!({
+                let mut body = json!({
                     "playTimeDeltaInSeconds": (delta_millis / 1000.0).trunc() as i64,
                     "lastTimePlayed": last_time_played,
                 });
+                counted_elsewhere::fill(&mut body, elsewhere_millis);
                 let options = Options {
                     needs_auth: true,
                     timeout: Some(game_requests::TIMEOUT),
