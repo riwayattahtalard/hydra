@@ -76,10 +76,7 @@ impl HomeUpdates {
         } else {
             Kind::Recomp
         };
-        let line = match &update.state {
-            State::Failed(reason) => (*reason).to_string(),
-            _ => update.versions(),
-        };
+        let line = update.line();
         let failed = matches!(update.state, State::Failed(_));
         let busy = matches!(update.state, State::Waiting | State::Working(_));
         let (slug, path) = (update.slug.clone(), update.path());
@@ -153,6 +150,8 @@ impl HomeUpdates {
                     match state {
                         State::Elsewhere => crate::shell::navigate(&path, cx),
                         State::Launcher => port_updates::open_launcher(&slug, cx),
+                        State::Copy(_) => port_updates::pick_copy(&slug, cx),
+                        State::Building(_) => port_updates::stop_build(&slug),
                         _ => port_updates::start(&slug, cx),
                     }
                 }),

@@ -792,7 +792,7 @@ fn set_remove(set: &Mutex<Option<HashSet<String>>>, slug: &str) {
     }
 }
 
-fn prepare_progress(slug: &str, phase: &'static str, step: &PrepareStep) {
+pub(crate) fn prepare_progress(slug: &str, phase: &'static str, step: &PrepareStep) {
     if phase == "running" {
         set_insert(&PREPARING, slug);
     } else {
@@ -806,6 +806,32 @@ fn prepare_progress(slug: &str, phase: &'static str, step: &PrepareStep) {
         title: step.title.clone(),
         percent: step.percent,
     });
+}
+
+/// Dev-OS fork: keeps the port from being played or changed while its game is
+/// built again (`recompilation_setup`). False when something else has it.
+pub(crate) fn claim_build(slug: &str) -> bool {
+    claim(
+        &LAUNCHING,
+        slug,
+        &[
+            &LAUNCHING,
+            &PREPARING,
+            &INSTALLING,
+            &UNINSTALLING,
+            &UNLINKING,
+            &LINKING_FOLDER,
+        ],
+    )
+}
+
+pub(crate) fn release_build(slug: &str) {
+    set_remove(&LAUNCHING, slug);
+}
+
+/// Dev-OS fork: the port's program is open.
+pub(crate) fn is_open(r: &Ref, executable: Option<&str>) -> bool {
+    is_port_running(r, executable)
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -1352,13 +1378,13 @@ pub struct ActionResult {
 }
 
 impl ActionResult {
-    fn ok() -> Self {
+    pub(crate) fn ok() -> Self {
         ActionResult {
             ok: true,
             ..Default::default()
         }
     }
-    fn fail(reason: &str) -> Self {
+    pub(crate) fn fail(reason: &str) -> Self {
         ActionResult {
             ok: false,
             reason: Some(reason.to_string()),
@@ -1592,6 +1618,10 @@ pub fn install(ctx: &Ctx, r: &Ref, parent: Option<&str>) -> ActionResult {
         set_remove(&INSTALLING, &r.slug);
         return ActionResult::fail("running");
     } else {
+        // Dev-OS fork: the version the game was built with, before it goes
+        if let (Some(dir), Some(version)) = (&current.install_path, &current.version) {
+            crate::recompilation_setup::note_build(Path::new(dir), version);
+        }
         install_release(
             ctx,
             r,
@@ -1629,7 +1659,16 @@ pub fn install(ctx: &Ctx, r: &Ref, parent: Option<&str>) -> ActionResult {
             })
         }
     };
-    if preparing {
+    // Dev-OS fork: the new files build the game again
+    let build = install_dir
+        .clone()
+        .filter(|_| result.ok && !preparing)
+        .and_then(|dir| {
+            let version = read_marker(&dir)?.version;
+            let due = crate::recompilation_setup::due(&r.slug, &dir, &version)?;
+            (due.need == crate::recompilation_setup::Need::Nothing).then_some((dir, version))
+        });
+    if preparing || build.is_some() {
         set_insert(&LAUNCHING, &r.slug);
     }
     set_remove(&INSTALLING, &r.slug);
@@ -1637,6 +1676,15 @@ pub fn install(ctx: &Ctx, r: &Ref, parent: Option<&str>) -> ActionResult {
         install_progress(&r.slug, "done", None, None, None);
     } else {
         install_progress(&r.slug, "error", None, None, result.reason.clone());
+    }
+    if let Some((dir, version)) = build {
+        crate::recompilation_setup::expect(&r.slug);
+        let r = r.clone();
+        std::thread::spawn(move || crate::recompilation_setup::build_claimed(&r, &dir, &version));
+        return ActionResult {
+            preparing: true,
+            ..result
+        };
     }
     if preparing && let Some(dir) = install_dir {
         // the preparation runs on its own thread: the reply goes out now,
@@ -2074,7 +2122,11 @@ fn link_claimed_folder(ctx: &Ctx, r: &Ref, picked: &Path, force: bool) -> Action
     ActionResult::ok()
 }
 
-const HYDRA_TRACKING_FILES: [&str; 2] = [INSTALL_MARKER_FILE, ROM_CHOICE_FILE];
+const HYDRA_TRACKING_FILES: [&str; 3] = [
+    INSTALL_MARKER_FILE,
+    ROM_CHOICE_FILE,
+    hydra_recomp::setup::FILE, // Dev-OS fork
+];
 
 fn remove_hydra_files(directory: &Path, with_rom: bool) -> std::io::Result<()> {
     let mut names: Vec<&str> = HYDRA_TRACKING_FILES.to_vec();

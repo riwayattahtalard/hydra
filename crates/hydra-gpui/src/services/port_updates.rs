@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use gpui::{App, AppContext, Context, Entity, Global};
 use hydra_emulators::recompilation::{self as recomp, Event};
+use hydra_emulators::recompilation_setup::{self as setup, Need, Wanted};
 use hydra_emulators::updates as emulators;
 
 use crate::app;
@@ -28,9 +29,15 @@ pub enum State {
     Elsewhere,
     /// To be done in the port's own launcher, which a press starts
     Launcher,
+    /// Its files are new, the game built from them isn't
+    Build,
+    /// The same, and the player's copy of the game is to be shown first
+    Copy(Wanted),
     Waiting,
     /// 0..1, none while it can't be told
     Working(Option<f32>),
+    /// The game being built, which can be stopped
+    Building(Option<f32>),
     Failed(&'static str),
 }
 
@@ -44,6 +51,8 @@ pub struct Update {
     pub installed: Option<String>,
     pub latest: String,
     pub state: State,
+    /// Its files are up to date: only the game is to be built again
+    pub build: bool,
 }
 
 fn named(version: &str) -> bool {
@@ -78,7 +87,26 @@ impl Update {
     }
 
     pub fn can_start(&self) -> bool {
-        matches!(self.state, State::Ready | State::Failed(_))
+        matches!(self.state, State::Ready | State::Build | State::Failed(_))
+    }
+
+    /// The line under its name.
+    pub fn line(&self) -> String {
+        match &self.state {
+            State::Failed(reason) => (*reason).to_string(),
+            State::Copy(_) => say("Game copy not found", "Copie introuvable").into(),
+            State::Building(done) => {
+                let text = say("Building", "Construction");
+                match done {
+                    Some(done) => format!("{text}, {:.0} %", done * 100.),
+                    None => text.into(),
+                }
+            }
+            State::Elsewhere if self.build => {
+                say("See RecompLauncher", "Voir RecompLauncher").into()
+            }
+            _ => self.versions(),
+        }
     }
 
     /// Its page in the main window.
@@ -137,10 +165,41 @@ fn dev_items() -> Vec<Update> {
         installed: installed.map(str::to_string),
         latest: latest.into(),
         state,
+        build: false,
+    };
+    let built = |item: Update| Update {
+        build: true,
+        ..item
     };
     let working = State::Working(Some(0.42));
     let failed = State::Failed(reason_text("running".into()));
     vec![
+        built(item(
+            "e",
+            "MKW Recomp",
+            Some("0.1.26"),
+            "0.1.27",
+            State::Build,
+        )),
+        built(item(
+            "f",
+            "Skate 3",
+            Some("1.0"),
+            "1.1",
+            State::Building(Some(0.42)),
+        )),
+        built(item(
+            "g",
+            "Halo 3",
+            Some("1.0"),
+            "1.1",
+            State::Copy(Wanted {
+                id: "game".into(),
+                label: "Halo 3 (.iso)".into(),
+                folder: false,
+                extensions: vec!["iso".into()],
+            }),
+        )),
         item(
             "a",
             "Ship of Harkinian",
@@ -195,7 +254,10 @@ fn find() -> Vec<Update> {
                 (found.installed.clone(), found.in_place)
             } else {
                 let version = installed.get(&item.slug)?.version.clone();
-                let latest = item.update_for(version.as_deref())?.to_string();
+                let Some(latest) = item.update_for(version.as_deref()) else {
+                    return to_build(&db, item, &downloads);
+                };
+                let latest = latest.to_string();
                 if item.own_launcher {
                     return Some(Update {
                         slug: item.slug.clone(),
@@ -206,6 +268,7 @@ fn find() -> Vec<Update> {
                         installed: version.map(|v| v.trim_start_matches('v').to_string()),
                         latest,
                         state: State::Launcher,
+                        build: false,
                     });
                 }
                 let r = recomp::Ref::parse(&item.object_id, &item.slug)?;
@@ -223,9 +286,38 @@ fn find() -> Vec<Update> {
                 } else {
                     State::Elsewhere
                 },
+                build: false,
             })
         })
         .collect()
+}
+
+/// A port whose files are the last ones, and whose game was built with older
+/// ones: updated by RecompLauncher, or a build that didn't end.
+fn to_build(
+    db: &hydra_db::Db,
+    item: &hydra_recomp::model::CatalogItem,
+    downloads: &std::path::Path,
+) -> Option<Update> {
+    let r = recomp::Ref::parse(&item.object_id, &item.slug)?;
+    let state = recomp::install_state(db, &r, downloads);
+    let version = state.version?;
+    let due = setup::due(&item.slug, state.install_path?.as_ref(), &version)?;
+    Some(Update {
+        slug: item.slug.clone(),
+        object_id: item.object_id.clone(),
+        name: item.name.clone(),
+        icon: item.icon_url.clone().or_else(|| item.cover_url.clone()),
+        installed: Some(due.built.trim_start_matches('v').to_string()).filter(|v| !v.is_empty()),
+        latest: version.trim_start_matches('v').to_string(),
+        state: match due.need {
+            _ if state.is_preparing => State::Building(None),
+            Need::Nothing => State::Build,
+            Need::File(wanted) => State::Copy(wanted),
+            Need::ByHand => State::Elsewhere,
+        },
+        build: true,
+    })
 }
 
 pub fn refresh(cx: &mut App) {
@@ -248,11 +340,18 @@ impl Updates {
         let before = std::mem::take(&mut self.items);
         self.items = found
             .into_iter()
-            .filter(|update| !self.done.contains(&update.slug))
+            // its files are done: its game may be left to build
+            .filter(|update| update.build || !self.done.contains(&update.slug))
             .map(|mut update| {
                 let busy = before.iter().find(|b| {
                     b.slug == update.slug
-                        && !matches!(b.state, State::Ready | State::Elsewhere | State::Launcher)
+                        && matches!(
+                            b.state,
+                            State::Waiting
+                                | State::Working(_)
+                                | State::Building(_)
+                                | State::Failed(_)
+                        )
                 });
                 if let Some(busy) = busy {
                     update.state = busy.state.clone();
@@ -269,6 +368,19 @@ impl Updates {
             item.state = state;
             cx.notify();
         }
+    }
+
+    /// Its files are done: what is left to do is the game.
+    fn rebuild(&mut self, slug: &str, state: State, cx: &mut Context<Self>) {
+        if let Some(item) = self.items.iter_mut().find(|i| i.slug == slug) {
+            item.build = true;
+        }
+        self.set(slug, state, cx);
+    }
+
+    /// Lets the next refresh say the state of this one.
+    fn forget(&mut self, slug: &str) {
+        self.items.retain(|i| i.slug != slug);
     }
 
     /// How many a press on "Update all" would do.
@@ -307,8 +419,26 @@ impl Updates {
                         Ok(()) => {
                             updates.items.retain(|i| i.slug != slug);
                             updates.done.insert(slug);
+                            // its game may wait for the player's copy
+                            cx.defer(refresh);
                         }
-                        Err(reason) => updates.set(&slug, State::Failed(reason_text(reason)), cx),
+                        // the player's own doing: ready to be done again
+                        Err(reason) if reason == "setup_stopped" => {
+                            updates.rebuild(&slug, State::Build, cx);
+                        }
+                        Err(reason) => {
+                            // the new files are there, the build isn't
+                            if reason.starts_with("setup_") {
+                                updates.rebuild(&slug, State::Build, cx);
+                            }
+                            let copy = reason == "setup_copy";
+                            updates.set(&slug, State::Failed(reason_text(reason)), cx);
+                            if copy {
+                                // which file, the port's folder tells
+                                updates.forget(&slug);
+                                cx.defer(refresh);
+                            }
+                        }
                     }
                     cx.notify();
                     if updates.queue.is_empty() {
@@ -337,7 +467,7 @@ fn finished(cx: &mut App) {
             ),
             cx,
         );
-    } else {
+    } else if !entity(cx).is_some_and(|e| e.read(cx).items.iter().any(|i| i.build)) {
         toast::success(say("Everything is up to date", "Tout est à jour"), cx);
     }
 }
@@ -360,9 +490,18 @@ fn run(update: &Update) -> Result<(), String> {
         .map_err(str::to_string);
     }
     let r = recomp::Ref::parse(&update.object_id, &update.slug).ok_or("install_failed")?;
-    let result = recompilation::with_ctx(&recompilation::handles(), |ctx| {
-        recomp::install(ctx, &r, None)
-    });
+    let result = if update.build {
+        setup::build(&app::db(), &r, &recompilation::downloads_path())
+    } else {
+        let installed = recompilation::with_ctx(&recompilation::handles(), |ctx| {
+            recomp::install(ctx, &r, None)
+        });
+        if installed.ok && installed.preparing && hydra_recomp::is_catalog_object_id(&r.object_id) {
+            setup::wait(&r.slug)
+        } else {
+            installed
+        }
+    };
     if result.ok {
         Ok(())
     } else {
@@ -399,6 +538,16 @@ pub fn on_event(event: &Event, cx: &mut App) {
         }
         return;
     }
+    if let Event::Prepare {
+        slug,
+        phase,
+        percent,
+        ..
+    } = event
+    {
+        on_build(slug, phase, percent.map(|p| p as f32 / 100.), cx);
+        return;
+    }
     let Event::Install {
         slug,
         phase,
@@ -417,6 +566,7 @@ pub fn on_event(event: &Event, cx: &mut App) {
             entity.update(cx, |updates, cx| {
                 if updates.working.as_deref() != Some(slug) {
                     updates.items.retain(|i| i.slug != *slug);
+                    cx.defer(refresh);
                     cx.notify();
                 }
             });
@@ -425,8 +575,81 @@ pub fn on_event(event: &Event, cx: &mut App) {
     }
 }
 
+/// A game being built, from here or from the port's page.
+fn on_build(slug: &str, phase: &str, done: Option<f32>, cx: &mut App) {
+    let Some(entity) = entity(cx) else { return };
+    if phase == "running" {
+        entity.update(cx, |updates, cx| {
+            updates.set(slug, State::Building(done), cx)
+        });
+        return;
+    }
+    // the queue says how its own ended
+    if entity.read(cx).working.as_deref() != Some(slug) {
+        entity.update(cx, |updates, _| updates.forget(slug));
+        refresh(cx);
+    }
+}
+
+/// Stops the game being built; what is done of it is kept.
+pub fn stop_build(slug: &str) {
+    setup::stop(slug);
+}
+
+/// Asks for the player's copy, then builds the game with it.
+pub fn pick_copy(slug: &str, cx: &mut App) {
+    let Some(entity) = entity(cx) else { return };
+    let Some(item) = entity.read(cx).items.iter().find(|i| i.slug == slug) else {
+        return;
+    };
+    let State::Copy(wanted) = item.state.clone() else {
+        return;
+    };
+    let (slug, object_id) = (item.slug.clone(), item.object_id.clone());
+    ui_thread::spawn(
+        "port-copy",
+        move || {
+            let mut dialog = crate::services::file_dialog::FileDialog::new();
+            if !wanted.label.is_empty() {
+                dialog = dialog.set_title(wanted.label.clone());
+            }
+            let path = if wanted.folder {
+                dialog.pick_folder()?
+            } else {
+                if !wanted.extensions.is_empty() {
+                    dialog = dialog.add_filter(say("Your copy", "Votre copie"), &wanted.extensions);
+                }
+                dialog.pick_file()?
+            };
+            let r = recomp::Ref::parse(&object_id, &slug)?;
+            let state = recomp::install_state(&app::db(), &r, &recompilation::downloads_path());
+            let install = std::path::PathBuf::from(state.install_path?);
+            if !setup::give(&install, &wanted.id, &path) {
+                return None;
+            }
+            // another file may be missing: it is asked for in turn
+            let due = setup::due(&slug, &install, &state.version?)?;
+            Some((slug, due.need))
+        },
+        move |given, cx| {
+            let Some((slug, need)) = given else { return };
+            entity.update(cx, |updates, cx| match need {
+                Need::Nothing => {
+                    updates.set(&slug, State::Build, cx);
+                    updates.add(vec![slug], cx);
+                }
+                Need::File(wanted) => updates.set(&slug, State::Copy(wanted), cx),
+                Need::ByHand => updates.set(&slug, State::Elsewhere, cx),
+            });
+        },
+    );
+}
+
 fn reason_text(reason: String) -> &'static str {
     match reason.as_str() {
+        "setup_failed" => say("Building failed", "Construction ratée"),
+        "setup_copy" => say("Game copy not found", "Copie introuvable"),
+        "setup_by_hand" => say("See RecompLauncher", "Voir RecompLauncher"),
         "running" => say("Close it first", "Fermez-le d'abord"),
         "already_installing" => say("Already being installed", "Déjà en cours d'installation"),
         "install_folder_unwritable" => say(
@@ -504,6 +727,9 @@ pub fn action_label(state: &State) -> String {
         State::Ready => say("Update", "Mettre à jour").into(),
         State::Elsewhere => say("Open", "Ouvrir").into(),
         State::Launcher => say("Start", "Lancer").into(),
+        State::Build => say("Build", "Reconstruire").into(),
+        State::Copy(_) => say("Choose it", "La choisir").into(),
+        State::Building(_) => say("Stop", "Arrêter").into(),
         State::Waiting => say("Waiting", "En attente").into(),
         State::Working(Some(done)) => format!("{:.0} %", done * 100.),
         State::Working(None) => say("Installing…", "Installation…").into(),
@@ -524,6 +750,7 @@ mod tests {
             installed: Some("1.0".into()),
             latest: "1.1".into(),
             state,
+            build: false,
         }
     }
 
@@ -542,13 +769,20 @@ mod tests {
             update("b", State::Elsewhere),
             update("c", State::Ready),
             update("d", State::Launcher),
+            update("e", State::Build),
         ]);
         let states: Vec<_> = updates.items.iter().map(|i| i.state.clone()).collect();
         assert_eq!(
             states,
-            [State::Working(Some(0.5)), State::Elsewhere, State::Launcher]
+            [
+                State::Working(Some(0.5)),
+                State::Elsewhere,
+                State::Launcher,
+                State::Build
+            ]
         );
-        assert_eq!(updates.ready(), 0);
+        // the game to build
+        assert_eq!(updates.ready(), 1);
     }
 
     #[test]
@@ -557,5 +791,29 @@ mod tests {
         assert_eq!(part(5, Some(0)), None);
         assert_eq!(part(5, None), None);
         assert_eq!(part(9, Some(3)), Some(1.));
+    }
+
+    #[test]
+    fn a_game_to_build_can_be_started() {
+        let mut game = update("a", State::Build);
+        game.build = true;
+        assert_eq!(game.line(), "1.0 → 1.1");
+        assert!(game.can_start());
+        // it can only be stopped
+        game.state = State::Building(Some(0.5));
+        assert!(!game.can_start());
+    }
+
+    #[test]
+    fn a_game_left_to_build_is_told_after_its_update() {
+        let mut updates = Updates {
+            done: HashSet::from(["a".to_string(), "b".to_string()]),
+            ..Default::default()
+        };
+        let mut game = update("a", State::Build);
+        game.build = true;
+        updates.merge(vec![game, update("b", State::Ready)]);
+        assert_eq!(updates.items.len(), 1);
+        assert_eq!(updates.items[0].slug, "a");
     }
 }

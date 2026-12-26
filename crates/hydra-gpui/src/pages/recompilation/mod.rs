@@ -181,6 +181,7 @@ pub fn close_running(object_id: &str) -> bool {
 
 /// App exit: the running port's playtime is saved.
 pub fn shutdown() {
+    hydra_emulators::recompilation_setup::stop_all(); // Dev-OS fork
     recomp::save_playtime_on_quit(&app::db());
 }
 

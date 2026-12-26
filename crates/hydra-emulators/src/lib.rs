@@ -53,6 +53,7 @@ pub mod recompilation_mods;
 pub mod recompilation_port_settings;
 pub mod recompilation_proton;
 pub mod recompilation_settings;
+pub mod recompilation_setup;
 pub mod recompilation_trophies;
 pub mod recompilation_trophy_reset;
 pub mod recompilation_trophy_watcher;

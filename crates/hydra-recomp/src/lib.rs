@@ -9,6 +9,7 @@
 //! - [`query`]: filters, counts, sort and paging for the catalog page.
 //! - [`fetch`]: download with disk cache and offline fallback.
 //! - [`own_launcher`]: the game version a port's own launcher has built.
+//! - [`setup`]: the step that builds a port's game, and when to run it again.
 //! - [`emulators`]: the PC emulators listed next to the ports.
 
 pub mod emulators;
@@ -25,6 +26,7 @@ pub mod own_launcher;
 pub mod query;
 
 pub mod release;
+pub mod setup;
 #[cfg(test)]
 mod tests;
 

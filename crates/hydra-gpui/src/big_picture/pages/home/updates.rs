@@ -43,8 +43,9 @@ fn cell_of(update: &Update) -> Cell {
     let system = update.is_emulator();
     let state = update.state.clone();
     let line = match &state {
-        State::Failed(reason) => (*reason).to_string(),
-        State::Ready | State::Elsewhere | State::Launcher => {
+        State::Failed(_) | State::Copy(_) | State::Building(_) => update.line(),
+        State::Elsewhere if update.build => update.line(),
+        State::Ready | State::Elsewhere | State::Launcher | State::Build => {
             format!(
                 "{} · {}",
                 port_updates::action_label(&state),
@@ -64,9 +65,32 @@ fn cell_of(update: &Update) -> Cell {
                 crate::big_picture::navigate(if system { "/emulators" } else { &path }, cx);
             }
             State::Launcher => port_updates::open_launcher(&slug, cx),
+            State::Copy(_) => port_updates::pick_copy(&slug, cx),
+            State::Building(_) => stop_twice(&slug, cx),
             _ => port_updates::start(&slug, cx),
         }),
     }
+}
+
+/// A build takes long and A is under the thumb: stopped by a second press.
+fn stop_twice(slug: &str, cx: &mut gpui::App) {
+    use crate::big_picture::components::toast;
+    use std::cell::RefCell;
+    use std::time::{Duration, Instant};
+    thread_local! {
+        static ASKED: RefCell<Option<(String, Instant)>> = const { RefCell::new(None) };
+    }
+    let asked = ASKED.with(|a| a.borrow_mut().take());
+    if asked.is_some_and(|(s, at)| s == slug && at.elapsed() < Duration::from_secs(5)) {
+        port_updates::stop_build(slug);
+        return;
+    }
+    ASKED.with(|a| *a.borrow_mut() = Some((slug.to_string(), Instant::now())));
+    toast::show_warning(
+        say("Press again to stop", "Appuyez encore pour arrêter"),
+        Default::default(),
+        cx,
+    );
 }
 
 /// The row, `width` wide; none while everything is up to date.

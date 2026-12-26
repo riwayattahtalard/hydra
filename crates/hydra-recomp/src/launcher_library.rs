@@ -110,9 +110,57 @@ pub fn read(roots: &[PathBuf]) -> Library {
     merged
 }
 
+/// What RecompLauncher built the port in `folder` with. It keeps no word of
+/// the options that were ticked.
+pub fn set_up(roots: &[PathBuf], folder: &Path) -> Option<crate::setup::Record> {
+    roots.iter().find_map(|root| {
+        let raw = std::fs::read_to_string(root.join("library.json")).ok()?;
+        let library: Value = serde_json::from_str(&raw).ok()?;
+        let entry = library
+            .get("installed")?
+            .as_object()?
+            .values()
+            .find(|e| absolute(e.get("path")).as_deref() == Some(folder))?;
+        let inputs = entry
+            .get("setup_inputs")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(id, path)| Some((id.clone(), text(Some(path))?)))
+            .collect();
+        Some(crate::setup::Record {
+            version: text(entry.get("set_up"))?,
+            inputs,
+            ..Default::default()
+        })
+    })
+}
+
 /// The program's full path, when it is inside the folder and exists.
 pub fn executable_path(install: &KnownInstall) -> Option<PathBuf> {
     let relative = install.executable.as_deref()?;
     let path = install.folder.join(relative);
     (path.starts_with(&install.folder) && Path::new(&path).is_file()).then_some(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn knows_what_recomplauncher_built() {
+        let root = std::env::temp_dir().join(format!("launcher-library-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let library = serde_json::json!({ "installed": {
+            "a": { "path": "C:\\Recomps\\a", "set_up": "v0.1.26", "setup_inputs": { "game": "C:\\a.nup" } },
+            "b": { "path": "C:\\Recomps\\b" }
+        } });
+        std::fs::write(root.join("library.json"), library.to_string()).unwrap();
+        let roots = [root.join("none"), root.clone()];
+        let built = set_up(&roots, Path::new("C:\\Recomps\\a")).unwrap();
+        assert_eq!(built.version, "v0.1.26");
+        assert_eq!(built.inputs["game"], "C:\\a.nup");
+        assert_eq!(set_up(&roots, Path::new("C:\\Recomps\\b")), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
