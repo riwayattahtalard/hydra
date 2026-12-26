@@ -31,6 +31,7 @@ use crate::big_picture::nav::{
     elements::{FocusItem, Group, Layer},
 };
 use crate::big_picture::theme;
+use crate::empty_art;
 use crate::marelle;
 use crate::pages::recomp_withdrawn;
 use crate::pages::recomp_words as words;
@@ -940,6 +941,14 @@ impl View {
             .or(self.item.cover_url.as_deref())
             .unwrap_or("");
         let hero_w = ((self.vw * window.scale_factor()).round() as u32).max(1280);
+        let mut hero = ensure_image(hero_src, hero_w);
+        if hero
+            .as_ref()
+            .is_some_and(|image| empty_art::empty_middle_shown(hero_src, image))
+            && let Some(other) = self.item.other_hero_url.as_deref()
+        {
+            hero = ensure_image(other, hero_w);
+        }
         let ground = theme::background();
         let clear = |a| theme::with_alpha(ground, a);
         let backdrop =
@@ -950,7 +959,7 @@ impl View {
                 .w_full()
                 .h(px(self.page_h))
                 .overflow_hidden()
-                .children(ensure_image(hero_src, hero_w).map(|image| {
+                .children(hero.map(|image| {
                     img(ImageSource::Render(image))
                         .absolute()
                         .inset_0()

@@ -276,6 +276,8 @@ pub struct CatalogItem {
     pub icon_url: Option<String>,
     pub cover_url: Option<String>,
     pub hero_url: Option<String>,
+    /// The catalog's smaller hero, when `hero_url` is another picture.
+    pub other_hero_url: Option<String>,
     pub logo_url: Option<String>,
     pub systems: Vec<RecompOs>,
     pub assets: BTreeMap<String, String>,
@@ -533,6 +535,9 @@ pub fn parse(raw: &RawCatalog, offline: bool) -> Catalog {
                     .or_else(|| app.hero.clone())
                     .as_deref(),
             ),
+            other_hero_url: non_empty(&app.hero_4k)
+                .filter(|large| Some(large) != app.hero.as_ref())
+                .and_then(|_| media_url(app.hero.as_deref())),
             logo_url: media_url(app.logo.as_deref()),
             systems: app
                 .systems
@@ -591,5 +596,32 @@ pub fn parse(raw: &RawCatalog, offline: bool) -> Catalog {
         origins,
         updated_at: raw.updated.clone(),
         offline,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_smaller_hero_is_kept_when_it_is_another_picture() {
+        let raw = serde_json::from_value(serde_json::json!({ "apps": [
+            { "id": "two", "name": "Two", "repo": "o/two",
+              "hero": "https://x.org/web.jpg", "hero_4k": "https://x.org/4k.jpg" },
+            { "id": "one", "name": "One", "repo": "o/one", "hero": "https://x.org/web.jpg" },
+            { "id": "same", "name": "Same", "repo": "o/same",
+              "hero": "https://x.org/a.jpg", "hero_4k": "https://x.org/a.jpg" }
+        ] }))
+        .unwrap();
+        let catalog = parse(&raw, false);
+        let heroes = |id: &str| {
+            let item = catalog.find(id).unwrap();
+            (item.hero_url.clone().unwrap(), item.other_hero_url.clone())
+        };
+        let (large, other) = heroes("two");
+        assert!(large.ends_with("4k.jpg"));
+        assert!(other.unwrap().ends_with("web.jpg"));
+        assert_eq!(heroes("one").1, None);
+        assert_eq!(heroes("same").1, None);
     }
 }

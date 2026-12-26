@@ -215,18 +215,36 @@ pub fn picture(
     process: impl FnOnce(DynamicImage) -> Made + Send + 'static,
 ) -> Art {
     let url = url.to_string();
+    art(key, move |http| load(http, &url).map(process))
+}
+
+/// Dev-OS fork: `picture` for one that fills the screen behind a game. Art
+/// with an empty middle gives way to another picture of the game.
+pub fn backdrop(
+    key: &str,
+    url: &str,
+    process: impl FnOnce(DynamicImage) -> Made + Send + 'static,
+) -> Art {
+    let url = url.to_string();
     art(key, move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
-        };
-        let image = media::fetch(http, &source).and_then(|bytes| media::open_bytes(&bytes));
-        if image.is_none() {
-            log::warn!(target: "renderer", "big picture: failed to load {url}");
-        }
-        image.map(process)
+        let image = load(http, &url)?;
+        Some(process(crate::empty_art::backdrop(&url, image, |other| {
+            load(http, other)
+        })))
     })
+}
+
+fn load(http: &reqwest::blocking::Client, url: &str) -> Option<DynamicImage> {
+    let source: Source = if url.starts_with("http") {
+        url.to_string().into()
+    } else {
+        std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(url)).into()
+    };
+    let image = media::fetch(http, &source).and_then(|bytes| media::open_bytes(&bytes));
+    if image.is_none() {
+        log::warn!(target: "renderer", "big picture: failed to load {url}");
+    }
+    image
 }
 
 /// An image whose picture may move (GIF / WebP / APNG): played through

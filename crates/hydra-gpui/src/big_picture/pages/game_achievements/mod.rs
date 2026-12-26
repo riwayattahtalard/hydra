@@ -1095,7 +1095,8 @@ fn hero(hero_src: &str, logo_src: &str, since: Instant, window: &mut Window) -> 
         (HERO_HEIGHT * scale).round() as u32,
     );
     let bg = (!hero_src.is_empty()).then(|| {
-        art::picture(
+        // Dev-OS fork: `backdrop`
+        art::backdrop(
             &format!("bp-ach-hero:{w}x{h}:{hero_src}"),
             hero_src,
             move |image| Made::from(art::cover_fill(&image, w, h)),

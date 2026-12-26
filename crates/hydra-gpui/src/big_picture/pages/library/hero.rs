@@ -285,14 +285,15 @@ fn drift(image: ImageSource, window: &mut Window) -> AnyElement {
 }
 
 fn hero_picture(src: &str, w: u32, h: u32) -> art::Art {
-    art::picture(&format!("bp-hero:{w}x{h}:{src}"), src, move |image| Made {
+    // Dev-OS fork: `backdrop`, here and below
+    art::backdrop(&format!("bp-hero:{w}x{h}:{src}"), src, move |image| Made {
         color: hydra_core::dominant_color::dominant_color(&image),
         image: cover_fill(&image, w, h),
     })
 }
 
 fn hero_blend(src: &str, w: u32, h: u32) -> art::Art {
-    art::picture(&format!("bp-hero-blend:{w}x{h}:{src}"), src, move |image| {
+    art::backdrop(&format!("bp-hero-blend:{w}x{h}:{src}"), src, move |image| {
         Made::from(blend_canvas(&image.to_rgba8(), w as f32, h as f32))
     })
 }
