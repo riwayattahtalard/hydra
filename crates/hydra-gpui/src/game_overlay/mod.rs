@@ -36,6 +36,10 @@ const PANEL_REFRESH: Duration = Duration::from_millis(500);
 const MAX_RETRY_SECONDS: u64 = 30;
 const MAX_RETRY_EXPONENT: u32 = 5;
 
+/// Dev-OS fork: upstream's four buttons (and Ctrl+Shift+1–4) that show a
+/// sample notification from the panel. They are of no use to a player.
+const SAMPLES: bool = false;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Content {
     card: bool,
@@ -291,6 +295,10 @@ impl Controller {
     }
 
     fn preview_session(&self) -> Option<&Arc<SessionHandle>> {
+        // Dev-OS fork
+        if !SAMPLES {
+            return None;
+        }
         let (Some(shown), Some(panel)) = (&self.shown, &self.panel) else {
             return None;
         };

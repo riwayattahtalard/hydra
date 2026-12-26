@@ -335,11 +335,12 @@ impl Info {
                                             .text_color(rgb(0xa8a8a8))
                                             .child(tr("overlay_panel.close")),
                                     )
-                                    .children((!cfg!(windows)).then(|| {
+                                    .children((super::SAMPLES && !cfg!(windows)).then(|| {
                                         div().text_color(rgb(0x969696)).child("Ctrl+Shift+1–4")
                                     })),
                             )
-                            .child(
+                            // Dev-OS fork: only with the samples
+                            .children(super::SAMPLES.then(|| {
                                 div().flex().items_center().gap(px(BUTTON_GAP)).children(
                                     BUTTONS
                                         .into_iter()
@@ -369,8 +370,8 @@ impl Info {
                                                         .child(tr(&format!("overlay_panel.{key}"))),
                                                 )
                                         }),
-                                ),
-                            ),
+                                )
+                            })),
                     ),
             )
             .into_any_element()
