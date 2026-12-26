@@ -186,17 +186,19 @@ impl RecompilationPage {
                                 },
                             ),
                     )
-                    .child(" · ")
-                    .child(if has_update {
-                        tw(
-                            "version_available",
-                            &[(
-                                "version",
-                                super::format_version(Some(version.as_str())).into(),
-                            )],
-                        )
-                    } else {
-                        t("version_latest_long")
+                    // Dev-OS fork: its launcher knows, the panel says it
+                    .when(!self.own_launcher(), |d| {
+                        d.child(" · ").child(if has_update {
+                            tw(
+                                "version_available",
+                                &[(
+                                    "version",
+                                    super::format_version(Some(version.as_str())).into(),
+                                )],
+                            )
+                        } else {
+                            t("version_latest_long")
+                        })
                     })
                     .into_any_element(),
             ];

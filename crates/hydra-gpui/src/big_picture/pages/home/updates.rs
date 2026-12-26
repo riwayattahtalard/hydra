@@ -44,7 +44,7 @@ fn cell_of(update: &Update) -> Cell {
     let state = update.state.clone();
     let line = match &state {
         State::Failed(reason) => (*reason).to_string(),
-        State::Ready | State::Elsewhere => {
+        State::Ready | State::Elsewhere | State::Launcher => {
             format!(
                 "{} · {}",
                 port_updates::action_label(&state),
@@ -63,6 +63,7 @@ fn cell_of(update: &Update) -> Cell {
             State::Elsewhere => {
                 crate::big_picture::navigate(if system { "/emulators" } else { &path }, cx);
             }
+            State::Launcher => port_updates::open_launcher(&slug, cx),
             _ => port_updates::start(&slug, cx),
         }),
     }

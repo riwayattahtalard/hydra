@@ -1534,6 +1534,18 @@ impl View {
                 ))
             })
             .children(
+                self.item
+                    .update_for(self.install.version.as_deref())
+                    .filter(|_| self.item.own_launcher && self.install.installed)
+                    .map(|latest| {
+                        let built = self.install.version.as_deref().unwrap_or_default();
+                        line(
+                            t("Update", "Mise à jour"),
+                            words::launcher_update(built, latest),
+                        )
+                    }),
+            )
+            .children(
                 self.rom
                     .rom_path
                     .as_deref()

@@ -262,6 +262,8 @@ pub struct CatalogItem {
     pub hashes: BTreeMap<String, String>,
     /// It installs the authors' launcher (`hosts::use_own_launcher`)
     pub own_launcher: bool,
+    /// The game's last version, when `version` is about its launcher
+    pub game_version: Option<String>,
     pub version: String,
     pub tag: Option<String>,
     pub released_at: String,
@@ -312,6 +314,15 @@ pub struct Catalog {
 impl CatalogItem {
     pub fn project(&self) -> Option<crate::hosts::Host> {
         crate::hosts::Host::of(&self.repo, self.host.as_deref())
+    }
+
+    /// The newer version of a port installed in `installed`: to install, or
+    /// for its own launcher to do.
+    pub fn update_for(&self, installed: Option<&str>) -> Option<&str> {
+        if self.own_launcher {
+            return crate::own_launcher::update(self, installed);
+        }
+        crate::filters::has_update(installed, &self.version).then_some(self.version.as_str())
     }
 
     /// The project's page; none when the catalog names no usable one.
@@ -502,6 +513,7 @@ pub fn parse(raw: &RawCatalog, offline: bool) -> Catalog {
                 .filter_map(|(_, file)| Some((non_empty(&file.name)?, non_empty(&file.sha256)?)))
                 .collect(),
             own_launcher: false,
+            game_version: None,
             version,
             tag: app.tag.clone(),
             released_at: non_empty(&app.released_at)

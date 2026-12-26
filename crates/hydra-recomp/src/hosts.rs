@@ -250,8 +250,14 @@ const OWN_LAUNCHERS: [OwnLauncher; 1] = [OwnLauncher {
     ],
 }];
 
+/// Whether the port's authors have a launcher that Marelle installs.
+pub fn has_own_launcher(slug: &str) -> bool {
+    OWN_LAUNCHERS.iter().any(|own| own.slug == slug)
+}
+
 /// Points a port at its own launcher. "latest": Marelle has no update to
-/// offer, and one would put a second launcher beside the player's.
+/// install, and one would put a second launcher beside the player's. The
+/// game's own version is kept, to tell when it is behind (`own_launcher`).
 pub(crate) fn use_own_launcher(item: &mut CatalogItem) {
     let Some(own) = OWN_LAUNCHERS.iter().find(|own| own.slug == item.slug) else {
         return;
@@ -263,7 +269,7 @@ pub(crate) fn use_own_launcher(item: &mut CatalogItem) {
         .iter()
         .map(|(os, pattern)| (os.to_string(), pattern.to_string()))
         .collect();
-    item.version = "latest".into();
+    item.game_version = Some(std::mem::replace(&mut item.version, "latest".into()));
     item.tag = None;
     item.size_label = None;
     item.hashes.clear();
@@ -324,11 +330,17 @@ mod tests {
     }
 
     #[test]
-    fn longshot_installs_its_own_launcher_and_never_asks_for_an_update() {
+    fn longshot_installs_its_own_launcher_and_leaves_it_the_updates() {
         let catalog = catalog();
         let item = catalog.find("longshot").unwrap();
         assert!(item.own_launcher);
         assert!(!crate::filters::has_update(Some("4.1.0"), &item.version));
+        // told, for its launcher to do
+        assert_eq!(item.update_for(Some("v4.1.0")), Some("4.3.1"));
+        assert_eq!(item.update_for(Some("v4.3.1")), None);
+        let kart = catalog.find("kart").unwrap();
+        assert_eq!(kart.update_for(Some("1")), Some("2"));
+        assert_eq!(kart.update_for(Some("v2")), None);
         let asset = |name: &str| GitHubAsset {
             name: name.into(),
             size: 1,

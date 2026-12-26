@@ -191,6 +191,20 @@ pub fn own_launcher() -> &'static str {
     )
 }
 
+/// The game is behind, and its launcher has to update it.
+pub fn launcher_update(built: &str, latest: &str) -> String {
+    let built = built.trim_start_matches('v');
+    if french() {
+        format!(
+            "Version {built} installée, {latest} disponible : lancez le jeu, puis appuyez sur Mettre à jour dans son lanceur."
+        )
+    } else {
+        format!(
+            "Version {built} is installed, {latest} is out: start the game, then press Update in its launcher."
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

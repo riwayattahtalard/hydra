@@ -827,6 +827,19 @@ pub struct InstallState {
     pub runs_through_proton: bool,
 }
 
+/// Dev-OS fork: a port's own launcher updates the game without the marker;
+/// empty while it has built none.
+fn installed_version(marker: &Marker) -> String {
+    if !hydra_recomp::hosts::has_own_launcher(&marker.slug) {
+        return marker.version.clone();
+    }
+    marker
+        .executable_path
+        .as_deref()
+        .and_then(|program| hydra_recomp::own_launcher::built_version(Path::new(program)))
+        .unwrap_or_default()
+}
+
 pub fn install_state(db: &Db, r: &Ref, downloads: &Path) -> InstallState {
     let dir = install_directory(db, &r.slug, downloads);
     let marker = read_marker(&dir).filter(|m| m.slug == r.slug);
@@ -851,7 +864,7 @@ pub fn install_state(db: &Db, r: &Ref, downloads: &Path) -> InstallState {
         runs_through_proton: marker
             .as_ref()
             .is_some_and(|m| proton::runs_through_proton(m.executable_path.as_deref())),
-        version: marker.as_ref().map(|m| m.version.clone()),
+        version: marker.as_ref().map(installed_version),
         install_path: installed.then(|| dir.to_string_lossy().into_owned()),
         install_parent_path: dir
             .parent()

@@ -84,7 +84,7 @@ impl HomeUpdates {
         let busy = matches!(update.state, State::Waiting | State::Working(_));
         let (slug, path) = (update.slug.clone(), update.path());
         let open = path.clone();
-        let elsewhere = update.state == State::Elsewhere;
+        let state = update.state.clone();
         div()
             .id(SharedString::from(format!("home-update-{}", update.slug)))
             .w(px(super::home::marelle_view::tile_width(300., 12.)))
@@ -150,10 +150,10 @@ impl HomeUpdates {
                 .disabled(busy)
                 .on_click(move |_, _, cx| {
                     cx.stop_propagation();
-                    if elsewhere {
-                        crate::shell::navigate(&path, cx);
-                    } else {
-                        port_updates::start(&slug, cx);
+                    match state {
+                        State::Elsewhere => crate::shell::navigate(&path, cx),
+                        State::Launcher => port_updates::open_launcher(&slug, cx),
+                        _ => port_updates::start(&slug, cx),
                     }
                 }),
             )

@@ -26,6 +26,8 @@ pub enum State {
     Ready,
     /// To be done on its own page: an installer, or the player's own folder
     Elsewhere,
+    /// To be done in the port's own launcher, which a press starts
+    Launcher,
     Waiting,
     /// 0..1, none while it can't be told
     Working(Option<f32>),
@@ -162,6 +164,7 @@ fn dev_items() -> Vec<Update> {
             "1.1.0",
             State::Waiting,
         ),
+        item("d", "Longshot", Some("4.2.0"), "4.3.1", State::Launcher),
     ]
 }
 
@@ -192,8 +195,18 @@ fn find() -> Vec<Update> {
                 (found.installed.clone(), found.in_place)
             } else {
                 let version = installed.get(&item.slug)?.version.clone();
-                if !hydra_recomp::filters::has_update(version.as_deref(), &item.version) {
-                    return None;
+                let latest = item.update_for(version.as_deref())?.to_string();
+                if item.own_launcher {
+                    return Some(Update {
+                        slug: item.slug.clone(),
+                        object_id: item.object_id.clone(),
+                        name: item.name.clone(),
+                        icon: item.icon_url.clone().or_else(|| item.cover_url.clone()),
+                        // as the catalog writes it: "4.2.0 → 4.3.1"
+                        installed: version.map(|v| v.trim_start_matches('v').to_string()),
+                        latest,
+                        state: State::Launcher,
+                    });
                 }
                 let r = recomp::Ref::parse(&item.object_id, &item.slug)?;
                 (version, !recomp::install_state(&db, &r, &downloads).linked)
@@ -238,7 +251,8 @@ impl Updates {
             .filter(|update| !self.done.contains(&update.slug))
             .map(|mut update| {
                 let busy = before.iter().find(|b| {
-                    b.slug == update.slug && !matches!(b.state, State::Ready | State::Elsewhere)
+                    b.slug == update.slug
+                        && !matches!(b.state, State::Ready | State::Elsewhere | State::Launcher)
                 });
                 if let Some(busy) = busy {
                     update.state = busy.state.clone();
@@ -374,6 +388,17 @@ fn note(slug: &str, done: Option<f32>, cx: &mut App) {
 /// A port's install says how far it is; one updated from its own page is no
 /// longer behind.
 pub fn on_event(event: &Event, cx: &mut App) {
+    // a launcher that closes may have updated its game
+    if matches!(event, Event::Session) {
+        let waits = entity(cx).is_some_and(|e| {
+            let items = &e.read(cx).items;
+            items.iter().any(|i| i.state == State::Launcher)
+        });
+        if waits {
+            refresh(cx);
+        }
+        return;
+    }
     let Event::Install {
         slug,
         phase,
@@ -426,6 +451,40 @@ pub fn start(slug: &str, cx: &mut App) {
     });
 }
 
+/// Starts the port's own launcher, where the player presses "Update".
+pub fn open_launcher(slug: &str, cx: &mut App) {
+    let Some(entity) = entity(cx) else { return };
+    let Some(item) = entity.read(cx).items.iter().find(|i| i.slug == slug) else {
+        return;
+    };
+    let (object_id, slug, name) = (item.object_id.clone(), item.slug.clone(), item.name.clone());
+    ui_thread::spawn(
+        "port-launcher",
+        move || recompilation::launch_disc(app::db(), app::api(), &object_id, &slug).is_ok(),
+        move |opened, cx| {
+            let text = match (opened, crate::marelle::french()) {
+                (true, true) => format!("Dans {name}, appuyez sur Mettre à jour"),
+                (true, false) => format!("In {name}, press Update"),
+                (false, true) => format!("Impossible d'ouvrir {name}"),
+                (false, false) => format!("{name} couldn't be opened"),
+            };
+            if crate::big_picture::is_open() {
+                use crate::big_picture::components::toast as bp;
+                let show = if opened {
+                    bp::show_success
+                } else {
+                    bp::show_error
+                };
+                show(text, Default::default(), cx);
+            } else if opened {
+                toast::success(text, cx);
+            } else {
+                toast::error(text, cx);
+            }
+        },
+    );
+}
+
 pub fn start_all(cx: &mut App) {
     let Some(entity) = entity(cx) else { return };
     entity.update(cx, |updates, cx| {
@@ -444,6 +503,7 @@ pub fn action_label(state: &State) -> String {
     match state {
         State::Ready => say("Update", "Mettre à jour").into(),
         State::Elsewhere => say("Open", "Ouvrir").into(),
+        State::Launcher => say("Start", "Lancer").into(),
         State::Waiting => say("Waiting", "En attente").into(),
         State::Working(Some(done)) => format!("{:.0} %", done * 100.),
         State::Working(None) => say("Installing…", "Installation…").into(),
@@ -481,9 +541,13 @@ mod tests {
             update("a", State::Ready),
             update("b", State::Elsewhere),
             update("c", State::Ready),
+            update("d", State::Launcher),
         ]);
         let states: Vec<_> = updates.items.iter().map(|i| i.state.clone()).collect();
-        assert_eq!(states, [State::Working(Some(0.5)), State::Elsewhere]);
+        assert_eq!(
+            states,
+            [State::Working(Some(0.5)), State::Elsewhere, State::Launcher]
+        );
         assert_eq!(updates.ready(), 0);
     }
 

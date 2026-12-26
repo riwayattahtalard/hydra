@@ -8,6 +8,7 @@
 //! - [`filters`]: feature buckets, status, "new" and "update available".
 //! - [`query`]: filters, counts, sort and paging for the catalog page.
 //! - [`fetch`]: download with disk cache and offline fallback.
+//! - [`own_launcher`]: the game version a port's own launcher has built.
 //! - [`emulators`]: the PC emulators listed next to the ports.
 
 pub mod emulators;
@@ -20,6 +21,7 @@ pub mod manifest;
 pub mod mod_stores;
 pub mod model;
 pub mod mods;
+pub mod own_launcher;
 pub mod query;
 
 pub mod release;

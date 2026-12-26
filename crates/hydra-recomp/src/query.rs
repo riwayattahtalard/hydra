@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::Serialize;
 
-use crate::filters::{RecompFeatureId, RecompStatus, has_update, is_recently_added};
+use crate::filters::{RecompFeatureId, RecompStatus, is_recently_added};
 use crate::model::{Catalog, CatalogItem, Origin, RecompOs};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -141,7 +141,7 @@ pub fn run(
     let update_of = |item: &CatalogItem| {
         installed
             .get(&item.slug)
-            .is_some_and(|i| has_update(i.version.as_deref(), &item.version))
+            .is_some_and(|i| item.update_for(i.version.as_deref()).is_some())
     };
 
     let base: Vec<&CatalogItem> = catalog

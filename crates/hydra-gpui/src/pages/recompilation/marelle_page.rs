@@ -97,6 +97,24 @@ impl RecompilationPage {
         self.state.version.as_deref() != Some(latest.as_str())
     }
 
+    /// What to say when the port's own launcher has an update to do.
+    fn launcher_update(&self) -> Option<String> {
+        let latest = self.catalog_text("/game_version")?;
+        let item = hydra_recomp::model::CatalogItem {
+            own_launcher: self.own_launcher(),
+            game_version: Some(latest),
+            ..Default::default()
+        };
+        let built = self.state.version.as_deref();
+        let latest = item.update_for(built)?;
+        Some(words::launcher_update(built?, latest))
+    }
+
+    /// The port installs its authors' launcher, which does the updates.
+    pub(super) fn own_launcher(&self) -> bool {
+        self.catalog("/own_launcher").and_then(Value::as_bool) == Some(true)
+    }
+
     fn catalog(&self, pointer: &str) -> Option<&Value> {
         self.details
             .as_ref()?
@@ -197,8 +215,13 @@ impl RecompilationPage {
         }
         if self.state.installed {
             let version = super::format_version(self.state.version.as_deref());
+            let installed = say("Installed", "Installé");
             tags.push(tag(
-                format!("{}, {version}", say("Installed", "Installé")),
+                if version.is_empty() {
+                    installed.to_string()
+                } else {
+                    format!("{installed}, {version}")
+                },
                 quiet,
                 ink,
                 13.,
@@ -351,9 +374,8 @@ impl RecompilationPage {
                         ),
                 )
         });
-        let launcher = self
-            .catalog("/own_launcher")
-            .is_some_and(|own| own.as_bool() == Some(true));
+        let launcher = self.own_launcher();
+        let behind = self.launcher_update();
         // nothing is left of a withdrawn port's project to read
         let about = (!self.withdrawn()).then(|| self.render_about(width, window, cx));
         let reviews = self.render_reviews(width, window, cx);
@@ -375,6 +397,12 @@ impl RecompilationPage {
                                 .child(words::own_launcher()),
                         )
                     })
+                    .children(behind.map(|text| {
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(hex(marelle::CITRON))
+                            .child(text)
+                    }))
                     // the section keeps its own 16px sides
                     .child(div().mx(px(-16.)).mb(px(-16.)).mt(px(-8.)).child(play)),
             )
