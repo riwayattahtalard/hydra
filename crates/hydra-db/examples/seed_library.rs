@@ -121,7 +121,24 @@ fn main() {
         db.put_in(keys::GAMES, &format!("steam:{id}"), &game)
             .expect("write");
     }
+    // A port, in the classics' shop: its wide art has an empty middle
+    let port = json!({
+        "title": "Longshot",
+        "coverImageUrl": "https://recompstore.com/media/pc-hookshot-cover-1fae90af.jpg",
+        "libraryHeroImageUrl": "https://recompstore.com/media/pc-longshot-hero4k-4d47f0f7.jpg",
+        "objectId": "ext_longshot",
+        "shop": "launchbox",
+        "remoteId": null,
+        "playTimeInMilliseconds": HOUR / 12,
+        "lastTimePlayed": iso(0),
+        "addedToLibraryAt": iso(DAY),
+        "isDeleted": false,
+        "favorite": false,
+        "executablePath": null,
+    });
+    db.put_in(keys::GAMES, "launchbox:ext_longshot", &port)
+        .expect("write");
     let preferences = json!({ "language": "fr", "launchToTrayOnStartup": false });
     db.put(keys::USER_PREFERENCES, &preferences).expect("write");
-    println!("{} games in {}", games.len(), folder.display());
+    println!("{} games in {}", games.len() + 1, folder.display());
 }

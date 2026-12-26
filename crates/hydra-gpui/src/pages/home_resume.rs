@@ -4,12 +4,14 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::{
     BoxShadow, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, linear_color_stop, linear_gradient,
     prelude::*, px,
 };
+use image::imageops::FilterType;
 
 use crate::theme::{self, hex, white};
 
@@ -36,6 +38,7 @@ struct Recent {
     shop: String,
     object_id: String,
     title: String,
+    kind: crate::marelle::Kind,
     /// When it was last played, unix ms.
     last_ms: i64,
     played_ms: f64,
@@ -59,6 +62,9 @@ pub struct HomeResume {
     /// The library was read once.
     loaded: bool,
     images: HashMap<String, Option<Arc<gpui::RenderImage>>>,
+    /// The first game's wide art has nothing in its middle, which is all the
+    /// path's cell shows of it: its cover stands there instead.
+    empty_hero: Option<String>,
 }
 
 fn recent_games() -> Vec<Recent> {
@@ -76,6 +82,7 @@ fn recent_games() -> Vec<Recent> {
                 shop: game.shop().to_string(),
                 object_id: game.object_id().to_string(),
                 title: game.title().to_string(),
+                kind: crate::marelle::kind_of(game),
                 last_ms: crate::marelle::last_played_ms(game).unwrap_or(0),
                 played_ms: game.displayed_play_time(),
                 hero: crate::marelle::wide_url(game),
@@ -91,6 +98,7 @@ impl HomeResume {
             games: Vec::new(),
             loaded: false,
             images: HashMap::new(),
+            empty_hero: None,
         };
         section.reload(cx);
         section
@@ -109,31 +117,75 @@ impl HomeResume {
     }
 
     fn request_images(&mut self, cx: &mut Context<Self>) {
+        let first = self.games.first().and_then(|g| {
+            let art = g.hero.clone().or_else(|| g.cover.clone())?;
+            Some((art, g.cover.clone()))
+        });
+        if let Some((art, cover)) = first {
+            self.request_hero(art, cover, cx);
+        }
         let mut wanted: Vec<(String, f32)> = Vec::new();
-        for (i, g) in self.games.iter().enumerate() {
-            if i == 0 {
-                if let Some(url) = g.hero.clone().or_else(|| g.cover.clone()) {
-                    wanted.push((url, 1200.));
-                }
-            } else if let Some(url) = g.cover.clone() {
+        for g in self.games.iter().skip(1) {
+            if let Some(url) = g.cover.clone() {
                 wanted.push((url, 420.));
             }
         }
         for (url, width) in wanted {
-            if self.images.contains_key(&url) {
-                continue;
-            }
-            self.images.insert(url.clone(), None);
-            let this = cx.entity().downgrade();
-            let key = url.clone();
-            let device_w = (width * crate::app::scale()).ceil() as u32;
-            crate::images::load_max_width(url, device_w, move |image, cx| {
+            self.request_image(url, width, cx);
+        }
+    }
+
+    fn request_image(&mut self, url: String, width: f32, cx: &mut Context<Self>) {
+        if self.images.contains_key(&url) {
+            return;
+        }
+        self.images.insert(url.clone(), None);
+        let this = cx.entity().downgrade();
+        let key = url.clone();
+        let device_w = (width * crate::app::scale()).ceil() as u32;
+        crate::images::load_max_width(url, device_w, move |image, cx| {
+            let _ = this.update(cx, |section, cx| {
+                section.images.insert(key, Some(image));
+                cx.notify();
+            });
+        });
+    }
+
+    /// The first game's wide art, and its cover when that art's middle is empty.
+    fn request_hero(&mut self, url: String, cover: Option<String>, cx: &mut Context<Self>) {
+        if self.images.contains_key(&url) {
+            return;
+        }
+        self.images.insert(url.clone(), None);
+        let this = cx.entity().downgrade();
+        let device_w = (1200. * crate::app::scale()).ceil() as u32;
+        let empty = Arc::new(AtomicBool::new(false));
+        let found = empty.clone();
+        crate::images::load_processed(
+            url.clone(),
+            move |img| {
+                let img = if img.width() > device_w.max(1) {
+                    img.resize(device_w.max(1), u32::MAX, FilterType::CatmullRom)
+                } else {
+                    img
+                };
+                let img = img.to_rgba8();
+                found.store(crate::empty_art::empty_middle(&img), Ordering::Relaxed);
+                img
+            },
+            move |image, cx| {
                 let _ = this.update(cx, |section, cx| {
-                    section.images.insert(key, Some(image));
+                    section.images.insert(url.clone(), Some(image));
+                    if empty.load(Ordering::Relaxed)
+                        && let Some(cover) = cover.filter(|cover| *cover != url)
+                    {
+                        section.empty_hero = Some(url);
+                        section.request_image(cover, 600., cx);
+                    }
                     cx.notify();
                 });
-            });
-        }
+            },
+        );
     }
 
     fn image(&self, url: &Option<String>) -> Option<Arc<gpui::RenderImage>> {

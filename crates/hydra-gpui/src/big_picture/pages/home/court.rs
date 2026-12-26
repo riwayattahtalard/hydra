@@ -22,7 +22,7 @@ use crate::big_picture::nav::{
     self, Handler, ItemActions, elements::FocusItem, elements::Group, layout as nav_ids,
 };
 use crate::big_picture::theme;
-use crate::marelle::{self, Kind, say};
+use crate::marelle::{self, say};
 use crate::theme::hex;
 
 pub const REGION_ID: &str = "home-court";
@@ -267,7 +267,7 @@ impl Court {
 
 /// The shown game: its kind, when it was played, its name, its hours.
 fn words(game: &LibraryGame, k: f32) -> impl IntoElement {
-    let kind = Kind::of(game.shop(), game.object_id());
+    let kind = marelle::kind_of(game);
     let size = (21. * k).max(13.);
     let last = crate::marelle::last_played_ms(game).unwrap_or(0);
     let mut facts = vec![format!(
@@ -362,17 +362,22 @@ fn cell(
     } else {
         marelle::portrait_url(game)
     };
-    let picture: Option<Arc<gpui::RenderImage>> = url.and_then(|url| {
-        match cover_art_at(
-            &url,
-            w,
-            h,
-            window,
-            nav::item_bounds(&id).map(|b| (f32::from(b.origin.x), f32::from(b.origin.y))),
-        ) {
+    let at = nav::item_bounds(&id).map(|b| (f32::from(b.origin.x), f32::from(b.origin.y)));
+    let mut art_of = |url: &str| -> Option<Arc<gpui::RenderImage>> {
+        match cover_art_at(url, w, h, window, at) {
             art::Art::Ready { image, .. } => Some(image),
             _ => None,
         }
+    };
+    let picture = url.and_then(|url| {
+        let image = art_of(&url)?;
+        if wide
+            && crate::empty_art::empty_cell(&url, &image)
+            && let Some(cover) = marelle::portrait_url(game).filter(|cover| *cover != url)
+        {
+            return art_of(&cover);
+        }
+        Some(image)
     });
     let mut item = ItemActions {
         primary: hydra_bp_nav::item_actions::FocusItemPrimaryAction::Handler(actions.play.clone()),

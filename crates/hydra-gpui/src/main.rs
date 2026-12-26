@@ -51,6 +51,7 @@ mod library_modals;
 mod bilan_face; // Dev-OS fork
 mod cleanup_face; // Dev-OS fork
 mod downloads_face;
+mod empty_art;
 mod emulator_face;
 mod marelle;
 mod mods_face; // Dev-OS fork

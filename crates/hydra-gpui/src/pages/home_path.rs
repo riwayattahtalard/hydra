@@ -13,7 +13,7 @@ use gpui::{
 use super::{HomeResume, Recent};
 use crate::assets::icon;
 use crate::components::{ButtonTheme, button};
-use crate::marelle::{self, Kind, say};
+use crate::marelle::{self, say};
 use crate::theme::{self, hex, rgba8};
 
 const HEIGHT: f32 = 360.0;
@@ -103,7 +103,12 @@ impl HomeResume {
     }
 
     fn first_cell(&self, game: &Recent) -> AnyElement {
-        let kind = Kind::of(&game.shop, &game.object_id);
+        let kind = game.kind;
+        let art = if game.hero.is_some() && game.hero == self.empty_hero {
+            self.image(&game.cover)
+        } else {
+            self.image(&game.hero).or_else(|| self.image(&game.cover))
+        };
         let path = game.path();
         let (shop, id) = (game.shop.clone(), game.object_id.clone());
         let played = format!(
@@ -118,7 +123,7 @@ impl HomeResume {
             .cursor_pointer()
             .on_click(move |_, _, cx| crate::shell::navigate(&path, cx))
             .child(
-                frame(self.image(&game.hero).or_else(|| self.image(&game.cover)))
+                frame(art)
                     .child(shade(0., 0.94).rounded(px(RADIUS)))
                     .child(shade(90., 0.72).rounded(px(RADIUS)))
                     .child(

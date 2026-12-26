@@ -159,10 +159,11 @@ pub enum Kind {
 
 impl Kind {
     pub fn of(shop: &str, object_id: &str) -> Self {
-        if shop == "launchbox" {
-            Kind::Emulation
-        } else if object_id.starts_with("ext_") {
+        // The ports share the classics' shop: their id is asked first
+        if object_id.starts_with("ext_") {
             Kind::Recomp
+        } else if shop == "launchbox" {
+            Kind::Emulation
         } else {
             Kind::Pc
         }
@@ -405,6 +406,13 @@ mod tests {
         assert_eq!(map_rgb(0x0b1119), map_rgb(0x111111));
         assert_eq!(map_rgb(0x000000), 0x000000);
         assert_eq!(map_rgb(0xffffff), 0xffffff);
+    }
+
+    #[test]
+    fn a_port_is_a_recomp_in_the_classics_shop() {
+        assert!(Kind::of("launchbox", "ext_longshot") == Kind::Recomp);
+        assert!(Kind::of("launchbox", "1234") == Kind::Emulation);
+        assert!(Kind::of("steam", "400") == Kind::Pc);
     }
 
     #[test]
